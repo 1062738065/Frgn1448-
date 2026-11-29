@@ -438,18 +438,24 @@ table.prs-table td { padding: 8px 10px; border-top: 1px solid var(--border); }
 .doc-kv { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; margin-bottom: 6px; }
 .doc-kv b { color: var(--rpt-ink); }
 
+@media (min-width: 701px) and (max-width: 860px) { .phase-sidebar { width: 196px; } .phase-sidebar.collapsed { width: 64px; } .report-main { padding: 14px; } }
 @media (max-width: 860px) {
+  .a4-page { width: 100%; padding: 8mm; }
+  .rpt-approval-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
   .report-layout { flex-direction: column; }
   .phase-sidebar { display: none; }
   .phase-sidebar.mobile-open { display: block; position: fixed; top: 0; bottom: 0; right: 0; z-index: 50; width: 264px; max-width: 82vw; box-shadow: -8px 0 24px rgba(0,0,0,0.15); }
-  .a4-page { width: 100%; padding: 8mm; }
-  .rpt-approval-grid { grid-template-columns: 1fr; }
 }
 
 @page { size: A4; margin: 0; }
 @media print {
   html, body { background: #fff !important; }
   .no-print { display: none !important; }
+  /* b117: شريط الأزرار والتلميحات لا تُطبع، وهامش الصفحة لا يدفع الغلاف للورقة الثانية */
+  .page-inner.report > :not(.rpt-wrap) { display: none !important; }
+  .page-wrap { min-height: 0 !important; padding: 0 !important; }
   .sidebar, .phase-sidebar, .mobile-menu-toggle { display: none !important; }
   .rpt-wrap { background: #fff !important; padding: 0 !important; }
   .a4-page {
@@ -713,7 +719,7 @@ table.prs-table td { padding: 8px 10px; border-top: 1px solid var(--border); }
 
 /* شريط القسم الحالي على الجوال/الآيباد العمودي */
 .sec-chip, .sec-bar { display: none; }
-@media (max-width: 860px) {
+@media (max-width: 700px) {
   .sec-chip { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--border); background: #fff; border-radius: 12px; padding: 10px 12px; font-family: inherit; cursor: pointer; margin: 0 0 6px; text-align: right; }
   .sec-chip .sc-n { direction: ltr; unicode-bidi: isolate; font-size: 11px; font-weight: 800; color: #fff; background: var(--rose, #8a3350); border-radius: 8px; padding: 2px 8px; }
   .sec-chip .sc-t { flex: 1; font-size: 13px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1869,3 +1875,14 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
 .pbq-flat .card{box-shadow:none;border:0;padding:0!important;margin:0!important;background:transparent}
 
 .pbq-flat .prs-title{display:none}
+/* b117: الغلاف يملأ الورقة عند الطباعة */
+@media print { .rpt-v5 .rpt-cover-v4 { min-height: 296mm !important; } }
+
+/* b122: معاينة مباشرة للتقرير على الحاسب (شاشة عريضة فقط) */
+.rep-live { display: none; }
+@media (min-width: 1500px) {
+  .rep-live { display: block; width: 430px; flex-shrink: 0; position: sticky; top: 20px; height: calc(100vh - 40px); overflow: auto; border-right: 1px solid var(--border); background: #f6f1f2; padding: 10px; }
+  .rep-live .rep-live-h { font-size: 12px; font-weight: 800; color: var(--rose, #8a3350); margin-bottom: 8px; }
+  .rep-live .rep-live-body { zoom: .5; pointer-events: none; }
+}
+@media print { .rep-live { display: none !important; } }
