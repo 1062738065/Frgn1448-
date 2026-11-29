@@ -8128,7 +8128,8 @@ function aggReportData(s) {
   const year = aggReportYear(s);
   let flat = collectReportsFlatForUnits(units);
   if (year) flat = flat.filter((x) => reportHijriYearNum(x.report) === year);
-  if (!pv) flat = flat.filter((x) => x.report.status === "approved" || x.report.status === "completed"); // التقرير النهائي: فقط ما أنهى مسار الاعتماد
+  const exDr = (() => { try { return !!(S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && !S.levelScope && (((S.siteSettings || {}).theme || {}).showDraftsExec)); } catch (e) { return false; } })();
+  if (!pv && !exDr) flat = flat.filter((x) => x.report.status === "approved" || x.report.status === "completed"); // التقرير النهائي: فقط ما أنهى مسار الاعتماد
   let depts = scopeDeptsFilter(S.departments.filter((d) => d.status === "active" && !exD.has(d.id)));
   if (scoped) depts = depts.filter((d) => units.some((u) => u.departmentId === d.id));
   const latest = (uid) => {
@@ -9293,7 +9294,7 @@ function renderSiteSettingsInner() {
 
     <div class="card" data-st="report" style="${stH("report")}margin-bottom:16px;">
       <div class="subhead" style="margin-top:0;">المسودات لإدارة التعليم النسائي</div>
-      <div class="hint" style="margin-bottom:10px;">افتراضيًا ما ترى إدارة التعليم النسائي إلا التقارير اللي وصلت لمرحلتها. شغّلي المفتاح لتظهر لها كل التقارير بما فيها المسودات. يطبَّق على الإدارة العليا فقط، ولا يغيّر أي بيانات.</div>
+      <div class="hint" style="margin-bottom:10px;">افتراضيًا ما ترى إدارة التعليم النسائي إلا التقارير اللي وصلت لمرحلتها. شغّلي المفتاح لتظهر لها كل التقارير بما فيها المسودات. يطبَّق على إدارة التعليم النسائي فقط، ولا يغيّر أي بيانات.</div>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-action="sd-exec" ${(theme && theme.showDraftsExec) ? "checked" : ""} /> إظهار المسودات لإدارة التعليم النسائي</label>
     </div>
 
