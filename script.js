@@ -3122,7 +3122,7 @@ async function refreshReportsFromDb(unitId) {
 // ===== بدون صفحات افتراضية لمديرة النظام والإدارة العليا (قرار نجود) =====
 // كل حساب يأخذ صفحاته وأزراره من أدواره (اتحاد كل الأدوار المختارة له).
 // مديرة النظام لها دائمًا "المستخدمون" و"إعدادات الموقع" فقط، حتى لا يُقفل النظام.
-const ADMIN_FIXED_PAGES = ["units-manage", "site-settings", "reports-manage", "shapes-library"];
+const ADMIN_FIXED_PAGES = ["units-manage", "site-settings", "reports-manage", "shapes-library", "dashboard"]; // b128: لوحة المعلومات ثابتة لمديرة النظام؛ «جميع التقارير» و«التقرير الإداري النهائي» لا تظهر لها كصفحات
 function accountRolesPerms(entity) {
   const out = { pages: [], actions: [], buttons: [], count: 0 };
   baseRoleIdsOf(entity).forEach((id) => {
@@ -9284,6 +9284,12 @@ function renderSiteSettingsInner() {
       ${(() => { const a = evdAuthCfg(); const row = (k, lab) => `<label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-action="evd-auth" data-k="${k}" ${a[k] ? "checked" : ""} /> ${lab}</label>`; return `<div style="display:flex;flex-direction:column;gap:8px;"><div style="font-weight:700;font-size:12.5px;">«متاح للإدارة فقط»</div>${row("admDept", "مستخدمو الأقسام")}${row("admOffice", "مستخدمو المكاتب")}<div style="font-weight:700;font-size:12.5px;margin-top:6px;">«سري ولا يظهر إلا للمخولين»</div>${row("secDept", "مستخدمو الأقسام")}${row("secOffice", "مستخدمو المكاتب")}</div>`; })()}
     </div>
 
+    <div class="card" data-st="report" style="${stH("report")}margin-bottom:16px;">
+      <div class="subhead" style="margin-top:0;">المسودات لإدارة التعليم النسائي</div>
+      <div class="hint" style="margin-bottom:10px;">افتراضيًا ما ترى إدارة التعليم النسائي إلا التقارير اللي وصلت لمرحلتها. شغّلي المفتاح لتظهر لها كل التقارير بما فيها المسودات. يطبَّق على الإدارة العليا فقط، ولا يغيّر أي بيانات.</div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-action="sd-exec" ${(theme && theme.showDraftsExec) ? "checked" : ""} /> إظهار المسودات لإدارة التعليم النسائي</label>
+    </div>
+
     <div class="card" data-st="look" style="${stH("look")}margin-bottom:16px;">
       <div class="subhead" style="margin-top:0;">ألوان الأيقونات</div>
       ${[["iconColor", "لون كل أيقونات الموقع (القوائم، الأزرار، البطاقات)", current.primary], ["fieldIconColor", "لون أيقونات إدارة حقول الأقسام (تتجاوز اللون العام)", theme.iconColor || current.primary]].map(([k, lb, def]) => `<div style="margin-bottom:14px;">${fieldLabel(lb)}
@@ -9828,6 +9834,7 @@ function renderOfficeArchive() {
    لا تمسّ مديرة النظام ولا حساب الوحدة نفسها ولا تقرير القسم/المكتب الذاتي. غير مدمِّرة: تخفي من العرض فقط ولا تغيّر بيانات. ===== */
 function reportsRuleApplies(unit) {
   if (!unit || S.isAdmin) return false;
+  try { if (S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && !S.levelScope && (((S.siteSettings || {}).theme || {}).showDraftsExec)) return false; } catch (e) {} // b129: مفتاح «المسودات لإدارة التعليم النسائي»
   if (!(S.isDepartmentUser || S.isOfficeUser || S.isExecutive || S.levelScope)) return false;
   if (unit.role === "self_report") {
     if (S.isDepartmentUser && unit.departmentId === S.currentDepartmentId) return false;
@@ -20001,6 +20008,7 @@ function handleReportEditorAction(action, ds) {
     case "evr-edit": { const it = evdFind(ds.id); if (it) { S.ui.evdForm = { ...evdNewForm(null), ...it, file_data: "", ret: null, msg: "" }; render(); } return true; }
     case "evr-cancel": { const rt = S.ui.evdForm && S.ui.evdForm.ret; S.ui.evdForm = null; if (rt) { loadSectionIntoDraft("goals"); (S.ui.expandedRepeatItem || (S.ui.expandedRepeatItem = {})).goals = rt.gid; } render(); return true; }
     case "evr-kind": if (S.ui.evdForm) { S.ui.evdForm.kind = ds.v; S.ui.evdForm.file_data = ""; S.ui.evdForm.file_name = ""; } render(); return true;
+    case "sd-exec": { saveSiteTheme((th) => ({ showDraftsExec: !(th && th.showDraftsExec) })); return true; }
     case "evd-auth": { const k = ds.k; saveSiteTheme((th) => ({ evdAuth: { ...(th.evdAuth || {}), [k]: !evdAuthCfg()[k] } })); return true; }
     case "evr-conf": if (S.ui.evdForm) S.ui.evdForm.confidentiality = ds.v; render(); return true;
     case "evr-file-clear": if (S.ui.evdForm) { S.ui.evdForm.file_data = ""; S.ui.evdForm.file_name = ""; } render(); return true;
