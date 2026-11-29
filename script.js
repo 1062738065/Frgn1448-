@@ -3402,6 +3402,13 @@ const DASH_KINDS = [
 // يُتعرَّف على هذين الحسابين من اسم الدور (يحتوي «سكرتار» / «مساعد» مع «مدير»)
 const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1]];
 function dashIndAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).indViews; const ids = IND_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
+const WORK_VIEWS = [["sum", "ملخص الأرقام"], ["bars", "أعمدة إنجاز العمل ونتيجة القياس"], ["dist", "توزيعات الجودة"], ["analysis", "تحليل النتائج"]];
+function dashWorkAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).workViews; const ids = WORK_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
+function dashWorkViewPickHtml(kid) {
+  const allowed = dashWorkAllowed(kid);
+  const checks = WORK_VIEWS.map(([v, l]) => `<label class="ic-ck${allowed.indexOf(v) !== -1 ? " on" : ""}"><input type="checkbox" data-action="dash-workviews" data-kind="${esc(kid)}" data-v="${v}"${allowed.indexOf(v) !== -1 ? " checked" : ""} /><span>${l}</span></label>`).join("");
+  return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">عروض «الأعمال والبرامج وقياسها وتحليلها» لهذا الحساب</div><div class="hint" style="margin-bottom:8px;">ضعي علامة على ما يظهر في لوحة هذا النوع من الحسابات. هذه نفس التصاميم الجاهزة الموجودة في اللوحة.</div><div style="display:flex;gap:6px;flex-wrap:wrap;">${checks}</div></div>`;
+}
 function dashIndViewPickHtml(kid) {
   const allowed = dashIndAllowed(kid);
   const cfgV = ((dashConfig() || {})[kid] || {}).indView || (kid === "executive" ? "map" : "cards");
@@ -7676,7 +7683,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashCCEditorHtml(kid)}${dashIndViewPickHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashCCEditorHtml(kid)}${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
@@ -10510,7 +10517,7 @@ function progBoardHtml(units, kind) {
   try { const kk = kind || "admin"; cmH = dashFieldShapeHtml(kk, "analysisComparisons", units) || dashFieldBlockHtml(kk, "analysisComparisons", units) || ""; } catch (e) {}
   const anW = (anH || cmH) ? `<div class="pbq-dsw pbq-flat">${anH}${cmH ? `<div class="pbq-dst" style="margin-top:10px">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}</div>` : "";
   const lg = `<div class="pbq-lg"><span><i class="pbq-a"></i>إنجاز العمل</span><span><i class="pbq-b"></i>نتيجة القياس</span><span class="pbq-hint">اضغطي على عمود «إنجاز العمل» لتظهر حقوله، أو «نتيجة القياس» لتظهر حقولها</span></div>`;
-  const body = items.length ? `${sumH}${lg}<div class="pbq-sc"><div class="pbq-row">${cols}</div></div>${box}${dsH}${anW}` : emptyHint(year ? `لا توجد أعمال مُدخلة لعام ${hijriYearLabel(year)}.` : "لا توجد أعمال مُدخلة بعد.");
+  const wv = dashWorkAllowed(kind || "admin"); const body = items.length ? `${wv.indexOf("sum") !== -1 ? sumH : ""}${wv.indexOf("bars") !== -1 ? `${lg}<div class="pbq-sc"><div class="pbq-row">${cols}</div></div>${box}` : ""}${wv.indexOf("dist") !== -1 ? dsH : ""}${wv.indexOf("analysis") !== -1 ? anW : ""}` : emptyHint(year ? `لا توجد أعمال مُدخلة لعام ${hijriYearLabel(year)}.` : "لا توجد أعمال مُدخلة بعد.");
   return `<div class="card" style="margin-bottom:18px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;"><div class="prs-title" style="font-size:14px;font-weight:800;">الأعمال والبرامج وقياسها وتحليلها <span style="font-size:12px;color:${SUBTLE};font-weight:700">(${items.length})</span></div>${dashYearSelectHtml(units)}</div>${body}</div>`;
 }
 function programsCardHtml(units, kind) { return progBoardHtml(units, kind); }
@@ -18444,6 +18451,16 @@ function attachClickListener() {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         const cfg = JSON.parse(JSON.stringify(dashConfig())); const k = cfg[ds.kind]; if (!k || !Array.isArray(k.merges)) break;
         k.merges = k.merges.filter((m) => m.id !== ds.id); S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
+      }
+      case "dash-workviews": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        if (!DASH_KINDS.some((k) => k.id === ds.kind)) break;
+        const cfg = JSON.parse(JSON.stringify(dashConfig()));
+        const cur2 = dashWorkAllowed(ds.kind), has = cur2.indexOf(ds.v) !== -1;
+        const next = has ? cur2.filter((x) => x !== ds.v) : cur2.concat([ds.v]);
+        if (!next.length) { alert("يلزم عرض واحد على الأقل."); render(); break; }
+        cfg[ds.kind] = { ...(cfg[ds.kind] || {}), workViews: next };
+        S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
       }
       case "dash-indviews": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
