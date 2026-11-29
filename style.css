@@ -1867,3 +1867,5 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
 .pbq-ant{font-weight:800;font-size:12.5px;margin-bottom:4px}
 .pbq-an1{font-size:12px;margin-top:3px;line-height:1.7}
 .pbq-flat .card{box-shadow:none;border:0;padding:0!important;margin:0!important;background:transparent}
+
+.pbq-flat .prs-title{display:none}

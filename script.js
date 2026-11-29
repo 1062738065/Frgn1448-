@@ -499,11 +499,11 @@ const SECTION_FIELD_SCHEMAS = {
     // الخارجية دائمًا (goals) وليس الداخلية، تمامًا مثل الحقول الأخرى المتداخلة
     // في نفس القسم (level, strategicGoal...).
     arrayKey: "goals",
-    itemLabel: "دليل تحقق الهدف",
-    sectionLabel: "الأهداف والمستهدفات (دليل التحقق)",
+    itemLabel: "أدلة تحقق الهدف",
+    sectionLabel: "الأهداف والمستهدفات (أدلة التحقق)",
     fields: [
-      { id: "evidenceType", type: "expandableSelect", label: "دليل تحقق الهدف", required: true, baseOptions: EVIDENCE_TYPES, customKey: "customEvidenceTypes", otherLabel: "أخرى", placeholder: "اختاري نوع الدليل" },
-      { id: "evidenceAnswer", type: "text", label: "إجابة الدليل", required: true, placeholder: "" },
+      { id: "evidenceType", type: "expandableSelect", label: "أدلة تحقق الهدف", required: false, baseOptions: EVIDENCE_TYPES, customKey: "customEvidenceTypes", otherLabel: "أخرى", placeholder: "اختاري نوع الدليل" },
+      { id: "evidenceAnswer", type: "text", label: "إجابة الدليل", required: false, placeholder: "" },
       { id: "explanation", type: "textarea", label: "تفسير مستوى التحقق", placeholder: "اشرحي سبب هذا المستوى من التحقق (٣٠٠ حرف كحد أقصى)" },
     ],
   },
@@ -3025,6 +3025,7 @@ async function refreshReportSectionsFromDb() {
 // وأيضًا عند تحميل تخصيصات محفوظة) ويسجّل أي حقل "قائمة قابلة للتوسعة" جديد في
 // CUSTOM_OPTION_FIELD_MAP عشان يشتغل زر "أخرى" فيه تلقائيًا بدون كود إضافي.
 function setSectionFieldsLive(sectionId, fields) {
+  if (sectionId === "goalsEvidence") fields = (fields || []).map((f) => ({ ...f, required: false, label: f.id === "evidenceType" ? "أدلة تحقق الهدف" : f.label }));
   const existing = SECTION_FIELD_SCHEMAS[sectionId];
   const itemLabel = (existing && existing.itemLabel) || (SECTIONS.find((s) => s.id === sectionId) || {}).label || sectionId;
   // نحافظ على arrayKey الأصلي (اسم الحقل اللي تُخزَّن فيه البيانات فعليًا، مثال: قسم
@@ -3497,8 +3498,8 @@ function dashMarkWrap(kind, html) { return String(html).replace(/\u0001(\w+)\u00
 function dashShow(kind, key, html) { return dashHidden(kind, key) ? "" : html; }
 // ===== حقول أقسام التقرير في لوحة المعلومات: بطاقة لكل قسم له حقول، كلها ظاهرة والمخفي يُحدَّد من إعدادات اللوحة =====
 const DASH_FLD_OWNER = { analysisComparisons: "analysis", kpiDeviation: "kpi" };
-const DASH_FLD_LABEL = { analysisComparisons: "تحليل النتائج (القسم كامل مع المقارنات)", kpiDeviation: "مؤشرات الأداء", goalsEvidence: "الأهداف والمستهدفات — دليل التحقق" };
-function dashFieldSecIds(withKpi) { return Object.keys(SECTION_FIELD_SCHEMAS).filter((id) => { if (id === "kpiDeviation" && !withKpi) return false; const sc = SECTION_FIELD_SCHEMAS[id]; return sc && sc.arrayKey && Array.isArray(sc.fields) && sc.fields.length; }); }
+const DASH_FLD_LABEL = { analysisComparisons: "تحليل النتائج (القسم كامل مع المقارنات)", kpiDeviation: "مؤشرات الأداء", goalsEvidence: "الأهداف والمستهدفات — أدلة التحقق" };
+function dashFieldSecIds(withKpi) { return Object.keys(SECTION_FIELD_SCHEMAS).filter((id) => { if (id === "goalsEvidence") return false; if (id === "kpiDeviation" && !withKpi) return false; const sc = SECTION_FIELD_SCHEMAS[id]; return sc && sc.arrayKey && Array.isArray(sc.fields) && sc.fields.length; }); }
 function dashFieldSecLabel(id) { return DASH_FLD_LABEL[id] || ((SECTIONS.find((x) => x.id === id) || DEFAULT_SECTIONS.find((x) => x.id === id) || {}).label) || id; }
 function dashFieldCatalog() { return dashFieldSecIds().map((id) => ({ key: "fld_" + id, label: "حقول: " + dashFieldSecLabel(id) })); }
 function dashCatalog(kind) {
@@ -3518,7 +3519,7 @@ const DASH_SEC_VIEW = {
   initiatives: { title: "name", meta: ["targetGroup"], badges: ["entryType", "stage"], dist: ["stage", "entryType"], stats: [{ k: "count", l: "مبادرة" }, { k: "sum", f: "beneficiariesCount", l: "مستفيدة" }] },
   impact: { title: "title", meta: ["change"], badges: ["impactType"], dist: ["impactType"], stats: [{ k: "count", l: "قصة أثر" }, { k: "sum", f: "beneficiariesCount", l: "مستفيدة" }] },
   strengths: { title: "name", meta: ["description"], badges: ["area", "continuity"], dist: ["area", "continuity"], stats: [{ k: "count", l: "نقطة قوة" }, { k: "is", f: "transferable", v: /نعم/, l: "قابلة للنقل لوحدات أخرى" }] },
-  programs: { title: "name", meta: ["targetGroup", "location"], badges: ["workType", "executionStatus"], dist: ["workType", "executionStatus", "deliveryMode"], stats: [{ k: "count", l: "عمل/برنامج" }, { k: "sum", f: "actualBeneficiaries", l: "مستفيدة فعليًا" }, { k: "sum", f: "attendeesCount", l: "حاضرات" }, { k: "avg", f: "completionPercent", l: "متوسط الإنجاز", pct: 1 }] },
+  programs: { title: "name", meta: ["targetGroup", "location"], badges: ["workType", "executionStatus"], dist: ["workType", "executionStatus", "deliveryMode"], stats: [{ k: "count", l: "عمل/برنامج" }, { k: "sum", f: "actualBeneficiaries", l: "مستفيدة فعليًا" }, { k: "sum", f: "attendeesCount", l: "حاضرات" }, { k: "avg", f: "completionPercent", l: "نسبة الإنجاز", pct: 1 }] },
   evidence: { title: "name", meta: ["description"], badges: ["evidenceType", "confidentiality"], dist: ["evidenceType"], stats: [{ k: "count", l: "شاهد" }] },
   kpiDeviation: { title: "deviationReason", meta: ["responsiblePerson", "correctiveAction"], badges: ["causeType"], dist: ["causeType"], stats: [{ k: "count", l: "تحليل انحراف" }] },
   analysisComparisons: { title: "topic", meta: ["resultValue"], badges: ["judgment", "changeReason"], dist: ["judgment"], stats: [{ k: "count", l: "مقارنة" }] },
@@ -4859,7 +4860,7 @@ function gbBuild(series) {
 const GB_COLOR = { achieved: "#c4577a", partial: "#c9965a", not: "#8a919c", empty: "#cfc6ca" };
 const GB_GRAD = { achieved: "linear-gradient(180deg,#e8a3bb,#c4577a)", partial: "linear-gradient(180deg,#ecd5b0,#d1a56b)", not: "linear-gradient(180deg,#d4d8dd,#9aa1ab)", empty: "#e6dfe2" };
 function gbEvidenceHtml(x) {
-  const links = (x.og && x.og.evidenceLinks) || [], legacy = x.og && (x.og.evidenceType || x.og.evidenceAnswer);
+  const links = (x.og && x.og.evidenceLinks) || [], legacy = x.og && !x.og.evMigrated && (x.og.evidenceType || x.og.evidenceAnswer);
   const rows = links.map((ln) => { const r = ogResolveLink(x.report, ln); return `<div style="font-size:11.5px;padding:3px 0;"><span class="hint" style="margin:0;">${esc(r.kindLabel)}:</span> <b>${esc(r.title)}</b>${r.repoId ? evdOpenHtml(r.repoId) : ogUrlHtml(r.url)}${r.sub ? ` · ${esc(r.sub)}` : ""}${r.badge ? ` · <span style="color:${r.color || SUBTLE};font-weight:800;">${esc(r.badge)}</span>` : ""}${r.gone ? " · مرجع محذوف" : ""}</div>`; }).join("");
   const lg = legacy ? `<div style="font-size:11.5px;padding:3px 0;"><span class="hint" style="margin:0;">${esc(x.og.evidenceType || "دليل")}:</span> ${esc(x.og.evidenceAnswer || "")}</div>` : "";
   return rows + lg || `<div class="hint" style="margin:0;">بلا أدلة مسجلة</div>`;
@@ -7399,6 +7400,83 @@ function pageTplCardHtml() {
 }
 /* ===== الأرشفة وDrive: إعدادات الروابط ومفاتيح التشغيل (تُحفظ مع إعدادات الموقع؛ التنفيذ الفعلي للحفظ في Drive في الدفعة ٤) ===== */
 function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", ...((theme && theme.archive) || {}) }; }
+
+/* ===== نقل «دليل التحقق» القديم إلى «أدلة تحقق الهدف» (معاينة ثم تأكيد؛ لا يحذف القديم) ===== */
+function evMigScan() {
+  const out = [];
+  (S.units || []).forEach((u) => { let reps = []; try { reps = ensureUnitReportsLoaded(u.id) || []; } catch (e) {}
+    reps.forEach((rep) => { const goals = ((((rep.sections || {}).goals || {}).data || {}).goals) || [];
+      goals.forEach((g) => (g.operationalGoals || []).forEach((og) => {
+        const a = String(og.evidenceAnswer || "").trim();
+        if (!a || og.evMigrated || (og.evidenceLinks || []).some((l) => l.kind === "repo")) return;
+        out.push({ u, rep, g, og, a, t: String(og.evidenceType || "").trim() });
+      })); }); });
+  return out;
+}
+function evMigRun() {
+  const items = evMigScan(), touched = {};
+  items.forEach((x) => {
+    const isUrl = /^https?:\/\//i.test(x.a);
+    x.og.evidenceLinks = [...(x.og.evidenceLinks || []), { id: uid("ev"), kind: "custom", text: isUrl ? (x.t || "دليل سابق") : (x.t ? x.t + " — " + x.a : x.a), url: isUrl ? x.a : "", migrated: true }];
+    x.og.evMigrated = true; touched[x.u.id + "|" + x.rep.id] = x;
+  });
+  Object.keys(touched).forEach((k) => { const x = touched[k]; try { dataStore.saveReports(x.u.id, S.reports[x.u.id]); pushReportToDb(x.u.id, x.rep); } catch (e) { console.warn("evmig", e); } });
+  return items.length;
+}
+function evMigCardHtml() {
+  if (!S.isAdmin) return "";
+  const items = evMigScan(), msg = S.ui.evMigMsg || "";
+  const rows = items.slice(0, 30).map((x) => `<tr><td>${esc(x.u.name)}</td><td>${esc((x.og.name || "").slice(0, 60))}</td><td>${esc(x.t || "—")}</td><td>${esc(x.a.slice(0, 60))}</td><td>${/^https?:\/\//i.test(x.a) ? "دليل برابط قابل للفتح" : "دليل بوصف"}</td></tr>`).join("");
+  return `<div class="card" style="margin-bottom:16px;max-width:760px;"><div class="prs-title" style="font-size:14px;font-weight:800;">نقل أدلة التحقق القديمة إلى «أدلة تحقق الهدف»</div>
+    <div class="hint" style="margin:4px 0 10px;">معاينة فقط. لا يتغير شيء قبل ضغط «تأكيد النقل». الحقلان القديمان يبقيان في التقرير معلَّمين «منقول».</div>
+    ${items.length ? `<div style="font-size:13px;margin-bottom:8px;">وُجد <b>${items.length}</b> دليل قديم في التقارير المحمّلة على هذا الجهاز</div><div class="table-wrap" style="overflow-x:auto;"><table class="prs-table"><thead><tr><th>الوحدة</th><th>الهدف</th><th>النوع القديم</th><th>الإجابة القديمة</th><th>سيصير</th></tr></thead><tbody>${rows}</tbody></table></div>${items.length > 30 ? `<div class="hint">والباقي (${items.length - 30}) بنفس الطريقة.</div>` : ""}<div style="margin-top:12px;">${pillBtn("تأكيد النقل (" + items.length + ")", { variant: "primary", action: "evmig-run" })}</div>` : `<div class="hint">لا توجد أدلة قديمة تحتاج نقلًا.</div>`}
+    ${msg ? `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:${GREEN};">${esc(msg)}</div>` : ""}</div>`;
+}
+
+/* ===== دمج الأهداف التشغيلية المكررة ===== */
+function ogMergeCount(f) { try { return goalDefUsage("og", f.name); } catch (e) { return 0; } }
+function ogMergeRun(fromId, toId) {
+  const ops = S.goalsDefinitions.operational || [], f = ops.find((g) => g.id === fromId), t = ops.find((g) => g.id === toId);
+  if (!f || !t || fromId === toId) return 0;
+  const fn = String(f.name).trim(), tn = String(t.name).trim(); let n = 0; const touched = [];
+  (S.units || []).forEach((u) => { let reps = []; try { reps = ensureUnitReportsLoaded(u.id) || []; } catch (e) {}
+    reps.forEach((rep) => { let ch = false; const goals = ((((rep.sections || {}).goals || {}).data || {}).goals) || [];
+      goals.forEach((g) => { const list = g.operationalGoals || []; const out = [];
+        list.forEach((og) => {
+          if (String(og.name || "").trim() !== fn) { out.push(og); return; }
+          ch = true; n++;
+          const ex = out.concat(list).find((x) => x !== og && String(x.name || "").trim() === tn);
+          if (ex) { ex.evidenceLinks = [...(ex.evidenceLinks || []), ...(og.evidenceLinks || [])]; if (!ex.explanation && og.explanation) ex.explanation = og.explanation; }
+          else { og.name = t.name; out.push(og); }
+        });
+        g.operationalGoals = out; });
+      if (ch) touched.push([u.id, rep]); }); });
+  touched.forEach(([uid_, rep]) => { try { dataStore.saveReports(uid_, S.reports[uid_]); pushReportToDb(uid_, rep); } catch (e) { console.warn("ogmerge", e); } });
+  saveSiteTheme((th) => {
+    const T = { ...((th || {}).ogTargets || {}) }; if ((T[toId] == null || T[toId] === "") && T[fromId] != null && T[fromId] !== "") T[toId] = T[fromId]; delete T[fromId];
+    const U = { ...((th || {}).ogUnitTargets || {}) }; if (U[fromId]) { U[toId] = { ...U[fromId], ...(U[toId] || {}) }; delete U[fromId]; }
+    const sc = (th || {}).itemScopes || {}, og = { ...(sc.og || {}) }; const a = og[fromId] || [], b = og[toId] || [];
+    if (!a.length || !b.length) delete og[toId]; else og[toId] = [...new Set([...a, ...b])]; delete og[fromId];
+    return { ogTargets: T, ogUnitTargets: U, itemScopes: { ind: { ...(sc.ind || {}) }, og } };
+  });
+  S.goalsDefinitions = { ...S.goalsDefinitions, operational: (S.goalsDefinitions.operational || []).filter((g) => g.id !== fromId) };
+  dataStore.saveGoalsDefinitions(S.goalsDefinitions);
+  return n;
+}
+function goalMergeHtml(g, x) {
+  if (!S.isAdmin) return "";
+  const ask = S.ui.ogMergeAsk;
+  if (ask && ask.from === g.id && ask.to === x.g.id) {
+    return `<div style="flex-basis:100%;background:#fff;border:1px solid #e0b0b8;border-radius:10px;padding:10px 12px;font-size:12px;">سيُدمج «${esc(g.name)}» في «${esc(x.g.name)}»: كل تقرير فيه الأول يصير الثاني (${ogMergeCount(g)} تقرير)، وتنتقل مستهدفاته وجهاته للثاني إن لم تكن للثاني، ثم يُحذف الأول. <div style="margin-top:8px;display:flex;gap:6px;">${pillBtn("تأكيد الدمج", { variant: "danger", action: "og-merge-do" })}${pillBtn("تراجع", { variant: "ghost", action: "og-merge-cancel" })}</div></div>`;
+  }
+  return `<div style="flex-basis:100%;">${pillBtn("دمج في «" + String(x.g.name).slice(0, 40) + "»", { variant: "ghost", action: "og-merge-ask", data: { from: g.id, to: x.g.id } })}</div>`;
+}
+function ogSelfTargetHtml(og) {
+  if (S.isAdmin || !S.currentUnitId) return "";
+  const d = (S.goalsDefinitions.operational || []).find((x) => x.name === og.name); if (!d) return "";
+  const cur = ogUT(d.id, S.currentUnitId).d, eff = ogTargetFor(d.id, S.currentUnitId);
+  return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:12px;"><b>مستهدف وحدتي %</b><input type="number" class="input" min="0" max="100" inputmode="numeric" style="width:90px;" data-og-uself="${esc(d.id)}|${esc(S.currentUnitId)}" value="${cur == null ? "" : esc(cur)}" placeholder="${esc(eff)}" /><span class="hint" style="margin:0;">اتركيه فارغًا ليبقى الافتراضي${eff !== "" ? " (" + esc(eff) + "٪)" : ""}</span></div>`;
+}
 function archiveCardHtml(theme) {
   const a = archiveCfg(theme);
   const tog = (key, label) => `<button type="button" data-action="ar-toggle" data-key="${key}" aria-pressed="${a[key] ? "true" : "false"}" style="font-family:inherit;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${a[key] ? GREEN : BORDER};background:${a[key] ? GREEN_BG : "#fff"};color:${a[key] ? GREEN : INK};">${a[key] ? "✓ " : ""}${label}</button>`;
@@ -8101,7 +8179,7 @@ function aggChapterBody(key, data, s) {
   }
   if (key === "perf") {
     const chart = v6ColsHtml(data.deptPerf.map((d) => ({ label: d.name, value: d.avg })));
-    return chart + reportTable(["القسم", "عدد الوحدات", "متوسط الإنجاز"], data.deptPerf.map((d) => [esc(d.name), d.count, d.avg + "٪"])) + reportTable(["الوحدة", "القسم", "نسبة الإنجاز"], data.unitRows);
+    return chart + reportTable(["القسم", "عدد الوحدات", "نسبة الإنجاز"], data.deptPerf.map((d) => [esc(d.name), d.count, d.avg + "٪"])) + reportTable(["الوحدة", "القسم", "نسبة الإنجاز"], data.unitRows);
   }
   if (key === "indicators") return data.indicators.length ? reportTable(["الوحدة", "المؤشر", "المستهدف", "خط الأساس", "المتحقق"], data.indicators.map((r) => { let def = null, rs = r, bs = null; try { def = findIndicatorDef(r.name); rs = resolveIndicatorRow(r, def); const pb = r.unitId && r._rep ? indicatorPrevBaseline(r.unitId, r._rep, r.name) : null; bs = pb ? pb.value : (r.baseline !== "" && r.baseline != null ? r.baseline : null); } catch (e) {} return [esc(r.unitName), esc(r.name) + indMetaSpan(rs, indExtra(r, rs, (() => { try { return computeIndicatorStatus(rs); } catch (e) { return null; } })())), esc(def && def.target !== "" && def.target != null ? def.target : "—"), esc(bs != null ? bs : "—"), esc(r.actual !== "" && r.actual != null ? r.actual : "—")]; }), { mergeFirst: true }) : emptyHint("لا توجد مؤشرات مُدخلة بعد.");
   if (key === "goalsChapter") return data.goalsHtml ? data.goalsHtml() : "";
@@ -9278,7 +9356,7 @@ function renderSiteSettingsInner() {
 
     <div data-st="dash" style="${stH("dash")}">${dashSettingsCardHtml()}</div>
     <div data-st="page" style="${stH("page")}">${pageTplCardHtml()}</div>
-    <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}</div>
+    <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}${evMigCardHtml()}</div>
 
     </div>
     <div class="card">
@@ -10734,7 +10812,7 @@ function renderExecutiveSummary(scopeUnits, scopeDepartments, opts) {
 
     <div class="card">
       <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:10px;">ملخص الأقسام والوحدات</div>
-      ${deptRows.length ? reportTable(["القسم", "عدد الوحدات", "متوسط الإنجاز"], deptRows) : emptyHint("لا توجد أقسام نشطة بعد.")}
+      ${deptRows.length ? reportTable(["القسم", "عدد الوحدات", "نسبة الإنجاز"], deptRows) : emptyHint("لا توجد أقسام نشطة بعد.")}
     </div>
   </div></div>`;
 }
@@ -11834,7 +11912,7 @@ function ogLinksHtml(gid, og) {
 }
 function goalSimHintHtml(g) {
   const sm = goalSimilarList(g.name, g.id).slice(0, 2); if (!sm.length) return "";
-  return `<div style="flex-basis:100%;font-size:11.5px;color:#a1302f;background:#fdeee0;border-radius:8px;padding:6px 10px;">⚠ ${sm.map((x) => (x.exact ? "مطابق لـ " : "يشبه ") + "«" + esc(x.g.name) + "»").join(" · ")} — إن كان نفس الهدف فاحذفي المكرر واربطي الباقي بالوحدات المعنية.</div>`;
+  return `<div style="flex-basis:100%;font-size:11.5px;color:#a1302f;background:#fdeee0;border-radius:8px;padding:6px 10px;">⚠ ${sm.map((x) => (x.exact ? "مطابق لـ " : "يشبه ") + "«" + esc(x.g.name) + "»").join(" · ")} — إن كان نفس الهدف فادمجيهما بالزر أدناه (أو احذفي المكرر واربطي الباقي بالوحدات المعنية).</div>${sm.map((x) => goalMergeHtml(g, x)).join("")}`;
 }
 function ogPtSet(gid, uid, y, t, v) {
   saveSiteTheme((th) => { const all = { ...((th || {}).ogUnitTargets || {}) }; const m = { ...(all[gid] || {}) }; const cur = ogUT(gid, uid); const o = { d: cur.d, y: { ...cur.y }, t: { ...cur.t } };
@@ -12142,10 +12220,11 @@ function goalImpParse(text) {
     const hm = line.match(/^\[(.*)\]$/);
     if (hm) { const sp = scopeParseHeading(hm[1]); scope = { ...sp, label: hm[1].trim() || "للجميع" }; out.push({ line, heading: true, errs: sp.err ? [sp.err] : [] }); return; }
     const m = line.match(/^[-–—]*\s*(.+)$/);
-    const bits = m[1].split("|").map((x) => x.trim()); const name = bits[0].replace(/\s+/g, " "); const errs = []; let target = "";
+    const bits = m[1].split("|").map((x) => x.trim()); const name0 = bits[0].replace(/\s+/g, " "); const force = /^\+\s*/.test(name0); const name = name0.replace(/^\+\s*/, ""); const errs = []; let target = "";
     if (bits[1]) { const t = bkNum(bits[1].replace("%", "")); if (t === "" || isNaN(Number(t)) || Number(t) < 0 || Number(t) > 100) errs.push("نسبة المستهدف لازم رقم من 0 إلى 100"); else target = t; }
     if (scope.err) errs.push("الجهة غير صحيحة: " + scope.err);
     const ex = op.find((g) => String(g.name).trim() === name);
+    if (!ex && !force) { const sm = goalSimilarList(name, "", 0.5); if (sm.length) errs.push("يشبه «" + sm[0].g.name + "» — إن كان نفس الهدف فاحذفي السطر واربطي الموجود بالوحدة، وإن كان مختلفًا فابدئي السطر بـ + لإضافته"); }
     out.push({ line, kind: "operational", name, target, id: ex && ex.id, isNew: !ex, scope, errs });
   });
   return out;
@@ -12163,7 +12242,7 @@ function goalImpPanelHtml() {
     <textarea class="input" id="goal-imp-text" rows="8" placeholder="${esc(GOAL_IMP_EXAMPLE)}" style="font-family:inherit;line-height:2.1;min-height:180px;border:1.5px dashed #d9cfcf;border-radius:14px;background:#fbf9f8;padding:16px;">${esc(b.text || "")}</textarea>
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">${uiSoftBtn(pv ? "معاينة" : "معاينة ثم إضافة", "goal-imp-preview", {}, !pv)}${pv && ok ? uiSoftBtn(`إضافة ${ok}`, "goal-imp-apply", {}, true) : ""}${uiSoftBtn("إغلاق", "goal-imp-close")}</div>
     ${rows ? `<div style="margin-top:12px;">${rows}</div>` : ""}
-    <div class="hint" style="margin-top:12px;">يضيف الجديد فقط ولا يحذف ولا يغيّر هدفًا موجودًا. السطر اللي يحتاج تصحيح ما يُطبّق.</div>`);
+    <div class="hint" style="margin-top:12px;">يضيف الجديد فقط ولا يحذف ولا يغيّر هدفًا موجودًا. السطر اللي يحتاج تصحيح ما يُطبّق. والهدف المشابه لهدف موجود يُوقَف ويُنبَّه عليه، وللإضافة رغم التشابه ابدئي السطر بـ +.</div>`);
 }
 function renderGoalsManage() {
   const operational = S.goalsDefinitions.operational || [];
@@ -12344,7 +12423,7 @@ const SCHEMA_FIELD_TYPES_WITH_OPTIONS = ["select", "radio", "expandableSelect", 
 function fieldSchemaManagedSections() {
   // الأقسام المضافة من «إدارة أقسام التقرير» تظهر هنا أيضًا لتُضاف لها حقولها
   const custom = SECTIONS.filter((sc) => !DEFAULT_SECTIONS.some((x) => x.id === sc.id) && !SECTION_FIELD_SCHEMAS[sc.id]).map((sc) => ({ id: sc.id, label: sc.label + " (قسم مضاف)" }));
-  return custom.concat(Object.keys(SECTION_FIELD_SCHEMAS).map((id) => {
+  return custom.concat(Object.keys(SECTION_FIELD_SCHEMAS).filter((id) => id !== "goalsEvidence").map((id) => {
     const schema = SECTION_FIELD_SCHEMAS[id] || {};
     const sectionDef = SECTIONS.find((s) => s.id === id);
     // sectionLabel تسمية صريحة اختيارية — تُستخدم لأي تعريف حقول مضمّن داخل قسم
@@ -13439,7 +13518,7 @@ function ogEvidenceAreaHtml(g, og) {
     body = `${opts.length ? sel(opts, "استيراد تقرير موجود في الموقع", "") : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><input class="input" id="ogev-name-${esc(og.id)}" style="flex:1;min-width:160px;" placeholder="اسم التقرير" /><input class="input" id="ogev-url-${esc(og.id)}" style="flex:2;min-width:200px;direction:ltr;" placeholder="رابط التقرير أو رابط درايف (https://…)" />${add("follow-url")}</div>`;
   } else if (type === "سجل رسمي") body = `<div style="display:flex;gap:8px;flex-wrap:wrap;"><input class="input" id="ogev-name-${esc(og.id)}" style="flex:1;min-width:160px;" placeholder="اسم السجل" /><input class="input" id="ogev-url-${esc(og.id)}" style="flex:2;min-width:200px;direction:ltr;" placeholder="رابط السجل الرسمي (https://…)" />${add("official")}</div>`;
   else if (type === "أخرى") body = `<div style="display:flex;gap:8px;flex-wrap:wrap;"><input class="input" id="ogev-name-${esc(og.id)}" style="flex:1;min-width:200px;" placeholder="وصف الدليل" /><input class="input" id="ogev-url-${esc(og.id)}" style="flex:2;min-width:200px;direction:ltr;" placeholder="رابط الدليل أو ملفه على درايف (https://…)" />${add("custom")}</div>`;
-  const legacy = (og.evidenceAnswer && String(og.evidenceAnswer).trim() && !(og.evidenceLinks || []).some((l) => l.kind === "repo")) ? `<div style="padding:8px 10px;border:1px dashed ${BORDER};border-radius:10px;margin-top:6px;display:flex;align-items:center;gap:8px;"><span style="font-size:10.5px;background:${GRAY_BG};border-radius:999px;padding:2px 9px;">${esc(og.evidenceType || "دليل سابق")}</span><span style="flex:1;font-size:12.5px;">${/^https?:\/\//i.test(String(og.evidenceAnswer || "").trim()) ? `<a href="${esc(String(og.evidenceAnswer).trim())}" target="_blank" rel="noopener noreferrer" style="color:${ROSE};font-weight:800;text-decoration:underline;">${esc(og.evidenceAnswer)} ↗</a>` : esc(og.evidenceAnswer || "")}</span><button type="button" class="icon-btn" style="width:28px;height:28px;" data-action="og-evd-legacy-clear" ${att}>${iconX(13, DANGER)}</button></div>` : "";
+  const legacy = (og.evidenceAnswer && !og.evMigrated && String(og.evidenceAnswer).trim() && !(og.evidenceLinks || []).some((l) => l.kind === "repo")) ? `<div style="padding:8px 10px;border:1px dashed ${BORDER};border-radius:10px;margin-top:6px;display:flex;align-items:center;gap:8px;"><span style="font-size:10.5px;background:${GRAY_BG};border-radius:999px;padding:2px 9px;">${esc(og.evidenceType || "دليل سابق")}</span><span style="flex:1;font-size:12.5px;">${/^https?:\/\//i.test(String(og.evidenceAnswer || "").trim()) ? `<a href="${esc(String(og.evidenceAnswer).trim())}" target="_blank" rel="noopener noreferrer" style="color:${ROSE};font-weight:800;text-decoration:underline;">${esc(og.evidenceAnswer)} ↗</a>` : esc(og.evidenceAnswer || "")}</span><button type="button" class="icon-btn" style="width:28px;height:28px;" data-action="og-evd-legacy-clear" ${att}>${iconX(13, DANGER)}</button></div>` : "";
   const nEv = (og.evidenceLinks || []).length + (legacy ? 1 : 0);
   const chips = `<div class="og-types">${ogEvTypes().map((t) => `<button type="button" class="og-ty ${t === type ? "on" : ""}" data-action="og-evt-set" data-ogid="${esc(og.id)}" data-v="${esc(t)}">${ogEvIcon(t)} ${esc(t)}</button>`).join("")}</div>`;
   return `<div style="margin-bottom:10px;"><div class="og-sec">أدلة تحقق الهدف <em>${nEv}</em></div>${chips}${type ? fieldWrap("إجابة الدليل — " + type, body) : ""}${ogLinksHtml(g.id, og)}${legacy}${type ? "" : ((og.evidenceLinks || []).length || legacy ? "" : `<div class="hint">اختاري نوع الدليل لإضافة دليل. ويمكن إضافة أكثر من دليل.</div>`)}</div>`;
@@ -13675,7 +13754,7 @@ function rptEvRegCore(pairs) {
         add(pre + ln.kind + ":" + (ln.refId || ln.url || ln.text || r.title), gk, og, () => ({ title: r.title || "دليل", type: r.kindLabel || "دليل", sub: r.sub || "", src: r.url ? String(r.url).replace(/^https?:\/\//i, "").split("/")[0] : (unit ? unit.name : "من الموقع"), url: /^https?:\/\//i.test(r.url || "") ? r.url : "", reportId: r.reportId || "", thumb: "" }));
       }
     });
-    if (!links.length && (og.evidenceType || og.evidenceAnswer)) add(pre + "l:" + og.id, gk, og, () => ({ title: og.evidenceAnswer || og.evidenceType, type: og.evidenceType || "دليل", sub: "", src: unit ? unit.name : "", url: /^https?:\/\//i.test(og.evidenceAnswer || "") ? og.evidenceAnswer : "", thumb: "" }));
+    if (!links.length && !og.evMigrated && (og.evidenceType || og.evidenceAnswer)) add(pre + "l:" + og.id, gk, og, () => ({ title: og.evidenceAnswer || og.evidenceType, type: og.evidenceType || "دليل", sub: "", src: unit ? unit.name : "", url: /^https?:\/\//i.test(og.evidenceAnswer || "") ? og.evidenceAnswer : "", thumb: "" }));
   });
   const code = {}; order.forEach((k, i) => { code[k] = String(i + 1).padStart(2, "0"); });
   return { ent, order, byOg, code };
@@ -13800,12 +13879,12 @@ function goalsSectionHtml(d) {
     const ogHtml = (g.operationalGoals || []).map((og) => {
       const rep0 = getCurrentReportEntry(); ogApplyAuto(rep0, og, S.currentUnitId); const gm = goalLevelMeta(og.level), pct = og.level && og.percentage !== "" ? Math.max(0, Math.min(100, Number(og.percentage) || 0)) : null;
       const dd0 = (S.goalsDefinitions.operational || []).find((x) => x.name === og.name), tg0 = dd0 ? ogTargetForReport(dd0.id, S.currentUnitId, rep0) : "";
-      const nEv0 = (og.evidenceLinks || []).length + ((og.evidenceAnswer && String(og.evidenceAnswer).trim() && !(og.evidenceLinks || []).some((l) => l.kind === "repo")) ? 1 : 0);
+      const nEv0 = (og.evidenceLinks || []).length + ((og.evidenceAnswer && !og.evMigrated && String(og.evidenceAnswer).trim() && !(og.evidenceLinks || []).some((l) => l.kind === "repo")) ? 1 : 0);
       const collapsed = !!(S.ui.ogCol || {})[og.id];
       const head = `<div class="og-head" data-action="og-toggle" data-id="${esc(og.id)}"><div class="og-ring" style="--v:${pct == null ? 0 : pct};--c:${pct == null ? SUBTLE : gm.color}"><span>${pct == null ? "—" : pct + "٪"}</span></div><div class="og-ht"><b>${esc(og.name)}</b><small>${tg0 !== "" ? "المستهدف " + esc(tg0) + "٪ · " : ""}${nEv0 ? nEv0 + (nEv0 === 1 ? " دليل" : " أدلة") : "بلا أدلة بعد"}</small></div>${og.level ? badgeHtml(og.level, gm.color, gm.bg) : badgeHtml("لم يُقيَّم", SUBTLE, GRAY_BG)}<span class="og-chev">${collapsed ? "▾" : "▴"}</span></div>`;
       if (collapsed) return `<div class="og-block og-card">${head}</div>`;
       return `<div class="og-block og-card open">${head}<div class="og-body">
-        ${ogTopRowHtml(g, og)}
+        ${ogSelfTargetHtml(og)}${ogTopRowHtml(g, og)}
         ${ogEvidenceAreaHtml(g, og)}
         ${renderSchemaFieldHtml(explanationField, "goals", g.id, og.explanation, undefined, og, "operationalGoals", og.id) + `<div class="char-count">${(og.explanation || "").length} / 300</div>`}
       </div></div>`;
@@ -17423,6 +17502,10 @@ function attachFormListeners() {
       indPtSet(a_[0], a_[1], a_[2], a_[3] || "", v); return;
     }
     if (el.dataset && el.dataset.indPnew) { const [did_, uid2, f] = el.dataset.indPnew.split("|"), kk = did_ + "|" + uid2; (S.ui.indTgNew || (S.ui.indTgNew = {}))[kk] = { ...((S.ui.indTgNew || {})[kk] || {}), [f]: el.value }; return; }
+    if (el.dataset && el.dataset.ogUself) {
+      if (S.isAdmin || String(el.dataset.ogUself.split("|")[1]) !== String(S.currentUnitId)) return; const [gid_, uid2] = el.dataset.ogUself.split("|"); const v = el.value === "" ? "" : Math.max(0, Math.min(100, Number(el.value) || 0));
+      saveSiteTheme((th) => { const all = ogFreeze({ ...((th || {}).ogUnitTargets || {}) }, gid_, [uid2]); const m = { ...(all[gid_] || {}) }; const cur = ogUT(gid_, uid2); const o = { d: v === "" ? null : v, y: (m[uid2] && m[uid2].y) || cur.y, t: (m[uid2] && m[uid2].t) || cur.t }; if (o.d == null && !Object.keys(o.y).length && !Object.keys(o.t).length) delete m[uid2]; else m[uid2] = (o.d != null && !Object.keys(o.y).length && !Object.keys(o.t).length) ? o.d : o; if (Object.keys(m).length) all[gid_] = m; else delete all[gid_]; return { ogUnitTargets: all }; }); return;
+    }
     if (el.dataset && el.dataset.ogUtarget) {
       if (!S.isAdmin) return; const [gid_, uid2] = el.dataset.ogUtarget.split("|"); const v = el.value === "" ? "" : Math.max(0, Math.min(100, Number(el.value) || 0));
       saveSiteTheme((th) => { const all = ogFreeze({ ...((th || {}).ogUnitTargets || {}) }, gid_, [uid2]); const m = { ...(all[gid_] || {}) }; const cur = ogUT(gid_, uid2); const o = { d: v === "" ? null : v, y: (m[uid2] && m[uid2].y) || cur.y, t: (m[uid2] && m[uid2].t) || cur.t }; if (o.d == null && !Object.keys(o.y).length && !Object.keys(o.t).length) delete m[uid2]; else m[uid2] = (o.d != null && !Object.keys(o.y).length && !Object.keys(o.t).length) ? o.d : o; if (Object.keys(m).length) all[gid_] = m; else delete all[gid_]; return { ogUnitTargets: all }; }); return;
@@ -17931,6 +18014,10 @@ function attachClickListener() {
         S.ui.siteSettingsSaved = false; applySiteColors(S.siteSettings); render();
         break;
       }
+      case "og-merge-ask": S.ui.ogMergeAsk = { from: ds.from, to: ds.to }; render(); break;
+      case "og-merge-cancel": S.ui.ogMergeAsk = null; render(); break;
+      case "og-merge-do": { const a = S.ui.ogMergeAsk; S.ui.ogMergeAsk = null; if (a && S.isAdmin) ogMergeRun(a.from, a.to); render(); break; }
+      case "evmig-run": { const n = evMigRun(); S.ui.evMigMsg = n ? "تم نقل " + n + " دليل" : "لا يوجد ما يُنقل"; render(); break; }
       case "ar-toggle": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
