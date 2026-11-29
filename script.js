@@ -8128,7 +8128,7 @@ function aggReportData(s) {
   const year = aggReportYear(s);
   let flat = collectReportsFlatForUnits(units);
   if (year) flat = flat.filter((x) => reportHijriYearNum(x.report) === year);
-  const exDr = (() => { try { return !!(S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && !S.levelScope && (((S.siteSettings || {}).theme || {}).showDraftsExec)); } catch (e) { return false; } })();
+  const exDr = execDraftsOn();
   if (!pv && !exDr) flat = flat.filter((x) => x.report.status === "approved" || x.report.status === "completed"); // التقرير النهائي: فقط ما أنهى مسار الاعتماد
   let depts = scopeDeptsFilter(S.departments.filter((d) => d.status === "active" && !exD.has(d.id)));
   if (scoped) depts = depts.filter((d) => units.some((u) => u.departmentId === d.id));
@@ -9840,9 +9840,16 @@ function renderOfficeArchive() {
 
 /* ===== قاعدة «ما وصل لمرحلتي»: الرتب من مديرة القسم فأعلى (قسم/مكتب/إدارة عليا/مستوى) لا ترى المسودات ولا ما لم يصل لمرحلتها بعد.
    لا تمسّ مديرة النظام ولا حساب الوحدة نفسها ولا تقرير القسم/المكتب الذاتي. غير مدمِّرة: تخفي من العرض فقط ولا تغيّر بيانات. ===== */
+function execDraftsOn() {
+  try {
+    if (!(((S.siteSettings || {}).theme || {}).showDraftsExec)) return false;
+    if (S.isAdmin || S.isDepartmentUser || S.isOfficeUser) return false;
+    return !!upIsExecDir();
+  } catch (e) { return false; }
+}
 function reportsRuleApplies(unit) {
   if (!unit || S.isAdmin) return false;
-  try { if (S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && !S.levelScope && (((S.siteSettings || {}).theme || {}).showDraftsExec)) return false; } catch (e) {} // b129: مفتاح «المسودات لإدارة التعليم النسائي»
+  try { if (execDraftsOn()) return false; } catch (e) {} // b129: مفتاح «المسودات لإدارة التعليم النسائي»
   if (!(S.isDepartmentUser || S.isOfficeUser || S.isExecutive || S.levelScope)) return false;
   if (unit.role === "self_report") {
     if (S.isDepartmentUser && unit.departmentId === S.currentDepartmentId) return false;
