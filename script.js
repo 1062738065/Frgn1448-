@@ -125,7 +125,7 @@ function computeIndicatorStatus(row) {
   if (indBetter(row.direction) === "L") ratio = target === 0 ? (actual === 0 ? 1 : 0) : target / actual;
   else if (indBetter(row.direction) === "R") ratio = target === 0 ? (actual === 0 ? 1 : 0) : 1 - Math.abs(actual - target) / Math.abs(target);
   else ratio = target === 0 ? (actual >= 0 ? 1 : 0) : actual / target;
-  if (ratio >= 1) return { key: "achieved", emoji: "🟢", label: "متحقق", color: GREEN, bg: GREEN_BG, ratio };
+  if (ratio >= 1) { const over = ratio > 1.0000001; return { key: "achieved", emoji: "🟢", label: over ? "متحقق · تجاوز المستهدف" : "متحقق", color: GREEN, bg: GREEN_BG, ratio: 1, rawRatio: ratio, over }; }
   if (ratio >= 0.9) return { key: "close", emoji: "🟡", label: "قريب من المستهدف", color: GOLD, bg: GOLD_BG, ratio };
   if (ratio >= 0.7) return { key: "needsAction", emoji: "🟠", label: "يحتاج تدخلاً", color: "#c9863a", bg: "#fdeee0", ratio };
   return { key: "struggling", emoji: "🔴", label: "متعثر", color: DANGER, bg: DANGER_BG, ratio };
@@ -4616,7 +4616,7 @@ const DASH_REPORT_RANK = { approved: 3, completed: 2 };
 function dashRank(r) { return DASH_REPORT_RANK[r.status] || 1; }
 // نوع الفترة الافتراضي: الأكثر استخدامًا في تقارير النطاق (وإلا فصلي)
 // تقارير وحدة مفلترة بنوع الفترة المضغوط (إن وُجد) — تُستخدم في أرقام اللوحة وقوائمها
-function dashRepsOf(unitId) { const all = ensureUnitReportsLoaded(unitId); const pt = /dashboard/.test(String(S.view || "")) ? S.ui.dashPeriod : ""; return pt ? all.filter((r) => reportPeriodType(r) === pt) : all; }
+function dashRepsOf(unitId) { const all = reportsVisibleForMe((S.units || []).find((x) => x.id === unitId), ensureUnitReportsLoaded(unitId)); const pt = /dashboard/.test(String(S.view || "")) ? S.ui.dashPeriod : ""; return pt ? all.filter((r) => reportPeriodType(r) === pt) : all; }
 function dashPeriodFor(units) {
   if (S.ui.dashPeriod) return S.ui.dashPeriod;
   const n = {};
@@ -7477,6 +7477,63 @@ function ogSelfTargetHtml(og) {
   const cur = ogUT(d.id, S.currentUnitId).d, eff = ogTargetFor(d.id, S.currentUnitId);
   return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:12px;"><b>مستهدف وحدتي %</b><input type="number" class="input" min="0" max="100" inputmode="numeric" style="width:90px;" data-og-uself="${esc(d.id)}|${esc(S.currentUnitId)}" value="${cur == null ? "" : esc(cur)}" placeholder="${esc(eff)}" /><span class="hint" style="margin:0;">اتركيه فارغًا ليبقى الافتراضي${eff !== "" ? " (" + esc(eff) + "٪)" : ""}</span></div>`;
 }
+
+/* ===== الحساب التلقائي للمؤشر من بسط ومقام (اختياري لكل مؤشر؛ يُخزَّن في إعدادات الموقع بلا تغيير في القاعدة) ===== */
+function indCalcOf(def) { const m = (((S.siteSettings || {}).theme || {}).indCalc) || {}; const c = def && m[def.id]; return c && c.on ? { factor: Number(c.factor) || 100 } : null; }
+function indCalcCtlHtml(def) {
+  const c = indCalcOf(def);
+  return `<div style="flex-basis:100%;margin-top:10px;border-top:1px dashed ${BORDER};padding-top:10px;font-size:12px;"><b>الحساب التلقائي (بسط ÷ مقام)</b>
+    <div class="hint" style="margin:3px 0 6px;">إذا فعّلتِه تُدخل الوحدة البسط والمقام ويحسب الموقع «المتحقق» وحده. لا يغيّر القيم المدخلة سابقًا، ويسري على ما يُدخل بعد التفعيل.</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${pillBtn(c ? "مفعّل — اضغطي للإيقاف" : "تفعيل", { variant: c ? "primary" : "ghost", action: "ind-calc-toggle", data: { id: def.id } })}${c ? `<span>× </span><input type="number" class="input" style="width:80px;" data-ind-calc-factor="${esc(def.id)}" value="${esc(c.factor)}" /><span class="hint" style="margin:0;">(١٠٠ للنسبة المئوية، ١ للنسبة العشرية)</span>` : ""}</div></div>`;
+}
+function indCalcInputsHtml(row, def) {
+  const c = indCalcOf(def); if (!c) return "";
+  return fieldWrap("البسط والمقام (يحسب الموقع «المتحقق» منهما)", false, `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:110px;">${inp("indicators", row.id, "numerator", row.numerator, "البسط", "number")}</div><span>÷</span><div style="flex:1;min-width:110px;">${inp("indicators", row.id, "denominator", row.denominator, "المقام", "number")}</div><span>× ${esc(c.factor)}</span></div><div class="hint">ويمكن تعديل «المتحقق» يدويًا بعدها إن لزم.</div>`);
+}
+function indCalcApply(el) {
+  const card = el.closest(".indicator-card, .repeat-item"); if (!card) return;
+  const id = el.dataset.id; const row = (getItemList("indicators") || []).find((x) => x.id === id); if (!row) return;
+  const def = findIndicatorDef(row.name), c = indCalcOf(def); if (!c) return;
+  const n = sharedIndNum(row.numerator), d = sharedIndNum(row.denominator);
+  if (n == null || d == null || d === 0) return;
+  row.actual = String(Math.round((n / d) * c.factor * 100) / 100);
+  const a = card.querySelector('[data-field="actual"]'); if (a) a.value = row.actual;
+}
+/* ===== دمج المؤشرات المكررة في تقارير لنفس الفترة (غير مدمِّر: يضيف الناقص للتقرير المعتمد في اللوحة ولا يحذف من غيره) ===== */
+function indMergeScan() {
+  const out = [];
+  (S.units || []).forEach((u) => { let reps = []; try { reps = ensureUnitReportsLoaded(u.id) || []; } catch (e) {}
+    const groups = {}, labels = {};
+    reps.forEach((r) => { if (!reportHasContent(r)) return; let t; try { t = reportTermInfo(r); } catch (e) { return; } (groups[t.key] || (groups[t.key] = [])).push(r); labels[t.key] = t.label; });
+    Object.keys(groups).forEach((k) => { const g = groups[k]; if (g.length < 2) return;
+      const target = g.slice().sort((a, b) => dashRank(b) - dashRank(a) || (b.createdAt || 0) - (a.createdAt || 0))[0];
+      const have = (target.sections && target.sections.kpi && target.sections.kpi.data && target.sections.kpi.data.indicators) || [];
+      const names = new Set(have.map((x) => String(x && x.name || "").trim()));
+      const add = [], conflicts = [];
+      g.forEach((r) => { if (r === target) return; (((r.sections || {}).kpi || {}).data || {}).indicators && r.sections.kpi.data.indicators.forEach((row) => { const nm = String(row && row.name || "").trim(); if (!nm) return; if (!names.has(nm)) { names.add(nm); add.push(row); } else { const mine = have.find((x) => String(x.name || "").trim() === nm); if (mine && String(mine.actual || "") !== String(row.actual || "") && row.actual !== "" && row.actual != null) conflicts.push(nm); } }); });
+      const locked = target.status === "approved" || target.status === "completed";
+      if (add.length || conflicts.length) out.push({ u, target, add, conflicts, locked, period: labels[k] || k });
+    }); });
+  return out;
+}
+function indMergeRun() {
+  let n = 0;
+  indMergeScan().forEach((x) => { if (x.locked || !x.add.length) return;
+    const sec = x.target.sections = x.target.sections || {}; const kpi = sec.kpi = sec.kpi || { data: {} }; kpi.data = kpi.data || {}; kpi.data.indicators = kpi.data.indicators || [];
+    x.add.forEach((row) => { kpi.data.indicators.push({ ...row, id: uid("ind") }); n++; });
+    try { dataStore.saveReports(x.u.id, S.reports[x.u.id]); pushReportToDb(x.u.id, x.target); } catch (e) { console.warn("indmerge", e); } });
+  return n;
+}
+function indMergeCardHtml() {
+  if (!S.isAdmin) return "";
+  const items = indMergeScan(), msg = S.ui.indMergeMsg || "";
+  const rows = items.slice(0, 30).map((x) => `<tr><td>${esc(x.u.name)}</td><td>${esc(String(x.period))}</td><td>${x.add.length ? esc(x.add.map((r) => r.name).slice(0, 4).join("، ")) + (x.add.length > 4 ? " …" : "") : "—"}</td><td>${x.conflicts.length ? esc(x.conflicts.slice(0, 3).join("، ")) : "—"}</td><td>${x.locked ? "معتمد — لا يُعدَّل" : "يُضاف الناقص"}</td></tr>`).join("");
+  const can = items.filter((x) => !x.locked && x.add.length).length;
+  return `<div class="card" style="margin-bottom:16px;max-width:760px;"><div class="prs-title" style="font-size:14px;font-weight:800;">دمج المؤشرات المكررة في تقارير لنفس الفترة</div>
+    <div class="hint" style="margin:4px 0 10px;">وحدة لها أكثر من تقرير لنفس الفترة تُعرض اللوحة تقريرًا واحدًا منها. هنا يُضاف إليه المؤشر الناقص من التقارير الأخرى. لا يُحذف شيء من أي تقرير، ولا يُعدَّل تقرير معتمد، وإن اختلفت قيمة مؤشر موجود في الاثنين تبقى قيمة التقرير المعروض وتُذكر هنا للمراجعة.</div>
+    ${items.length ? `<div class="table-wrap" style="overflow-x:auto;"><table class="prs-table"><thead><tr><th>الوحدة</th><th>الفترة</th><th>مؤشرات ستُضاف</th><th>قيم مختلفة (للمراجعة)</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table></div>${can ? `<div style="margin-top:12px;">${pillBtn("تأكيد الدمج (" + can + ")", { variant: "primary", action: "indmerge-run" })}</div>` : ""}` : `<div class="hint">لا توجد مؤشرات مكررة تحتاج دمجًا.</div>`}
+    ${msg ? `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:${GREEN};">${esc(msg)}</div>` : ""}</div>`;
+}
 function archiveCardHtml(theme) {
   const a = archiveCfg(theme);
   const tog = (key, label) => `<button type="button" data-action="ar-toggle" data-key="${key}" aria-pressed="${a[key] ? "true" : "false"}" style="font-family:inherit;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${a[key] ? GREEN : BORDER};background:${a[key] ? GREEN_BG : "#fff"};color:${a[key] ? GREEN : INK};">${a[key] ? "✓ " : ""}${label}</button>`;
@@ -9356,7 +9413,7 @@ function renderSiteSettingsInner() {
 
     <div data-st="dash" style="${stH("dash")}">${dashSettingsCardHtml()}</div>
     <div data-st="page" style="${stH("page")}">${pageTplCardHtml()}</div>
-    <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}${evMigCardHtml()}</div>
+    <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}${evMigCardHtml()}${indMergeCardHtml()}</div>
 
     </div>
     <div class="card">
@@ -9743,11 +9800,51 @@ function renderOfficeArchive() {
    بدون أي دخول لنموذج كتابة أو تعديل تقارير الوحدات. ============================= */
 // نسخة عامة تأخذ أي قائمة وحدات (كل الوحدات للإدارة العليا، أو وحدات مكتب إشراف
 // معيّن فقط) — تُستخدم من collectAllReportsFlat ومن صفحات مكتب الإشراف الجديدة.
+
+/* ===== قاعدة «ما وصل لمرحلتي»: الرتب من مديرة القسم فأعلى (قسم/مكتب/إدارة عليا/مستوى) لا ترى المسودات ولا ما لم يصل لمرحلتها بعد.
+   لا تمسّ مديرة النظام ولا حساب الوحدة نفسها ولا تقرير القسم/المكتب الذاتي. غير مدمِّرة: تخفي من العرض فقط ولا تغيّر بيانات. ===== */
+function reportsRuleApplies(unit) {
+  if (!unit || S.isAdmin) return false;
+  if (!(S.isDepartmentUser || S.isOfficeUser || S.isExecutive || S.levelScope)) return false;
+  if (unit.role === "self_report") {
+    if (S.isDepartmentUser && unit.departmentId === S.currentDepartmentId) return false;
+    if (S.isOfficeUser && unit.officeId === S.currentOfficeId && !unit.departmentId) return false;
+  }
+  return true;
+}
+function reportReachedMe(unit, r) {
+  if (!r) return false;
+  const st = r.status;
+  if (st === "completed" || st === "approved") return true;
+  if (st !== "custom_pending" && st !== "returned" && st !== "needs_completion") return false;
+  const keys = new Set();
+  (r.customLog || []).forEach((e) => { if (e && e.from) keys.add(e.from); if (e && e.to) keys.add(e.to); });
+  if (r.customStageId) keys.add(r.customStageId);
+  const pathIds = new Set();
+  keys.forEach((k) => { const rf = apRefOf(k); if (rf) pathIds.add(rf.pathId); });
+  if (!pathIds.size) return true;
+  let anyMine = false, reached = false;
+  pathIds.forEach((pid) => {
+    const p = apPathById(pid); if (!p) return;
+    const all = apStagesNamed(p, unit);
+    const mine = all.filter((s) => userHoldsApStage(s, unit));
+    if (!mine.length) return;
+    anyMine = true;
+    const mineIdx = Math.min(...mine.map((s) => all.findIndex((x) => x.key === s.key)));
+    keys.forEach((k) => { const i = all.findIndex((x) => x.key === k); if (i >= mineIdx) reached = true; });
+  });
+  return anyMine ? reached : true;
+}
+function reportsVisibleForMe(unit, list) {
+  const l = list || [];
+  if (!reportsRuleApplies(unit)) return l;
+  try { return l.filter((r) => reportReachedMe(unit, r)); } catch (e) { return l; }
+}
 function collectReportsFlatForUnits(units) {
   const flat = [];
   units.forEach((u) => {
     const dept = S.departments.find((d) => d.id === u.departmentId);
-    ensureUnitReportsLoaded(u.id).forEach((r) => flat.push({ unit: u, dept, report: r }));
+    reportsVisibleForMe(u, ensureUnitReportsLoaded(u.id)).forEach((r) => flat.push({ unit: u, dept, report: r }));
   });
   return flat;
 }
@@ -10862,7 +10959,7 @@ function renderAllReports() {
   const rows = [];
   scopeUnits.forEach((u) => {
     const dept = S.departments.find((d) => d.id === u.departmentId);
-    ensureUnitReportsLoaded(u.id).forEach((r) => rows.push({ unit: u, dept, report: r }));
+    reportsVisibleForMe(u, ensureUnitReportsLoaded(u.id)).forEach((r) => rows.push({ unit: u, dept, report: r }));
   });
   rows.sort((a, b) => b.report.createdAt - a.report.createdAt);
 
@@ -10998,7 +11095,7 @@ function renderUnitReportsHub() {
   const unit = S.units.find((u) => u.id === S.currentUnitId);
   if (!unit) return S.isAdmin ? unitNotFoundPageHtml() : `<div class="page-wrap">تعذر إيجاد الوحدة.</div>`;
   const dept = S.departments.find((d) => d.id === unit.departmentId);
-  const list = ensureUnitReportsLoaded(unit.id);
+  const list = reportsVisibleForMe(unit, ensureUnitReportsLoaded(unit.id));
   let filter = S.ui.unitReportsFilter || "all";
   const typeFilter = S.ui.unitReportsTypeFilter || "";
   const yearFilter = S.ui.unitReportsYearFilter || "";
@@ -11074,7 +11171,7 @@ function renderUnitReportsHub() {
         <select class="input" style="flex:1;min-width:110px;" data-action="filter-unit-reports-year"><option value="">السنة: الكل</option>${yearOptions.map((y) => `<option value="${esc(y)}" ${yearFilter === y ? "selected" : ""}>${esc(y)}</option>`).join("")}</select>
       </div>
     </div>
-    <div style="font-size:12px;color:${SUBTLE};margin-bottom:10px;">عدد التقارير: ${sorted.length}</div>
+    <div style="font-size:12px;color:${SUBTLE};margin-bottom:10px;">عدد التقارير: ${mineMode ? apPendingForMe().length : sorted.length}</div>
 
     ${mineMode ? (apPendingForMe().length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;border-style:dashed;">لا توجد تقارير بانتظارك حاليًا.</div>` : `<div style="display:flex;flex-direction:column;gap:12px;">${apPendingForMe().map((item) => apInboxCardHtml(item)).join("")}</div>`) : sorted.length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تقارير مطابقة${filter === "all" ? " — ابدئي بإنشاء تقرير جديد من الشريط الجانبي." : "."}</div>` :
       `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;" id="unit-reports-grid">${sorted.map((entry) => `<div data-search="${esc((entry.label || "").toLowerCase())}">${reportCardHtml(unit, entry)}</div>`).join("")}</div>`}
@@ -12081,12 +12178,13 @@ function sharedIndCompute(cfg) {
   (cfg.units || []).forEach((uid) => {
     const u = (S.units || []).find((x) => x.id === uid); if (!u) return;
     let best = null;
-    dashRepsOf(uid).forEach((r) => { const rows = (r.sections && r.sections.kpi && r.sections.kpi.data && r.sections.kpi.data.indicators) || []; const row = rows.find((x) => String(x.name || "").trim() === cfg.indName); const a = row ? sharedIndNum(row.actual) : null; if (a != null && (!best || (r.createdAt || 0) >= (best.t || 0))) best = { t: r.createdAt || 0, a }; });
-    parts.push({ name: u.name, actual: best ? best.a : null });
+    dashRepsOf(uid).forEach((r) => { const rows = (r.sections && r.sections.kpi && r.sections.kpi.data && r.sections.kpi.data.indicators) || []; const row = rows.find((x) => String(x.name || "").trim() === cfg.indName); const a = row ? sharedIndNum(row.actual) : null; if (a != null && (!best || (r.createdAt || 0) >= (best.t || 0))) best = { t: r.createdAt || 0, a, n: row ? sharedIndNum(row.numerator) : null, d: row ? sharedIndNum(row.denominator) : null }; });
+    parts.push({ name: u.name, actual: best ? best.a : null, n: best ? best.n : null, d: best ? best.d : null });
   });
   const have = parts.filter((x) => x.actual != null);
   const total = have.length ? have.reduce((a, b) => a + b.actual, 0) : null;
-  const actual = total == null ? null : (cfg.mode === "avg" ? Math.round((total / have.length) * 100) / 100 : total);
+  let actual = total == null ? null : (cfg.mode === "avg" ? Math.round((total / have.length) * 100) / 100 : total);
+  if (cfg.mode === "wavg") { const hd = have.filter((x) => x.n != null && x.d != null), sd = hd.reduce((a, b) => a + b.d, 0), c0 = indCalcOf(def); actual = hd.length && sd ? Math.round((hd.reduce((a, b) => a + b.n, 0) / sd) * ((c0 && c0.factor) || 100) * 100) / 100 : null; }
   const target = cfg.target !== "" && cfg.target != null ? cfg.target : (def ? def.target : "");
   const st = computeIndicatorStatus({ target, actual: actual == null ? "" : actual, direction: def ? def.direction : "" });
   return { parts, actual, target, st, missing: parts.length - have.length };
@@ -12099,7 +12197,7 @@ function dashSharedIndHtml(kind, units) {
   const cards = list.map((c) => {
     const r = sharedIndCompute(c);
     return `<div class="card" style="padding:14px 16px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;"><b style="font-size:13.5px;">${esc(c.indName)}${dirTag(findIndicatorDef(c.indName))}</b><span style="font-size:11px;font-weight:800;color:${r.st.color};background:${r.st.bg};border-radius:999px;padding:2px 10px;">${esc(r.st.label)}</span></div>
-      <div style="font-size:11.5px;color:${SUBTLE};margin-bottom:8px;">مؤشر مشترك — ${c.mode === "avg" ? "المتوسط" : "المجموع"} · المستهدف ${esc(String(r.target === "" || r.target == null ? "—" : r.target))}</div>
+      <div style="font-size:11.5px;color:${SUBTLE};margin-bottom:8px;">مؤشر مشترك — ${c.mode === "avg" ? "المتوسط" : c.mode === "wavg" ? "المرجَّح (مجموع البسط ÷ مجموع المقام)" : "المجموع"} · المستهدف ${esc(String(r.target === "" || r.target == null ? "—" : r.target))}</div>
       <div style="font-size:26px;font-weight:800;color:${ROSE};">${r.actual == null ? "—" : fmtNum(r.actual)}</div>
       ${r.parts.map((p) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-top:1px solid ${BORDER};"><span>${esc(p.name)}</span><b>${p.actual == null ? "لم يُدخل" : fmtNum(p.actual)}</b></div>`).join("")}</div>`;
   }).join("");
@@ -12117,7 +12215,7 @@ function sharedIndManageHtml() {
     <div style="border-top:1px solid ${BORDER};padding-top:12px;margin-top:6px;">
       ${fieldWrap("المؤشر", `<select class="input" data-shind="indName"><option value="">اختاري المؤشر</option>${defs.map((d) => `<option value="${esc(d.name)}" ${f.indName === d.name ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`)}
       ${fieldWrap("الوحدات المشتركة", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${units.map((u) => chip(f.units.includes(u.id), u.name, `data-action="shind-unit" data-id="${esc(u.id)}"`)).join("")}</div>`)}
-      ${fieldWrap("طريقة الدمج", `<div style="display:flex;gap:6px;">${chip(f.mode === "sum", "المجموع", 'data-action="shind-mode" data-m="sum"')}${chip(f.mode === "avg", "المتوسط", 'data-action="shind-mode" data-m="avg"')}</div>`)}
+      ${fieldWrap("طريقة الدمج", `<div style="display:flex;gap:6px;">${chip(f.mode === "sum", "المجموع", 'data-action="shind-mode" data-m="sum"')}${chip(f.mode === "wavg", "المرجَّح (بسط ÷ مقام)", 'data-action="shind-mode" data-m="wavg"')}${chip(f.mode === "avg", "المتوسط", 'data-action="shind-mode" data-m="avg"')}</div>`)}
       ${fieldWrap("المستهدف المشترك (اختياري — وإلا يُؤخذ من المؤشر)", `<input class="input" data-shind="target" value="${esc(f.target)}" inputmode="decimal" />`)}
       <div style="margin-top:10px;">${pillBtn("إضافة المؤشر المشترك", { action: "shind-add", disabled: !f.indName || f.units.length < 2 })}</div>
     </div>`);
@@ -12174,7 +12272,7 @@ function indicatorDefRowHtml(def) {
     <button type="button" data-action="start-indicator-edit" data-id="${esc(def.id)}" style="font-family:inherit;min-height:38px;padding:0 18px;border-radius:999px;border:none;cursor:pointer;font-weight:800;background:#f4e2e5;color:#7a2a3a;">تعديل</button>
     <button type="button" data-action="confirm-delete-indicator" data-id="${esc(def.id)}" title="حذف" aria-label="حذف" style="width:38px;height:38px;border-radius:50%;border:none;cursor:pointer;background:#f4e2e5;display:flex;align-items:center;justify-content:center;">${iconTrash(15, "#b04060")}</button>
     ${scopePanelHtml("ind", def.id)}
-    ${S.isAdmin ? indUnitTargetsHtml(def) : ""}
+    ${S.isAdmin ? indUnitTargetsHtml(def) : ""}${S.isAdmin ? indCalcCtlHtml(def) : ""}
   </div>`;
 }
 
@@ -12901,7 +12999,7 @@ function renderUnitAllReportsPage() {
   const unit = S.units.find((u) => u.id === S.currentUnitId);
   if (!unit) return `<div class="page-wrap">تعذر إيجاد الوحدة.</div>`;
   const dept = S.departments.find((d) => d.id === unit.departmentId);
-  const list = ensureUnitReportsLoaded(unit.id);
+  const list = reportsVisibleForMe(unit, ensureUnitReportsLoaded(unit.id));
   const yearFilter = S.ui.unitAllReportsYearFilter || "";
   const periodFilter = S.ui.unitAllReportsPeriodFilter || "";
   const statusFilter = S.ui.unitAllReportsStatusFilter || "";
@@ -13369,7 +13467,7 @@ function indicatorCardHtml(row, index, def, report, isOpen, d) {
         ? `<div class="readonly-box">${esc(prevBase.value)}</div><div class="hint">من المتحقق في تقرير «${esc(prevBase.report.label || "سابق")}» المعتمد للوحدة.</div>`
         : inp("indicators", row.id, "baseline", row.baseline, "اختياري — اتركيه فارغًا إذا ما فيه قيمة سابقة", "number")) : ""}
       ${indLinksFieldsHtml(row, report)}
-      ${fieldWrap("المتحقق", true, inp("indicators", row.id, "actual", row.actual, "0", "number") + `<div style="font-size:10px;color:#c9863a;margin-top:4px;">🔧 لا يوجد مصدر بيانات مربوط — يحتاج إدخالًا يدويًا</div>`)}
+      ${indCalcInputsHtml(row, def)}${fieldWrap("المتحقق", true, inp("indicators", row.id, "actual", row.actual, "0", "number") + `<div style="font-size:10px;color:#c9863a;margin-top:4px;">🔧 لا يوجد مصدر بيانات مربوط — يحتاج إدخالًا يدويًا</div>`)}
     </div>` : ""}
     ${showDetails ? `<div style="margin-top:14px;padding-top:14px;border-top:1px dashed ${BORDER}">
       <div style="background:${GRAY_BG};border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:#5c4a3f;">
@@ -17193,6 +17291,7 @@ function renderReportPreview() {
 /* =============================== Live-computed field patches (no full render) = */
 function liveUpdateComputed(el) {
   const field = el.dataset.field;
+  if (el.dataset.arr === "indicators" && (field === "numerator" || field === "denominator")) { try { indCalcApply(el); } catch (e) {} }
   if (el.dataset.arr === "programs") { progLivePatch(el); }
   if (field === "summary" || field === "explanation") {
     const wrap = el.closest(".field");
@@ -17502,6 +17601,7 @@ function attachFormListeners() {
       indPtSet(a_[0], a_[1], a_[2], a_[3] || "", v); return;
     }
     if (el.dataset && el.dataset.indPnew) { const [did_, uid2, f] = el.dataset.indPnew.split("|"), kk = did_ + "|" + uid2; (S.ui.indTgNew || (S.ui.indTgNew = {}))[kk] = { ...((S.ui.indTgNew || {})[kk] || {}), [f]: el.value }; return; }
+    if (el.dataset && el.dataset.indCalcFactor) { const id_ = el.dataset.indCalcFactor, v = Number(el.value) > 0 ? Number(el.value) : 100; saveSiteTheme((th) => { const m = { ...((th || {}).indCalc || {}) }; m[id_] = { ...(m[id_] || { on: true }), factor: v }; return { indCalc: m }; }); return; }
     if (el.dataset && el.dataset.ogUself) {
       if (S.isAdmin || String(el.dataset.ogUself.split("|")[1]) !== String(S.currentUnitId)) return; const [gid_, uid2] = el.dataset.ogUself.split("|"); const v = el.value === "" ? "" : Math.max(0, Math.min(100, Number(el.value) || 0));
       saveSiteTheme((th) => { const all = ogFreeze({ ...((th || {}).ogUnitTargets || {}) }, gid_, [uid2]); const m = { ...(all[gid_] || {}) }; const cur = ogUT(gid_, uid2); const o = { d: v === "" ? null : v, y: (m[uid2] && m[uid2].y) || cur.y, t: (m[uid2] && m[uid2].t) || cur.t }; if (o.d == null && !Object.keys(o.y).length && !Object.keys(o.t).length) delete m[uid2]; else m[uid2] = (o.d != null && !Object.keys(o.y).length && !Object.keys(o.t).length) ? o.d : o; if (Object.keys(m).length) all[gid_] = m; else delete all[gid_]; return { ogUnitTargets: all }; }); return;
@@ -18017,6 +18117,8 @@ function attachClickListener() {
       case "og-merge-ask": S.ui.ogMergeAsk = { from: ds.from, to: ds.to }; render(); break;
       case "og-merge-cancel": S.ui.ogMergeAsk = null; render(); break;
       case "og-merge-do": { const a = S.ui.ogMergeAsk; S.ui.ogMergeAsk = null; if (a && S.isAdmin) ogMergeRun(a.from, a.to); render(); break; }
+      case "ind-calc-toggle": { saveSiteTheme((th) => { const m = { ...((th || {}).indCalc || {}) }; const cur = m[ds.id] || {}; m[ds.id] = { on: !cur.on, factor: cur.factor || 100 }; return { indCalc: m }; }); render(); break; }
+      case "indmerge-run": { const n = indMergeRun(); S.ui.indMergeMsg = n ? "تمت إضافة " + n + " مؤشر" : "لا يوجد ما يُضاف"; render(); break; }
       case "evmig-run": { const n = evMigRun(); S.ui.evMigMsg = n ? "تم نقل " + n + " دليل" : "لا يوجد ما يُنقل"; render(); break; }
       case "ar-toggle": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
