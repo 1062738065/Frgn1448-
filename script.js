@@ -217,7 +217,7 @@ const CONFIDENTIALITY_LEVELS = ["متاح في التقرير العام", "مت
 const YES_NO_OPTIONS = ["نعم", "لا"];
 const CHALLENGE_AREAS_BASE = ["الموظفات", "الإجراءات", "الأنظمة التقنية", "الميزانية", "التجهيزات", "المبنى", "الحضور", "التواصل", "المستفيدات", "البيانات", "الصلاحيات", "التنسيق بين الأقسام", "الشراكات"];
 const CHALLENGE_SEVERITY = ["منخفض", "متوسط", "مرتفع", "حرج"];
-const CHALLENGE_HANDLERS_BASE = ["القسم", "مساعدة مدير إدارة التعليم النسائي", "إدارة التعليم النسائي", "الإدارة العليا", "جهة خارجية"];
+const CHALLENGE_HANDLERS_BASE = ["القسم", "مساعدة مدير إدارة التعليم النسائي", "إدارة التعليم النسائي", "جهة خارجية"];
 const CHALLENGE_SCOPE = ["داخل الوحدة", "مشتركة مع وحدة أخرى", "تحتاج تدخل القسم", "تحتاج مساعدة مدير إدارة التعليم النسائي", "تحتاج قرار إدارة التعليم النسائي", "تحتاج قرار الإدارة العليا", "مرتبطة بجهة خارجية"];
 const ROUTE_TO_OPTIONS = ["الوحدة فقط", "مديرة القسم", "مساعدة مدير إدارة التعليم النسائي", "إدارة التعليم النسائي"];
 const IMPROVEMENT_EASE_OPTIONS = ["سهلة", "متوسطة", "معقدة"];
@@ -3402,6 +3402,599 @@ const DASH_KINDS = [
 // يُتعرَّف على هذين الحسابين من اسم الدور (يحتوي «سكرتار» / «مساعد» مع «مدير»)
 const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1]];
 function dashIndAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).indViews; const ids = IND_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
+const SEC_SHAPE_OPTS = {
+  challenges: ["l-sidebar", "t-status", "cards3", "numcards", "t-cards"],
+  recommendations: ["l-sidebar", "l-headcards", "numcards", "check", "ttask", "t-cards"],
+  strengths: ["cards3", "grid4", "l-numcards", "l-sidebar", "numcards", "l-headcards"],
+  improvement: ["t-cards", "l-sidebar", "t-status", "numcards", "check", "cards2"],
+  initiatives: ["cards3", "l-headcards", "tl", "grid4", "t-cards", "numcards"],
+  impact: ["l-headcards", "cards3", "grid4", "tlv", "defs", "quote2"],
+  nextplan: ["tl", "tlv", "road", "ttask", "check", "t-sched"],
+};
+function dashSecShapePick(kind, sid) { try { return (((dashConfig() || {})[kind] || {}).secShape || {})[sid] || ""; } catch (e) { return ""; } }
+/* ===== b137: تصاميم الأقسام (التحديات، التوصيات، نقاط القوة، فرص التحسين، المبادرات، الأثر، الخطة) ===== */
+const SD_C = { hi: ["#9c1f3a", "#c04a62", "#f8e6ea"], md: ["#b8893a", "#d9b46a", "#f7efdd"], lo: ["#2f7a52", "#5aa27a", "#e4f0e8"], "": ["#6b2337", "#9c3b57", "#f3e9ed"] };
+const SD_IC = { user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="8" cy="8" r="1.5"/>', arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>', alert: '<path d="M12 3l10 18H2zM12 10v5M12 18v.5"/>', check: '<path d="M5 12l4 4 10-10"/>', star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', heart: '<path d="M12 20s-7-4.6-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.4-7 10-7 10z"/>' };
+function sdI(n, c, s) { return `<svg width="${s || 12}" height="${s || 12}" viewBox="0 0 24 24" fill="none" stroke="${c || "currentColor"}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${SD_IC[n] || ""}</svg>`; }
+function sdChip(ic, txt, k) { if (!txt) return ""; const c = SD_C[k || ""]; return `<span class="sd-chip" style="background:${c[2]};color:${c[0]}">${ic ? sdI(ic, c[0], 11) : ""}${esc(String(txt))}</span>`; }
+function sdChips(it) { return (it.chips || []).map((c) => sdChip(c[0], c[1], c[2])).join(""); }
+function sdLv(it) { return it.lv && SD_C[it.lv] ? it.lv : ""; }
+const SD_CSS = `<style id="sd-css">
+.sd{direction:rtl;font-size:12.5px;color:#2b1f24}.sd *{box-sizing:border-box}
+.sd-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;font-size:10.5px;font-weight:800;white-space:nowrap}
+.sd-ttl{font-weight:800;font-size:13px;line-height:1.5}.sd-sub{font-size:11px;color:#8a7279;margin-top:2px;line-height:1.6}
+.sd-row{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid #f3e9ed}.sd-row:last-child{border:0}
+.sd-dot{width:10px;height:10px;border-radius:50%;flex:none}.sd-grow{flex:1;min-width:0}
+.sd-g{display:grid;gap:10px}.sd-g2{grid-template-columns:repeat(2,1fr)}.sd-g3{grid-template-columns:repeat(3,1fr)}
+.sd-mc{border:1px solid #f1e3e8;border-radius:14px;padding:11px;background:linear-gradient(160deg,#fff,#fcf7f9);box-shadow:0 3px 10px #6b23370d}
+.sd-sum{display:flex;gap:8px;margin-bottom:10px}.sd-sum>div{flex:1;border-radius:14px;padding:10px;text-align:center}.sd-sum b{display:block;font-size:22px;line-height:1.1}.sd-sum span{font-size:11px;font-weight:700}
+.sd-bar{display:flex;height:14px;border-radius:8px;overflow:hidden;margin-bottom:6px;background:#f3e9ed}.sd-lg{display:flex;gap:12px;font-size:11px;color:#6b5a62;margin-bottom:10px;flex-wrap:wrap}.sd-lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:4px}
+.sd-hb{display:flex;align-items:center;gap:8px;margin:8px 0}.sd-hb .l{width:34%;font-weight:700;font-size:12px}.sd-hb .tr{flex:1;height:11px;background:#f3e9ed;border-radius:6px;overflow:hidden}.sd-hb .tr i{display:block;height:100%;border-radius:6px}.sd-hb .v{min-width:34px;text-align:left;font-weight:800;color:#6b2337}
+.sd-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;border-radius:12px;overflow:hidden;border:1px solid #f1e3e8}.sd-tbl th{background:linear-gradient(135deg,#6b2337,#8d3550);color:#fff;padding:8px;text-align:right;font-size:11.5px}.sd-tbl td{padding:8px;border-bottom:1px solid #f6edf0;vertical-align:top}.sd-tbl tr:nth-child(even) td{background:#fcf8f9}
+.sd-kb{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.sd-kc{border-radius:14px;padding:8px;background:#fbf6f8}.sd-kh{display:flex;justify-content:space-between;font-weight:800;font-size:12px;padding:5px 9px;border-radius:9px;margin-bottom:8px}.sd-ki{background:#fff;border:1px solid #f1e3e8;border-radius:10px;padding:8px;margin-bottom:6px;font-size:12px;font-weight:700}
+.sd-dn{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.sd-dl{flex:1;min-width:140px}.sd-dl>div{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f3e9ed}.sd-dl b{margin-inline-start:auto}
+.sd-rk{display:flex;align-items:center;gap:10px;padding:9px;border-radius:13px;background:#fbf6f8;margin-bottom:7px}.sd-rn{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#6b2337,#9c3b57);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none;box-shadow:0 3px 8px #6b233733}
+.sd-tl{position:relative;padding-inline-start:30px}.sd-tl:before{content:"";position:absolute;right:11px;top:8px;bottom:8px;width:2px;background:linear-gradient(#6b2337,#c9a45c)}.sd-ti{position:relative;margin-bottom:10px;padding:10px 12px;border-radius:12px;background:#fcf8f9;border:1px solid #f4e8ec}.sd-ti .d{position:absolute;right:-30px;top:10px;width:24px;height:24px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 0 0 4px #fff}
+.sd-tg{display:flex;flex-wrap:wrap;gap:8px}.sd-tg span{padding:7px 15px;border-radius:99px;font-size:12px;font-weight:800;border:1.5px solid;background:#fff}
+.sd-big{border-radius:16px;padding:14px;color:#fff;position:relative;overflow:hidden}.sd-big:after{content:"";position:absolute;left:-18px;bottom:-18px;width:76px;height:76px;border-radius:50%;background:#ffffff22}.sd-big .k{font-size:26px;font-weight:800;line-height:1}.sd-big b{display:block;font-size:12.5px;margin-top:6px}.sd-big small{font-size:10.5px;opacity:.92}
+.sd-det{border:1px solid #f1e3e8;border-radius:14px;overflow:hidden;margin-bottom:9px;background:#fff}.sd-det .h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;background:linear-gradient(90deg,#fbf3f5,#fff);font-weight:800}.sd-det .b{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;padding:10px 12px}.sd-det .b div{font-size:12px}.sd-det .b b{display:block;color:#8a7279;font-weight:700;font-size:10.5px;margin-bottom:1px}
+.sd-sx{border-radius:16px;padding:14px 10px;text-align:center;background:linear-gradient(160deg,#fff,#f2f8f4);border:1px solid #d7eadf;box-shadow:0 4px 12px #2f7a5214}.sd-sx .o{width:44px;height:44px;border-radius:50%;margin:0 auto 8px;background:linear-gradient(135deg,#2f7a52,#5aa27a);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px #2f7a5244}
+.sd-med{display:flex;align-items:center;gap:10px;padding:9px;border-radius:13px;margin-bottom:7px;background:#fbf6f8}.sd-med .m{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;flex:none}
+.sd-gap{border-radius:14px;border:1px solid #f1e3e8;overflow:hidden;margin-bottom:9px}.sd-gap .t{padding:8px 12px;font-weight:800;background:#fbf3f5;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.sd-gap .b{display:flex;align-items:center}.sd-gap .b>div{flex:1;padding:10px 12px;font-size:12px}.sd-gap small{display:block;font-size:10px;font-weight:800;margin-bottom:2px}
+.sd-stp{display:flex;gap:4px;margin-top:6px}.sd-stp i{flex:1;height:6px;border-radius:4px;background:#eadde2}.sd-stp i.on{background:linear-gradient(90deg,#6b2337,#9c3b57)}
+.sd-it{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;border:1px solid #f1e3e8;margin-bottom:8px;background:linear-gradient(90deg,#fff,#fcf7f9)}.sd-it .nm{text-align:center;padding:0 8px;border-inline-start:1px dashed #e5cdd5}.sd-it .nm b{font-size:22px;color:#6b2337;display:block;line-height:1}
+.sd-chn{display:flex;gap:6px;align-items:stretch}.sd-chn>div{flex:1;border-radius:11px;padding:8px 10px;font-size:11.5px}.sd-chn small{display:block;font-size:10px;font-weight:800;margin-bottom:2px;opacity:.8}
+.sd-ch{display:flex;border-radius:14px;overflow:hidden;margin-bottom:8px;border:1px solid #f1e3e8;background:#fff}.sd-ch .sv{width:62px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;gap:3px;flex:none;text-align:center;padding:4px}.sd-ch .c{flex:1;padding:10px 12px}.sd-ch .ln{font-size:11.5px;color:#5a4a51;margin:2px 0}.sd-ch .ln i{font-style:normal;font-weight:800;color:#6b2337}
+.sd-own{text-align:center}.sd-av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#6b2337,#9c3b57);color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 5px;font-weight:800}
+.sd-cal>div{border:1px solid #ecd9df;border-radius:13px;overflow:hidden;background:#fff}.sd-cal h5{margin:0;padding:6px 10px;background:linear-gradient(135deg,#6b2337,#8d3550);color:#fff;font-size:12px}.sd-cal p{margin:0;padding:7px 10px;border-bottom:1px solid #f3e9ed;font-size:11.5px;font-weight:700}
+
+.sd{font-family:inherit;letter-spacing:.1px}
+.sd-chip{box-shadow:inset 0 0 0 1px #ffffff80,0 1px 2px #0000000d;padding:4px 11px}
+.sd-ttl{font-size:13.5px;color:#3a1220}
+.sd-row{background:#fff;border:1px solid #f4e8ec;border-radius:14px;margin-bottom:8px;padding:11px 12px;position:relative;box-shadow:0 2px 8px #6b23370a;border-bottom:1px solid #f4e8ec}
+.sd-row:last-child{border:1px solid #f4e8ec}
+.sd-row:before{content:"";position:absolute;right:0;top:10px;bottom:10px;width:4px;border-radius:4px;background:var(--rc,#6b2337)}
+.sd-dot{width:34px;height:34px;border-radius:11px;background:var(--rc);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px var(--rs,#6b233733)}
+.sd-dot:after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.sd-mc{border:0;border-radius:18px;padding:14px;background:#fff;box-shadow:0 6px 18px #6b233714;position:relative;overflow:hidden}
+.sd-mc:before{content:"";position:absolute;left:-26px;top:-26px;width:80px;height:80px;border-radius:50%;background:var(--rc,#6b2337);opacity:.1}
+.sd-sum>div{border-radius:18px;padding:14px 8px;box-shadow:0 4px 14px #00000008;position:relative;overflow:hidden}.sd-sum b{font-size:28px}
+.sd-sum>div:after{content:"";position:absolute;left:-14px;bottom:-14px;width:50px;height:50px;border-radius:50%;background:currentColor;opacity:.08}
+.sd-tbl{border-radius:16px;box-shadow:0 4px 14px #6b23370d}.sd-tbl th{padding:11px 10px;font-size:12px}.sd-tbl td{padding:11px 10px}
+.sd-kc{background:linear-gradient(180deg,#fbf6f8,#f7eef1);border-radius:16px;padding:10px}.sd-kh{padding:7px 11px;border-radius:11px;font-size:12.5px}.sd-ki{border-radius:12px;padding:10px;box-shadow:0 2px 8px #6b23370a}
+.sd-rk{background:#fff;border:1px solid #f4e8ec;border-radius:16px;padding:11px 12px;box-shadow:0 3px 10px #6b23370a}.sd-rn{width:36px;height:36px;border-radius:12px;font-size:15px}
+.sd-ti{background:#fff;border-radius:14px;box-shadow:0 3px 10px #6b23370a;padding:12px 14px}.sd-ti .d{width:26px;height:26px}
+.sd-big{border-radius:20px;padding:16px;box-shadow:0 8px 20px #00000018}.sd-big .k{font-size:32px}
+.sd-det,.sd-gap,.sd-ch,.sd-it{border-radius:18px;box-shadow:0 4px 14px #6b23370d}
+.sd-det .h{padding:11px 14px}.sd-gap .t{padding:10px 14px}
+.sd-hd{display:flex;align-items:center;gap:10px;margin-bottom:12px}.sd-hd .ic{width:38px;height:38px;border-radius:13px;background:linear-gradient(135deg,#6b2337,#9c3b57);display:flex;align-items:center;justify-content:center;box-shadow:0 5px 12px #6b233744}.sd-hd b{font-size:15px;color:#3a1220;display:block}.sd-hd small{font-size:11px;color:#8a7279}.sd-hd .ct{margin-inline-start:auto;background:#f3e9ed;color:#6b2337;font-weight:800;border-radius:99px;padding:4px 12px;font-size:12px}
+.sd-more{text-align:center;margin-top:8px}.sd-more span{display:inline-block;padding:8px 22px;border-radius:99px;background:linear-gradient(135deg,#f6edf0,#efe2e7);color:#6b2337;font-weight:800;font-size:12px;cursor:pointer}
+</style>`;
+function sdPct(lv) { return lv === "hi" ? 90 : lv === "md" ? 60 : lv === "lo" ? 30 : 50; }
+const SD_DESIGNS = {
+  list: ["قائمة مختصرة", (its) => its.map((it) => { const k = sdLv(it); return `<div class="sd-row" style="--rc:${SD_C[k][0]};--rs:${SD_C[k][0]}44"><span class="sd-dot"></span><div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>${sdChips(it)}${it.lvl ? sdChip("", it.lvl, k) : ""}</div>`; }).join("")],
+  mini: ["بطاقات صغيرة", (its) => `<div class="sd-g sd-g3">${its.map((it) => { const k = sdLv(it); return `<div class="sd-mc" style="--rc:${SD_C[k][0]}">${it.lvl ? sdChip("", it.lvl, k) : ""}<div class="sd-ttl" style="margin-top:6px">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>`; }).join("")}</div>`],
+  summary: ["ملخص بالأرقام وقائمة", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const nm = {}; its.forEach((x) => { if (x.lvl && x.lv) nm[x.lv] = nm[x.lv] || x.lvl; }); return `<div class="sd-sum">${lv.map((k) => `<div style="background:${SD_C[k][2]};color:${SD_C[k][0]}"><b>${cnt[k]}</b><span>${esc(nm[k] || { hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k])}</span></div>`).join("")}</div>` + its.map((it) => `<div class="sd-row" style="--rc:${SD_C[sdLv(it)][0]};--rs:${SD_C[sdLv(it)][0]}44"><span class="sd-dot"></span><div class="sd-grow sd-ttl">${esc(it.t)}</div></div>`).join(""); }],
+  dist: ["شريط توزيع وأشرطة", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); return `<div class="sd-bar">${lv.map((k) => `<i style="flex:${cnt[k] || 0.0001};background:${SD_C[k][0]}"></i>`).join("")}</div><div class="sd-lg">${lv.map((k) => `<span><i style="background:${SD_C[k][0]}"></i>${{ hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k]} (${cnt[k]})</span>`).join("")}</div>` + its.map((it) => { const k = sdLv(it); return `<div class="sd-hb"><span class="l">${esc(it.t)}</span><span class="tr"><i style="width:${sdPct(k)}%;background:linear-gradient(90deg,${SD_C[k][0]},${SD_C[k][1]})"></i></span></div>`; }).join(""); }],
+  table: ["جدول مختصر", (its) => `<table class="sd-tbl"><tr><th>البند</th><th>المستوى</th><th>التفصيل</th></tr>${its.map((it) => `<tr><td><b>${esc(it.t)}</b></td><td>${it.lvl ? sdChip("", it.lvl, sdLv(it)) : "—"}</td><td>${esc(it.sub || "—")}</td></tr>`).join("")}</table>`],
+  kanban: ["أعمدة حسب المستوى", (its) => `<div class="sd-kb">${["hi", "md", "lo"].map((k) => { const l = its.filter((x) => sdLv(x) === k); const nm = (l[0] && l[0].lvl) || { hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k]; return `<div class="sd-kc"><div class="sd-kh" style="background:${SD_C[k][2]};color:${SD_C[k][0]}"><span>${esc(nm)}</span><span>${l.length}</span></div>${l.map((it) => `<div class="sd-ki">${esc(it.t)}${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>`).join("")}</div>`; }).join("")}</div>`],
+  donut: ["دونات توزيع", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; let off = 25; const arcs = lv.map((k) => { const v = cnt[k] / tot * 100; const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${SD_C[k][0]}" stroke-width="6" stroke-dasharray="${v} ${100 - v}" stroke-dashoffset="${off}"/>`; off -= v; return s; }).join(""); return `<div class="sd-dn"><svg width="130" height="130" viewBox="0 0 42 42">${arcs}<text x="21" y="23.5" text-anchor="middle" font-size="9" font-weight="800" fill="#6b2337">${its.length}</text></svg><div class="sd-dl">${lv.map((k) => `<div><i class="sd-dot" style="background:${SD_C[k][0]}"></i>${{ hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k]}<b>${cnt[k]}</b></div>`).join("")}</div></div>`; }],
+  ranked: ["ترتيب مرقّم", (its) => its.map((it, i) => `<div class="sd-rk"><span class="sd-rn">${i + 1}</span><div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div>`).join("")],
+  timeline: ["خط زمني", (its) => `<div class="sd-tl">${its.map((it, i) => `<div class="sd-ti"><span class="d" style="background:${SD_C[sdLv(it)][0]}">${i + 1}</span><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}<div style="margin-top:5px;display:flex;gap:6px;flex-wrap:wrap">${sdChips(it)}${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div></div>`).join("")}</div>`],
+  tags: ["وسوم ملوّنة", (its) => `<div class="sd-tg">${its.map((it) => { const k = sdLv(it); return `<span style="color:${SD_C[k][0]};border-color:${SD_C[k][0]}">${esc(it.t)}</span>`; }).join("")}</div>`],
+  numbers: ["بطاقات أرقام", (its) => { const lv = ["hi", "md", "lo"]; const g = lv.map((k) => ({ k, l: its.filter((x) => sdLv(x) === k) })).filter((x) => x.l.length); g.push({ k: "", l: its, tot: true }); return `<div class="sd-g sd-g2">${g.map((x) => `<div class="sd-big" style="background:linear-gradient(135deg,${SD_C[x.k][0]},${SD_C[x.k][1]})"><div class="k">${x.l.length}</div><b>${x.tot ? "الإجمالي" : esc((x.l[0] && x.l[0].lvl) || { hi: "عالية", md: "متوسطة", lo: "منخفضة" }[x.k])}</b><small>${x.tot ? "كل البنود" : esc(x.l.slice(0, 2).map((i) => i.t).join("، "))}</small></div>`).join("")}</div>`; }],
+  cards: ["بطاقات تفصيلية", (its) => its.map((it) => `<div class="sd-det"><div class="h"><span>${esc(it.t)}</span>${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div><div class="b">${(it.rows || []).map((r) => `<div><b>${esc(r[0])}</b>${esc(r[1])}</div>`).join("")}</div></div>`).join("")],
+  medals: ["ترتيب بميداليات", (its) => its.map((it, i) => `<div class="sd-med"><span class="m" style="background:${["#c9a45c", "#9aa3ad", "#b87b4b"][i] || "#6b2337"}">${i + 1}</span><div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>${sdChips(it)}</div>`).join("")],
+  icons: ["بطاقات بأيقونة", (its) => `<div class="sd-g sd-g3">${its.map((it) => `<div class="sd-sx"><div class="o">${sdI("star", "#fff", 22)}</div><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}<div style="margin-top:6px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">${sdChips(it)}</div></div>`).join("")}</div>`],
+  gap: ["من الحالي إلى المرغوب", (its) => its.map((it) => `<div class="sd-gap"><div class="t"><span>${esc(it.t)}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${sdChips(it)}</span></div><div class="b"><div style="background:#fdf1f3"><small style="color:#9c1f3a">الوضع الحالي</small>${esc(it.before || "—")}</div><div style="flex:none;padding:0 6px;background:#fff">${sdI("arrow", "#6b2337", 18)}</div><div style="background:#eff8f2"><small style="color:#2f7a52">الوضع المرغوب</small>${esc(it.after || "—")}</div></div></div>`).join("")],
+  stage: ["مرحلة وعدد مستفيدات", (its) => its.map((it) => `<div class="sd-it"><div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}<div class="sd-stp">${[1, 2, 3, 4].map((i) => `<i class="${i <= (it.stage || 0) ? "on" : ""}"></i>`).join("")}</div>${it.stageLbl ? `<div class="sd-sub" style="color:#6b2337;font-weight:800">${esc(it.stageLbl)}</div>` : ""}</div>${it.num != null && it.num !== "" ? `<div class="nm"><b>${esc(String(it.num))}</b><span class="sd-sub">${esc(it.numLabel || "")}</span></div>` : ""}</div>`).join("")],
+  chain: ["المشكلة ← السبب ← الإجراء", (its) => its.map((it) => `<div style="margin-bottom:10px"><div class="sd-ttl" style="margin-bottom:6px">${esc(it.t)} ${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div><div class="sd-chn">${[["المشكلة", it.problem, "#f8e6ea"], ["السبب", it.cause, "#f7efdd"], ["الإجراء", it.action, "#e8eef6"], ["المطلوب", it.support, "#e4f0e8"]].filter((x) => x[1]).map((x) => `<div style="background:${x[2]}"><small>${x[0]}</small>${esc(x[1])}</div>`).join("")}</div></div>`).join("")],
+  strip: ["شريط خطورة", (its) => its.map((it) => { const k = sdLv(it); return `<div class="sd-ch"><div class="sv" style="background:linear-gradient(180deg,${SD_C[k][0]},${SD_C[k][1]})">${sdI("alert", "#fff", 18)}${esc(it.lvl || "")}</div><div class="c"><div class="sd-ttl" style="margin-bottom:4px">${esc(it.t)}</div>${[["السبب", it.cause], ["الإجراء", it.action], ["المطلوب", it.support]].filter((x) => x[1]).map((x) => `<div class="ln"><i>${x[0]}:</i> ${esc(x[1])}</div>`).join("")}</div></div>`; }).join("")],
+  impact: ["أرقام الأثر", (its) => `<div class="sd-g sd-g2">${its.map((it, i) => { const g = ["#6b2337,#9c3b57", "#2f7a52,#5aa27a", "#8a6a35,#c9a45c", "#3b5b8c,#6c8bbd"][i % 4]; return `<div class="sd-big" style="background:linear-gradient(135deg,${g})"><div class="k">${esc(String(it.num != null && it.num !== "" ? it.num : "•"))}</div><b>${esc(it.t)}</b><small>${esc(it.sub || "")}</small></div>`; }).join("")}</div>`],
+  beforeafter: ["قبل وبعد", (its) => its.map((it) => `<div class="sd-gap"><div class="t"><span>${esc(it.t)}</span><span>${sdChips(it)}</span></div><div class="b"><div style="background:#fdf1f3"><small style="color:#9c1f3a">قبل التدخل</small>${esc(it.before || "—")}</div><div style="background:#eff8f2"><small style="color:#2f7a52">بعد التدخل</small>${esc(it.after || "—")}</div></div></div>`).join("")],
+  calendar: ["تقويم بالأشهر", (its) => { const m = {}; its.forEach((it) => { const k = it.month || "—"; (m[k] = m[k] || []).push(it); }); return `<div class="sd-g sd-g3 sd-cal">${Object.keys(m).map((k) => `<div><h5>${esc(k)}</h5>${m[k].map((it) => `<p>${esc(it.t)}</p>`).join("")}</div>`).join("")}</div>`; }],
+  owners: ["حسب المسؤولة", (its) => `<div class="sd-g sd-g3">${its.map((it) => `<div class="sd-mc sd-own"><div class="sd-av">${esc(String(it.owner || "؟").charAt(0))}</div><div class="sd-ttl">${esc(it.owner || "—")}</div><div class="sd-sub">${esc(it.t)}${it.date ? "<br>" + esc(it.date) : ""}</div></div>`).join("")}</div>`],
+};
+// الأشكال العامة (تصلح لأي قسم) + الأشكال الخاصة بكل قسم
+const SD_GENERIC = ["list", "mini", "summary", "dist", "table", "kanban", "donut", "ranked", "timeline", "tags", "numbers", "cards"];
+const SD_SPECIFIC = {
+  challenges: ["strip", "chain"], recommendations: ["owners"], strengths: ["icons", "medals"], improvement: ["gap"], initiatives: ["stage", "chain"], impact: ["impact", "beforeafter"], nextplan: ["calendar", "owners"],
+};
+function sdDesignsFor(sid) { return SD_GENERIC.concat((SD_SPECIFIC[sid] || []).filter((x) => SD_GENERIC.indexOf(x) === -1)); }
+function sdRender(designId, items) { const d = SD_DESIGNS[designId]; if (!d || !items || !items.length) return ""; return `<div class="sd">${d[1](items)}</div>`; }
+
+function sdFrame(title, sub, count, inner, icon) { return `<div class="sd"><div class="sd-hd"><div class="ic">${sdI(icon || "star", "#fff", 20)}</div><div><b>${esc(title)}</b><small>${esc(sub || "")}</small></div>${count != null ? `<span class="ct">${count}</span>` : ""}</div>${inner}</div>`; }
+
+/* ===== v3: تصميم أغنى للأشكال الخاصة والعامة ===== */
+const SD_CSS3 = `<style id="sd-css3">
+.sd-stepper{display:flex;align-items:stretch;gap:0;position:relative}
+.sd-st{flex:1;text-align:center;padding:0 4px;position:relative}
+.sd-st .n{width:38px;height:38px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 14px var(--sh);background:linear-gradient(135deg,var(--c1),var(--c2));position:relative;z-index:2}
+.sd-st:not(:last-child):after{content:"";position:absolute;top:18px;left:-50%;width:100%;height:3px;background:linear-gradient(90deg,var(--c2),#eadde2);z-index:1;border-radius:3px}
+.sd-st small{display:block;font-size:10px;font-weight:800;color:#8a7279;margin-bottom:2px}.sd-st div.v{font-size:11.5px;font-weight:700;line-height:1.5;background:#fff;border:1px solid #f1e3e8;border-radius:12px;padding:7px 6px;box-shadow:0 3px 10px #6b23370a}
+.sd-pn{border-radius:20px;background:#fff;border:1px solid #f4e8ec;box-shadow:0 8px 22px #6b233712;margin-bottom:12px;overflow:hidden}
+.sd-pn .hd{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(90deg,#fbf3f5,#fff)}
+.sd-ba{display:grid;grid-template-columns:1fr 54px 1fr;align-items:stretch}
+.sd-ba .p{padding:14px;position:relative}.sd-ba .p small{display:block;font-size:10.5px;font-weight:800;margin-bottom:4px;letter-spacing:.3px}.sd-ba .p div{font-size:13px;font-weight:700;line-height:1.6}
+.sd-ba .a{background:linear-gradient(135deg,#fdeef1,#fbe1e6)}.sd-ba .z{background:linear-gradient(135deg,#e6f4ec,#d6ecdf)}
+.sd-ba .m{display:flex;align-items:center;justify-content:center;background:#fff}.sd-ba .m span{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#6b2337,#9c3b57);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px #6b233755}
+.sd-ring{width:62px;height:62px;flex:none;position:relative}.sd-ring svg{transform:rotate(-90deg)}.sd-ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:17px;color:#6b2337}
+.sd-sv{display:flex;border-radius:20px;overflow:hidden;background:#fff;border:1px solid #f4e8ec;box-shadow:0 8px 22px #6b233712;margin-bottom:12px}
+.sd-sv .l{width:84px;flex:none;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-weight:800;font-size:12px;position:relative;overflow:hidden;padding:10px 4px;text-align:center}
+.sd-sv .l:after{content:"";position:absolute;left:-30px;bottom:-30px;width:90px;height:90px;border-radius:50%;background:#ffffff26}
+.sd-sv .l .ic{width:42px;height:42px;border-radius:14px;background:#ffffff33;display:flex;align-items:center;justify-content:center}
+.sd-sv .r{flex:1;padding:13px 15px}.sd-sv .r .ln{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:12px;line-height:1.6}.sd-sv .r .ln i{font-style:normal;font-weight:800;font-size:10.5px;padding:2px 9px;border-radius:99px;background:#f3e9ed;color:#6b2337;flex:none;margin-top:1px}
+.sd-cal3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.sd-cm{border-radius:18px;background:#fff;border:1px solid #f1e3e8;box-shadow:0 6px 18px #6b233712;overflow:hidden}
+.sd-cm .mh{background:linear-gradient(135deg,#6b2337,#9c3b57);color:#fff;font-weight:800;padding:10px 12px;display:flex;justify-content:space-between;align-items:center}
+.sd-cm .it{display:flex;gap:9px;align-items:center;padding:9px 12px;border-bottom:1px solid #f6edf0;font-size:12px;font-weight:700}.sd-cm .it:last-child{border:0}.sd-cm .it i{width:8px;height:8px;border-radius:50%;background:#c9a45c;flex:none}
+.sd-ow{border-radius:20px;padding:16px 10px;background:#fff;border:1px solid #f4e8ec;box-shadow:0 8px 22px #6b233712;text-align:center;position:relative;overflow:hidden}
+.sd-ow .av{width:54px;height:54px;border-radius:50%;margin:0 auto 8px;background:conic-gradient(#6b2337,#c9a45c,#6b2337);padding:3px}.sd-ow .av span{display:flex;width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#6b2337,#9c3b57);color:#fff;align-items:center;justify-content:center;font-size:20px;font-weight:800;border:3px solid #fff}
+.sd-ow .tk{margin-top:8px;font-size:11.5px;color:#5a4a51;line-height:1.6;background:#fbf6f8;border-radius:11px;padding:7px}
+.sd-orb{width:56px;height:56px;border-radius:50%;margin:0 auto 10px;background:radial-gradient(circle at 30% 25%,#7fc29d,#2f7a52);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 6px #2f7a5222,0 10px 20px #2f7a5255}
+.sd-sx2{border-radius:20px;padding:16px 10px;text-align:center;background:linear-gradient(170deg,#fff,#eef8f2);border:1px solid #cfe5d8;box-shadow:0 8px 22px #2f7a5216}
+.sd-medal{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:16px;flex:none;box-shadow:inset 0 -4px 8px #0000002e,0 5px 12px var(--sh);background:radial-gradient(circle at 30% 25%,var(--c2),var(--c1))}
+.sd-md2{display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:#fff;border:1px solid #f4e8ec;box-shadow:0 5px 16px #6b233710;margin-bottom:9px}
+.sd-tg span.sd-tag2{border:0;padding:9px 16px 9px 14px;display:inline-flex;align-items:center;gap:8px;border-radius:99px;font-size:12.5px;font-weight:800;color:#fff;box-shadow:0 5px 12px var(--sh);background:linear-gradient(135deg,var(--c1),var(--c2))}.sd-tag2 i{width:8px;height:8px;border-radius:50%;background:#fff;opacity:.9}
+.sd-dn2{display:flex;align-items:center;gap:22px;flex-wrap:wrap;justify-content:center}.sd-lgc{flex:1;min-width:180px;display:grid;gap:9px}.sd-lgc>div{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg);color:var(--c)}.sd-lgc b{margin-inline-start:auto;font-size:18px}.sd-lgc span.p{font-size:11px;opacity:.8;font-weight:800}
+.sd-ds{margin-bottom:12px}.sd-ds .rw{display:flex;align-items:center;gap:10px;margin:9px 0}.sd-ds .nm{width:34%;font-weight:700;font-size:12.5px}.sd-ds .tr{flex:1;height:18px;background:#f3e9ed;border-radius:10px;overflow:hidden;position:relative}.sd-ds .tr i{display:block;height:100%;border-radius:10px;box-shadow:inset 0 -3px 6px #00000018}.sd-ds .pc{width:42px;text-align:left;font-weight:800;color:var(--c)}
+.sd-seg{display:flex;height:24px;border-radius:14px;overflow:hidden;margin-bottom:10px;box-shadow:inset 0 2px 5px #0000001a}.sd-seg i{display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:800;font-style:normal}
+.sd-cd{border-radius:20px;background:#fff;border:1px solid #f4e8ec;box-shadow:0 8px 22px #6b233712;margin-bottom:12px;overflow:hidden}.sd-cd .h{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(90deg,var(--bg),#fff)}.sd-cd .h .bar{width:5px;height:26px;border-radius:4px;background:var(--c)}.sd-cd .g{display:grid;grid-template-columns:1fr 1fr;gap:0}.sd-cd .g>div{padding:10px 14px;border-top:1px solid #f6edf0;font-size:12px}.sd-cd .g>div:nth-child(odd){border-inline-end:1px solid #f6edf0}.sd-cd .g b{display:block;color:#8a7279;font-size:10.5px;font-weight:800;margin-bottom:2px}
+</style>`;
+function sdRing(p, c) { const r = 15.9, v = Math.max(0, Math.min(100, p)); return `<div class="sd-ring"><svg width="62" height="62" viewBox="0 0 42 42"><circle cx="21" cy="21" r="${r}" fill="none" stroke="#f0e4e8" stroke-width="5"/><circle cx="21" cy="21" r="${r}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${v} ${100 - v}"/></svg><b>${Math.round(p / 25)}/٤</b></div>`; }
+const SD_NM = { hi: "عالية", md: "متوسطة", lo: "منخفضة" };
+function sdStep(label, val, k, n) { const c = SD_C[k]; return `<div class="sd-st" style="--c1:${c[0]};--c2:${c[1]};--sh:${c[0]}55"><div class="n">${n}</div><small>${label}</small><div class="v">${esc(val)}</div></div>`; }
+Object.assign(SD_DESIGNS, {
+  chain: ["المشكلة ← السبب ← الإجراء", (its) => its.map((it) => { const k = sdLv(it); const st = [["المشكلة", it.problem, "hi"], ["السبب", it.cause, "md"], ["الإجراء", it.action, ""], ["المطلوب", it.support, "lo"]].filter((x) => x[1]); return `<div class="sd-pn"><div class="hd"><span class="sd-ttl" style="flex:1">${esc(it.t)}</span>${it.lvl ? sdChip("", it.lvl, k) : ""}</div><div style="padding:16px 8px 12px"><div class="sd-stepper">${st.map((x, i) => sdStep(x[0], x[1], x[2], i + 1)).join("")}</div></div></div>`; }).join("")],
+  gap: ["من الحالي إلى المرغوب", (its) => its.map((it) => `<div class="sd-pn"><div class="hd"><span class="sd-ttl" style="flex:1">${esc(it.t)}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${sdChips(it)}</span></div><div class="sd-ba"><div class="p a"><small style="color:#9c1f3a">الوضع الحالي</small><div>${esc(it.before || "—")}</div></div><div class="m"><span>${sdI("arrow", "#fff", 18)}</span></div><div class="p z"><small style="color:#2f7a52">الوضع المرغوب</small><div>${esc(it.after || "—")}</div></div></div></div>`).join("")],
+  beforeafter: ["قبل وبعد", (its) => its.map((it) => `<div class="sd-pn"><div class="hd"><span class="sd-ttl" style="flex:1">${esc(it.t)}</span><span>${sdChips(it)}</span></div><div class="sd-ba"><div class="p a"><small style="color:#9c1f3a">قبل التدخل</small><div>${esc(it.before || "—")}</div></div><div class="m"><span>${sdI("arrow", "#fff", 18)}</span></div><div class="p z"><small style="color:#2f7a52">بعد التدخل</small><div>${esc(it.after || "—")}</div></div></div></div>`).join("")],
+  stage: ["مرحلة وعدد مستفيدات", (its) => its.map((it) => `<div class="sd-md2">${sdRing((it.stage || 0) * 25, "#6b2337")}<div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${it.stageLbl ? sdChip("check", it.stageLbl, "") : ""}${it.num != null && it.num !== "" ? sdChip("user", it.num + " " + (it.numLabel || ""), "lo") : ""}</div></div></div>`).join("")],
+  strip: ["شريط خطورة", (its) => its.map((it) => { const k = sdLv(it), c = SD_C[k]; return `<div class="sd-sv"><div class="l" style="background:linear-gradient(170deg,${c[0]},${c[1]})"><div class="ic">${sdI("alert", "#fff", 22)}</div>${esc(it.lvl || "")}</div><div class="r"><div class="sd-ttl">${esc(it.t)}</div>${[["السبب", it.cause], ["الإجراء", it.action], ["المطلوب", it.support]].filter((x) => x[1]).map((x) => `<div class="ln"><i>${x[0]}</i><span>${esc(x[1])}</span></div>`).join("")}</div></div>`; }).join("")],
+  impact: ["أرقام الأثر", (its) => `<div class="sd-g sd-g2">${its.map((it, i) => { const g = ["#6b2337,#a3405e", "#2f7a52,#5aa27a", "#8a6a35,#d1ab5c", "#3b5b8c,#6c8bbd"][i % 4]; return `<div class="sd-big" style="background:linear-gradient(135deg,${g});min-height:130px"><div style="position:absolute;left:12px;top:12px;opacity:.28">${sdI("heart", "#fff", 34)}</div><div class="k">${esc(String(it.num != null && it.num !== "" ? it.num : "•"))}</div><b>${esc(it.t)}</b><small>${esc(it.sub || "")}</small></div>`; }).join("")}</div>`],
+  calendar: ["تقويم بالأشهر", (its) => { const m = {}; its.forEach((it) => { const k = it.month || "—"; (m[k] = m[k] || []).push(it); }); return `<div class="sd-cal3">${Object.keys(m).map((k) => `<div class="sd-cm"><div class="mh"><span>${esc(k)}</span><span class="sd-chip" style="background:#ffffff33;color:#fff">${m[k].length}</span></div>${m[k].map((it) => `<div class="it"><i></i>${esc(it.t)}</div>`).join("")}</div>`).join("")}</div>`; }],
+  owners: ["حسب المسؤولة", (its) => `<div class="sd-g sd-g3">${its.map((it) => `<div class="sd-ow"><div class="av"><span>${esc(String(it.owner || "؟").charAt(0))}</span></div><div class="sd-ttl">${esc(it.owner || "—")}</div><div class="tk">${esc(it.t)}</div>${it.date ? `<div style="margin-top:6px">${sdChip("cal", it.date, "md")}</div>` : ""}</div>`).join("")}</div>`],
+  icons: ["بطاقات بأيقونة", (its) => `<div class="sd-g sd-g3">${its.map((it) => `<div class="sd-sx2"><div class="sd-orb">${sdI("star", "#fff", 26)}</div><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}<div style="margin-top:8px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">${sdChips(it)}</div></div>`).join("")}</div>`],
+  medals: ["ترتيب بميداليات", (its) => its.map((it, i) => { const m = [["#b8893a", "#f0d58a"], ["#7d8791", "#d6dbe0"], ["#9a5f33", "#e0a878"]][i] || ["#6b2337", "#a3405e"]; return `<div class="sd-md2"><span class="sd-medal" style="--c1:${m[0]};--c2:${m[1]};--sh:${m[0]}66">${i + 1}</span><div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>${sdChips(it)}</div>`; }).join("")],
+  tags: ["وسوم ملوّنة", (its) => `<div class="sd-tg">${its.map((it) => { const c = SD_C[sdLv(it)]; return `<span class="sd-tag2" style="--c1:${c[0]};--c2:${c[1]};--sh:${c[0]}55"><i></i>${esc(it.t)}</span>`; }).join("")}</div>`],
+  donut: ["دونات توزيع", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; let off = 25; const arcs = lv.map((k) => { const v = cnt[k] / tot * 100; const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${SD_C[k][0]}" stroke-width="5.5" stroke-dasharray="${Math.max(0, v - 1.2)} ${100 - Math.max(0, v - 1.2)}" stroke-dashoffset="${off}" stroke-linecap="round"/>`; off -= v; return s; }).join(""); return `<div class="sd-dn2"><svg width="150" height="150" viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#f3e9ed" stroke-width="5.5"/>${arcs}<text x="21" y="22" text-anchor="middle" font-size="9" font-weight="800" fill="#4a1626">${its.length}</text><text x="21" y="27" text-anchor="middle" font-size="2.6" fill="#8a7279">إجمالي</text></svg><div class="sd-lgc">${lv.map((k) => `<div style="--bg:${SD_C[k][2]};--c:${SD_C[k][0]}"><span class="sd-dot" style="background:${SD_C[k][0]};width:12px;height:12px;border-radius:50%;box-shadow:none"></span><span style="font-weight:800">${SD_NM[k]}</span><span class="p">${Math.round(cnt[k] / tot * 100)}٪</span><b>${cnt[k]}</b></div>`).join("")}</div></div>`; }],
+  dist: ["شريط توزيع وأشرطة", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; return `<div class="sd-seg">${lv.filter((k) => cnt[k]).map((k) => `<i style="flex:${cnt[k]};background:linear-gradient(135deg,${SD_C[k][0]},${SD_C[k][1]})">${Math.round(cnt[k] / tot * 100)}٪</i>`).join("")}</div><div class="sd-lg">${lv.map((k) => `<span><i style="background:${SD_C[k][0]}"></i>${SD_NM[k]} (${cnt[k]})</span>`).join("")}</div><div class="sd-ds">${its.map((it) => { const k = sdLv(it); return `<div class="rw" style="--c:${SD_C[k][0]}"><span class="nm">${esc(it.t)}</span><span class="tr"><i style="width:${sdPct(k)}%;background:linear-gradient(90deg,${SD_C[k][0]},${SD_C[k][1]})"></i></span><span class="pc">${SD_NM[k] || ""}</span></div>`; }).join("")}</div>`; }],
+  cards: ["بطاقات تفصيلية", (its) => its.map((it) => { const c = SD_C[sdLv(it)]; return `<div class="sd-cd" style="--bg:${c[2]};--c:${c[0]}"><div class="h"><span class="bar"></span><span class="sd-ttl" style="flex:1">${esc(it.t)}</span>${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div><div class="g">${(it.rows || []).map((r) => `<div><b>${esc(r[0])}</b>${esc(r[1])}</div>`).join("")}</div></div>`; }).join("")],
+});
+
+/* تقويم أجمل */
+const SD_CSS4 = `<style id="sd-css4">
+.sd-cal3{gap:14px}.sd-cm{border-radius:22px;box-shadow:0 10px 26px #6b233718;position:relative}
+.sd-cm .mh{flex-direction:column;align-items:flex-start;gap:2px;padding:16px 16px 14px;background:linear-gradient(150deg,#5a1a2d,#a3405e);position:relative;overflow:hidden}
+.sd-cm .mh:after{content:"";position:absolute;left:-26px;top:-26px;width:92px;height:92px;border-radius:50%;background:#ffffff1f}
+.sd-cm .mh b{font-size:17px}.sd-cm .mh small{font-size:11px;opacity:.85;font-weight:700}
+.sd-cm .bd{padding:12px 14px 8px;position:relative}.sd-cm .bd:before{content:"";position:absolute;right:25px;top:18px;bottom:22px;width:2px;background:linear-gradient(#e6c98c,#f3e9ed);border-radius:2px}
+.sd-cm .it{border:0;padding:6px 0;gap:11px;position:relative}.sd-cm .it i{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#b8893a,#e8c984);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-style:normal;font-weight:800;box-shadow:0 0 0 4px #fff,0 4px 10px #b8893a55;z-index:1}
+.sd-cm .it span{background:#fbf6f8;border-radius:12px;padding:7px 10px;flex:1;line-height:1.5}
+</style>`;
+Object.assign(SD_DESIGNS, { calendar: ["تقويم بالأشهر", (its) => { const m = {}; its.forEach((it) => { const k = it.month || "—"; (m[k] = m[k] || []).push(it); }); return `<div class="sd-cal3">${Object.keys(m).map((k) => `<div class="sd-cm"><div class="mh"><b>${esc(k)}</b><small>${m[k].length} ${m[k].length > 2 ? "فعاليات" : "فعالية"}</small></div><div class="bd">${m[k].map((it, i) => `<div class="it"><i>${i + 1}</i><span>${esc(it.t)}</span></div>`).join("")}</div></div>`).join("")}</div>`; }] });
+
+/* تقويم: بديلان */
+const SD_CSS5 = `<style id="sd-css5">
+.sd-ag{display:grid;gap:10px}.sd-ag .r{display:flex;align-items:stretch;border-radius:20px;background:#fff;border:1px solid #f1e3e8;box-shadow:0 8px 22px #6b233712;overflow:hidden}
+.sd-ag .d{width:92px;flex:none;background:linear-gradient(160deg,#5a1a2d,#a3405e);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 6px;text-align:center;position:relative}
+.sd-ag .d b{font-size:16px;line-height:1.3}.sd-ag .d span{margin-top:6px;font-size:11px;background:#ffffff2e;border-radius:99px;padding:2px 10px;font-weight:800}
+.sd-ag .e{flex:1;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-content:center}
+.sd-ag .e i{font-style:normal;font-size:12.5px;font-weight:700;padding:8px 13px;border-radius:12px;background:#fbf6f8;border-inline-start:4px solid #c9a45c}
+.sd-tlh{position:relative;padding:6px 0 0}.sd-tlh .tln{position:absolute;right:16%;left:16%;top:30px;height:5px;border-radius:4px;background:linear-gradient(270deg,#a3405e,#c9a45c,#2f7a52)}
+.sd-tlh .cols{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;position:relative}
+.sd-tlh .c{text-align:center}.sd-tlh .n{width:48px;height:48px;border-radius:50%;margin:0 auto 10px;background:#fff;border:5px solid #6b2337;display:flex;align-items:center;justify-content:center;font-weight:800;color:#6b2337;box-shadow:0 6px 14px #6b233740;position:relative;z-index:1}
+.sd-tlh .mn{font-weight:800;color:#4a1626;margin-bottom:8px;font-size:13.5px}
+.sd-tlh .ev{background:#fff;border:1px solid #f1e3e8;border-radius:14px;padding:9px 8px;margin-bottom:7px;font-size:12px;font-weight:700;box-shadow:0 4px 12px #6b23370f;position:relative}
+.sd-tlh .ev:before{content:"";position:absolute;top:-8px;right:50%;width:2px;height:8px;background:#e0c7cf}
+</style>`;
+function sdMonths(its){const m={};its.forEach((it)=>{const k=it.month||"—";(m[k]=m[k]||[]).push(it);});return m;}
+Object.assign(SD_DESIGNS, {
+  calendar: ["أجندة بالأشهر", (its) => { const m = sdMonths(its); return `<div class="sd-ag">${Object.keys(m).map((k) => `<div class="r"><div class="d"><b>${esc(k)}</b><span>${m[k].length}</span></div><div class="e">${m[k].map((it) => `<i>${esc(it.t)}</i>`).join("")}</div></div>`).join("")}</div>`; }],
+  timeline: ["خط زمني أفقي", (its) => { const m = sdMonths(its), ks = Object.keys(m); return `<div class="sd-tlh"><div class="tln"></div><div class="cols">${ks.map((k, i) => `<div class="c"><div class="n">${i + 1}</div><div class="mn">${esc(k)}</div>${m[k].map((it) => `<div class="ev">${esc(it.t)}</div>`).join("")}</div>`).join("")}</div></div>`; }],
+});
+
+/* تقويم السنة */
+const SD_CSS6 = `<style id="sd-css6">
+.sd-yr{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.sd-yr .m{border-radius:18px;padding:12px 10px 10px;background:#fff;border:1px dashed #e8d5db;min-height:52px;position:relative;color:#b9a3ab}.sd-yr .m.on{min-height:112px}
+.sd-yr .m b{font-size:13px;display:block;margin-bottom:6px}
+.sd-yr .m.on{border:0;color:#fff;background:linear-gradient(155deg,#5a1a2d,#a3405e);box-shadow:0 10px 22px #6b233740}
+.sd-yr .m.on.g{background:linear-gradient(155deg,#8a6a35,#d1ab5c);box-shadow:0 10px 22px #b8893a45}
+.sd-yr .m.on.s{background:linear-gradient(155deg,#256a47,#5aa27a);box-shadow:0 10px 22px #2f7a5245}
+.sd-yr .m .c{position:absolute;left:10px;top:10px;width:24px;height:24px;border-radius:50%;background:#fff;color:#6b2337;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+.sd-yr .m u{display:block;text-decoration:none;font-size:11px;font-weight:700;line-height:1.5;margin-top:3px;padding:3px 7px;border-radius:8px;background:#ffffff26;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-yr .m small{font-size:10.5px;opacity:.9;font-weight:700}
+@media(max-width:520px){.sd-yr{grid-template-columns:repeat(3,1fr)}}
+</style>`;
+const SD_HM = ["محرم","صفر","ربيع الأول","ربيع الآخر","جمادى الأولى","جمادى الآخرة","رجب","شعبان","رمضان","شوال","ذو القعدة","ذو الحجة"];
+Object.assign(SD_DESIGNS, { year: ["السنة بنظرة", (its) => { const m = sdMonths(its); const extra = Object.keys(m).filter((k) => SD_HM.indexOf(k) === -1); const all = SD_HM.concat(extra); const cl = ["", "g", "s"]; return `<div class="sd-yr">${all.map((k, i) => { const l = m[k] || []; return l.length ? `<div class="m on ${cl[i % 3]}"><span class="c">${l.length}</span><b>${esc(k)}</b>${l.slice(0, 2).map((it) => `<u>${esc(it.t)}</u>`).join("")}${l.length > 2 ? `<small>+${l.length - 2} أخرى</small>` : ""}</div>` : `<div class="m"><b>${esc(k)}</b></div>`; }).join("")}</div>`; }] });
+
+/* السنة بنظرة v2: الأشهر التي فيها أعمال فقط */
+const SD_CSS7 = `<style id="sd-css7">
+.sd-y2{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.sd-y2 .m{border-radius:22px;background:#fff;border:1px solid #f1e3e8;box-shadow:0 10px 26px #6b233716;overflow:hidden}
+.sd-y2 .h{display:flex;align-items:center;gap:10px;padding:14px 16px;color:#fff;background:linear-gradient(150deg,#5a1a2d,#a3405e);position:relative;overflow:hidden}
+.sd-y2 .m.g .h{background:linear-gradient(150deg,#7d5f2b,#d1ab5c)}.sd-y2 .m.s .h{background:linear-gradient(150deg,#1f5f3f,#5aa27a)}
+.sd-y2 .h:after{content:"";position:absolute;left:-24px;top:-30px;width:90px;height:90px;border-radius:50%;background:#ffffff22}
+.sd-y2 .h b{font-size:17px;flex:1}.sd-y2 .h span{z-index:1;min-width:28px;height:28px;border-radius:50%;background:#fff;color:#6b2337;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.sd-y2 .t{padding:12px 14px;border-top:1px solid #f6edf0}.sd-y2 .t:first-of-type{border-top:0}
+.sd-y2 .t .n{font-weight:800;font-size:13px;color:#4a1626;line-height:1.5}.sd-y2 .t .g2{font-size:11.5px;color:#7a6a70;line-height:1.6;margin-top:2px}
+.sd-y2 .t .f{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.sd-y2 .t .f i{font-style:normal;font-size:10.5px;font-weight:800;padding:3px 10px;border-radius:99px;background:#f6eef1;color:#6b2337}
+.sd-y2 .t .f i.d{background:#f8efd9;color:#8a6a35}
+</style>`;
+Object.assign(SD_DESIGNS, { year: ["السنة بنظرة", (its) => { const m = sdMonths(its); const ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); const cl = ["", "g", "s"]; return `<div class="sd-y2">${ks.map((k, i) => `<div class="m ${cl[i % 3]}"><div class="h"><b>${esc(k)}</b><span>${m[k].length}</span></div>${m[k].map((it) => `<div class="t"><div class="n">${esc(it.t)}</div>${it.sub ? `<div class="g2">${esc(it.sub)}</div>` : ""}<div class="f">${it.owner ? `<i>${esc(it.owner)}</i>` : ""}${it.date ? `<i class="d">${esc(it.date)}</i>` : ""}</div></div>`).join("")}</div>`).join("")}</div>`; }] });
+
+/* السنة بنظرة v3: مدمج وهادئ */
+const SD_CSS8 = `<style id="sd-css8">
+.sd-y3{border:1px solid #f1e3e8;border-radius:16px;background:#fff;overflow:hidden}
+.sd-y3 .r{display:flex;border-top:1px solid #f4eaee}.sd-y3 .r:first-child{border-top:0}
+.sd-y3 .mo{width:74px;flex:none;background:#fbf4f6;color:#6b2337;font-weight:800;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 4px;text-align:center;border-inline-start:3px solid #a3405e}
+.sd-y3 .mo small{font-size:10px;color:#a08a92;font-weight:700}
+.sd-y3 .ls{flex:1;min-width:0}
+.sd-y3 .it{display:flex;align-items:center;gap:8px;padding:7px 12px;font-size:12px;border-top:1px dashed #f4eaee}.sd-y3 .it:first-child{border-top:0}
+.sd-y3 .it b{flex:1;min-width:0;color:#3d2630;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-y3 .it span{font-size:10.5px;color:#7a6a70;white-space:nowrap}.sd-y3 .it span.d{color:#8a6a35;font-weight:700}
+</style>`;
+Object.assign(SD_DESIGNS, { year: ["السنة بنظرة", (its) => { const m = sdMonths(its); const ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); return `<div class="sd-y3">${ks.map((k) => `<div class="r"><div class="mo">${esc(k)}<small>${m[k].length === 1 ? "عمل" : m[k].length + " أعمال"}</small></div><div class="ls">${m[k].map((it) => `<div class="it"><b title="${esc(it.sub || "")}">${esc(it.t)}</b>${it.owner ? `<span>${esc(it.owner)}</span>` : ""}${it.date ? `<span class="d">${esc(it.date)}</span>` : ""}</div>`).join("")}</div></div>`).join("")}</div>`; }] });
+
+/* تقويم الأيام: شريط ٣٠ يومًا لكل شهر */
+const SD_CSS9 = `<style id="sd-css9">
+.sd-dy{display:grid;gap:8px}
+.sd-dy .r{border:1px solid #f1e3e8;border-radius:14px;background:#fff;padding:9px 12px}
+.sd-dy .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.sd-dy .hd b{font-size:12.5px;color:#6b2337}.sd-dy .hd small{font-size:10px;color:#a08a92;font-weight:700}
+.sd-dy .st{display:grid;grid-template-columns:repeat(30,1fr);gap:2px}
+.sd-dy .st i{height:10px;border-radius:3px;background:#f4ebee}.sd-dy .st i.on{background:#a3405e;height:16px;margin-top:-3px;box-shadow:0 2px 5px #a3405e55}
+.sd-dy .ev{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.sd-dy .ev span{font-size:11px;font-weight:700;color:#3d2630;background:#fbf4f6;border-radius:8px;padding:3px 9px;display:inline-flex;gap:6px;align-items:center}
+.sd-dy .ev span em{font-style:normal;background:#a3405e;color:#fff;border-radius:5px;padding:0 5px;font-size:10px;min-width:18px;text-align:center}
+</style>`;
+function sdDay(d){const m=String(d||"").replace(/[٠-٩]/g,(c)=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).match(/(\d{1,2})\s*$/);return m?Math.min(30,Math.max(1,+m[1])):0;}
+Object.assign(SD_DESIGNS, { days: ["شريط الأيام", (its) => { const m = sdMonths(its); const ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); return `<div class="sd-dy">${ks.map((k) => { const on = {}; m[k].forEach((it) => { const d = sdDay(it.date); if (d) on[d] = 1; }); return `<div class="r"><div class="hd"><b>${esc(k)}</b><small>${m[k].length === 1 ? "عمل" : m[k].length + " أعمال"}</small></div><div class="st">${Array.from({ length: 30 }, (_, i) => `<i class="${on[i + 1] ? "on" : ""}"></i>`).join("")}</div><div class="ev">${m[k].map((it) => { const d = sdDay(it.date); return `<span>${d ? `<em>${d}</em>` : ""}${esc(it.t)}${(it.unit || it.owner) ? ` · <small style="color:#8a7279;font-weight:600">${esc(it.unit || it.owner)}</small>` : ""}</span>`; }).join("")}</div></div>`; }).join("")}</div>`; }] });
+
+/* خريطة الأشهر: الوحدات × الأشهر */
+const SD_CSS10 = `<style id="sd-css10">
+.sd-hm{border:1px solid #f1e3e8;border-radius:16px;background:#fff;padding:10px 12px;overflow-x:auto}
+.sd-hm table{width:100%;border-collapse:separate;border-spacing:4px;font-size:11.5px}
+.sd-hm th{font-weight:800;color:#6b2337;font-size:11px;padding:2px 4px;white-space:nowrap}
+.sd-hm td.u{font-weight:700;color:#3d2630;white-space:nowrap;padding:0 4px;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.sd-hm td.c{height:30px;min-width:44px;border-radius:9px;text-align:center;font-weight:800;color:#fff;font-size:12px;background:#f6eef1}
+.sd-hm td.c.e{color:transparent}
+.sd-hm .more{margin-top:6px;text-align:center;font-size:11px;font-weight:800;color:#a3405e;cursor:pointer}
+.sd-hm .lg{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:8px;font-size:10px;color:#a08a92}.sd-hm .lg i{width:14px;height:10px;border-radius:3px}
+</style>`;
+Object.assign(SD_DESIGNS, { heat: ["خريطة الأشهر", (its) => {
+  const ks = Array.from(new Set(its.map((x) => x.month || "—"))).sort((a, b) => { return sdMCmp(a, b); });
+  const us = {}; its.forEach((it) => { const u = it.unit || it.owner || "—"; us[u] = us[u] || {}; us[u][it.month || "—"] = (us[u][it.month || "—"] || 0) + 1; });
+  const names = Object.keys(us), shown = names.slice(0, 8), mx = Math.max(1, ...names.map((n) => Math.max(...Object.values(us[n]))));
+  const col = (n) => n ? `background:rgba(163,64,94,${(0.35 + 0.65 * n / mx).toFixed(2)})` : "";
+  return `<div class="sd-hm"><table><tr><th></th>${ks.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${shown.map((n) => `<tr><td class="u">${esc(n)}</td>${ks.map((k) => `<td class="c ${us[n][k] ? "" : "e"}" style="${col(us[n][k])}">${us[n][k] || "·"}</td>`).join("")}</tr>`).join("")}</table><div class="lg">أقل<i style="background:rgba(163,64,94,.35)"></i><i style="background:rgba(163,64,94,.7)"></i><i style="background:rgba(163,64,94,1)"></i>أكثر</div></div>`; }] });
+
+/* مسار الخطة: خط عمودي مرتب بالتاريخ */
+const SD_CSS11 = `<style id="sd-css11">
+.sd-pt{border:1px solid #f1e3e8;border-radius:16px;background:#fff;padding:10px 14px 6px;position:relative}
+.sd-pt .tr{position:absolute;right:30px;top:16px;bottom:16px;width:2px;background:linear-gradient(#e3c8d0,#f4eaee)}
+.sd-pt .mh{position:relative;display:flex;align-items:center;gap:10px;margin:8px 0 4px;font-size:11px;font-weight:800;color:#6b2337}
+.sd-pt .mh i{width:14px;height:14px;border-radius:50%;background:#6b2337;box-shadow:0 0 0 4px #fff;flex:none;margin-inline-start:2px;z-index:1}
+.sd-pt .mh span{background:#fbf4f6;border-radius:99px;padding:2px 10px}
+.sd-pt .ev{position:relative;display:flex;align-items:center;gap:10px;padding:5px 0}
+.sd-pt .ev i{width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid #a3405e;box-shadow:0 0 0 3px #fff;flex:none;margin-inline-start:4px;z-index:1}
+.sd-pt .ev b{flex:0 1 auto;min-width:0;font-size:12px;color:#3d2630;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-pt .ev small{margin-inline-start:auto;font-size:10.5px;color:#8a7279;white-space:nowrap}.sd-pt .ev em{font-style:normal;font-size:10.5px;font-weight:800;color:#8a6a35;background:#f8efd9;border-radius:6px;padding:1px 7px}
+.sd-pt .more{position:relative;text-align:center;font-size:11px;font-weight:800;color:#a3405e;padding:6px 0 4px;cursor:pointer}
+</style>`;
+Object.assign(SD_DESIGNS, { path: ["مسار الخطة", (its) => {
+  const m = sdMonths(its); const ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); });
+  return `<div class="sd-pt"><div class="tr"></div>${ks.map((k) => { const l = m[k].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)); return `<div class="mh"><i></i><span>${esc(k)}</span></div>${l.map((it) => { const d = sdDay(it.date); return `<div class="ev"><i></i>${d ? `<em>${d}</em>` : ""}<b>${esc(it.t)}</b><small>${esc(it.unit || it.owner || "")}</small></div>`; }).join("")}`; }).join("")}</div>`; }] });
+
+/* بطاقات أفقية قابلة للتمرير */
+const SD_CSS12 = `<style id="sd-css12">
+.sd-hs{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory}
+.sd-hs .c{flex:none;width:150px;scroll-snap-align:start;border-radius:16px;background:#fff;border:1px solid #f1e3e8;box-shadow:0 5px 14px #6b23370f;overflow:hidden}
+.sd-hs .dt{display:flex;align-items:baseline;gap:6px;padding:9px 12px 6px;background:#fbf4f6}
+.sd-hs .dt b{font-size:24px;color:#6b2337;line-height:1}.sd-hs .dt span{font-size:11px;color:#8a7279;font-weight:700}
+.sd-hs .bd{padding:8px 12px 11px}.sd-hs .bd div{font-size:12px;font-weight:800;color:#3d2630;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sd-hs .bd small{display:block;margin-top:5px;font-size:10.5px;color:#8a7279;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-hs .c.mk{width:auto;min-width:64px;background:#6b2337;color:#fff;border:0;display:flex;align-items:center;justify-content:center;writing-mode:horizontal-tb;padding:0 14px;font-weight:800;font-size:13px}
+</style>`;
+Object.assign(SD_DESIGNS, { cardsrow: ["بطاقات أفقية", (its) => {
+  const m = sdMonths(its); const ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); });
+  return `<div class="sd-hs">${ks.map((k) => `<div class="c mk">${esc(k)}</div>${m[k].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)).map((it) => { const d = sdDay(it.date); return `<div class="c"><div class="dt"><b>${d || "•"}</b><span>${esc(k)}</span></div><div class="bd"><div>${esc(it.t)}</div><small>${esc(it.unit || it.owner || "")}</small></div></div>`; }).join("")}${m[k].length > 5 ? `<div class="c mk" style="background:#fbf4f6;color:#a3405e">+${m[k].length - 5}</div>` : ""}`).join("")}</div>`; }] });
+
+/* أشكال إضافية لخطة الفترة */
+const SD_CSS13 = `<style id="sd-css13">
+.sd-nx .hero{border-radius:16px;background:linear-gradient(135deg,#5a1a2d,#a3405e);color:#fff;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px}
+.sd-nx .hero .dd{width:54px;height:54px;border-radius:14px;background:#ffffff26;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}.sd-nx .hero .dd b{font-size:22px;line-height:1}.sd-nx .hero .dd small{font-size:10px;opacity:.85}
+.sd-nx .hero small.k{font-size:10px;opacity:.8;font-weight:800}.sd-nx .hero div.t{font-weight:800;font-size:14px;margin:2px 0}.sd-nx .hero div.u{font-size:11px;opacity:.85}
+.sd-nx .row{display:flex;align-items:center;gap:10px;padding:7px 12px;border:1px solid #f1e3e8;border-radius:12px;background:#fff;margin-bottom:5px;font-size:12px}
+.sd-nx .row em{font-style:normal;font-weight:800;color:#6b2337;background:#fbf4f6;border-radius:8px;padding:1px 8px;min-width:46px;text-align:center;font-size:11px}.sd-nx .row b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3d2630}.sd-nx .row small{color:#8a7279;font-size:10.5px}
+.sd-br{border:1px solid #f1e3e8;border-radius:16px;background:#fff;padding:12px 14px}
+.sd-br .b{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:12px}.sd-br .b span.n{width:70px;font-weight:800;color:#6b2337;white-space:nowrap}.sd-br .b .tr{flex:1;height:14px;border-radius:8px;background:#f6eef1;overflow:hidden}.sd-br .b .tr i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#a3405e,#d48aa0)}.sd-br .b span.v{width:24px;font-weight:800;color:#3d2630;text-align:left}
+.sd-tb{border:1px solid #f1e3e8;border-radius:14px;background:#fff;overflow:hidden}.sd-tb table{width:100%;border-collapse:collapse;font-size:12px}.sd-tb th{background:#fbf4f6;color:#6b2337;font-size:11px;font-weight:800;padding:7px 10px;text-align:right}.sd-tb td{padding:7px 10px;border-top:1px solid #f4eaee;color:#3d2630}.sd-tb td.d{color:#8a6a35;font-weight:800;white-space:nowrap}.sd-tb td.u{color:#8a7279;white-space:nowrap}
+</style>`;
+function sdSorted(its){return its.slice().sort((a,b)=>{return sdMCmp(a.month,b.month)||(sdDay(a.date)-sdDay(b.date));});}
+Object.assign(SD_DESIGNS, {
+  next: ["الأقرب أولًا", (its) => { const s = sdSorted(its), f = s[0]; if (!f) return ""; return `<div class="sd-nx"><div class="hero"><div class="dd"><b>${sdDay(f.date) || "•"}</b><small>${esc(f.month || "")}</small></div><div><small class="k">الأقرب موعدًا</small><div class="t">${esc(f.t)}</div><div class="u">${esc(f.unit || f.owner || "")}</div></div></div>${s.slice(1).map((it) => `<div class="row"><em>${sdDay(it.date) || "•"} ${esc(it.month || "")}</em><b>${esc(it.t)}</b><small>${esc(it.unit || it.owner || "")}</small></div>`).join("")}</div>`; }],
+  bars: ["أعمدة الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }), mx = Math.max(1, ...ks.map((k) => m[k].length)); return `<div class="sd-br">${ks.map((k) => `<div class="b"><span class="n">${esc(k)}</span><span class="tr"><i style="width:${Math.round(m[k].length / mx * 100)}%"></i></span><span class="v">${m[k].length}</span></div>`).join("")}</div>`; }],
+  mini: ["جدول مختصر", (its) => { const s = sdSorted(its); return `<div class="sd-tb"><table><tr><th>الموعد</th><th>العمل</th><th>الوحدة</th></tr>${s.map((it) => `<tr><td class="d">${sdDay(it.date) || "•"} ${esc(it.month || "")}</td><td>${esc(it.t)}</td><td class="u">${esc(it.unit || it.owner || "")}</td></tr>`).join("")}</table></div>`; }],
+});
+
+/* أشكال نظيفة وواسعة للوحة غير مزدحمة */
+const SD_CSS14 = `<style id="sd-css14">
+.sd-kp{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sd-kp .k{border-radius:22px;padding:18px 12px;text-align:center;background:#fff;border:1px solid #f1e3e8;box-shadow:0 8px 22px #6b233710}
+.sd-kp .k b{display:block;font-size:34px;line-height:1.1;color:#6b2337;font-weight:800}.sd-kp .k span{display:block;margin-top:6px;font-size:12px;color:#8a7279;font-weight:700}
+.sd-kp .k.a{background:linear-gradient(145deg,#6b2337,#a3405e);border:0}.sd-kp .k.a b,.sd-kp .k.a span{color:#fff}.sd-kp .k.a span{opacity:.85}
+.sd-kp .k small{display:block;margin-top:4px;font-size:11px;color:#a08a92}.sd-kp .k.a small{color:#ffffffb0}
+.sd-ms{background:#fff;border:1px solid #f1e3e8;border-radius:22px;padding:22px 16px 18px;box-shadow:0 8px 22px #6b233710}
+.sd-ms .rw{display:flex;position:relative}.sd-ms .rw:before{content:"";position:absolute;right:10%;left:10%;top:21px;height:3px;background:#f0e1e6;border-radius:3px}
+.sd-ms .s{flex:1;text-align:center;position:relative}.sd-ms .s i{display:flex;width:44px;height:44px;border-radius:50%;margin:0 auto 8px;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:16px;background:#fff;border:3px solid #e3c8d0;color:#a08a92}
+.sd-ms .s.on i{background:linear-gradient(135deg,#6b2337,#a3405e);border-color:#fff;color:#fff;box-shadow:0 0 0 3px #e9ccd5,0 8px 16px #6b233745}
+.sd-ms .s b{display:block;font-size:12px;color:#6b2337}.sd-ms .s small{display:block;font-size:10.5px;color:#a08a92;margin-top:2px}
+.sd-t3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.sd-t3 .c{border-radius:22px;background:#fff;border:1px solid #f1e3e8;padding:16px 14px;text-align:center;box-shadow:0 8px 22px #6b233710}
+.sd-t3 .c .d{width:58px;height:58px;border-radius:50%;margin:0 auto 10px;background:#fbf4f6;border:2px solid #e9ccd5;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#6b2337}.sd-t3 .c .d b{font-size:20px;line-height:1}.sd-t3 .c .d small{font-size:10px}
+.sd-t3 .c .n{font-weight:800;font-size:13px;color:#3d2630;line-height:1.5}.sd-t3 .c .u{margin-top:4px;font-size:11px;color:#a08a92}
+.sd-all{text-align:center;margin-top:10px}.sd-all span{display:inline-block;font-size:12px;font-weight:800;color:#a3405e;background:#fbf4f6;border-radius:99px;padding:6px 16px;cursor:pointer}
+@media(max-width:520px){.sd-kp,.sd-t3{grid-template-columns:1fr}}
+</style>`;
+Object.assign(SD_DESIGNS, {
+  kpis: ["ملخص بأرقام", (its) => { const s = sdSorted(its), f = s[0], ms = new Set(its.map((x) => x.month)).size, us = new Set(its.map((x) => x.unit || x.owner)).size; return `<div class="sd-kp"><div class="k a"><b>${its.length}</b><span>عملًا مخططًا</span></div><div class="k"><b>${ms}</b><span>أشهر</span><small>${us} جهة</small></div><div class="k"><b>${f ? (sdDay(f.date) || "•") : "—"}</b><span>${f ? esc(f.month || "") : ""}</span><small>${f ? esc(f.t) : ""}</small></div></div>`; }],
+  steps: ["مراحل الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); return `<div class="sd-ms"><div class="rw">${ks.map((k) => `<div class="s on"><i>${m[k].length}</i><b>${esc(k)}</b><small>${m[k].length === 1 ? "عمل" : "أعمال"}</small></div>`).join("")}</div></div>`; }],
+  top3: ["أقرب ٣ أعمال", (its) => { const s = sdSorted(its); return `<div class="sd-t3">${s.map((it) => `<div class="c"><div class="d"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "")}</small></div><div class="n">${esc(it.t)}</div><div class="u">${esc(it.unit || it.owner || "")}</div></div>`).join("")}</div>`; }],
+});
+
+/* أشكال بتفاصيل وبدون ازدحام: تبويب الأشهر + قائمة قابلة للتوسيع */
+const SD_CSS15 = `<style id="sd-css15">
+.sd-tab .tb{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px}
+.sd-tab .tb span{flex:none;padding:8px 16px;border-radius:99px;background:#fff;border:1px solid #ecd9df;color:#8a7279;font-weight:800;font-size:12.5px;display:flex;gap:8px;align-items:center;cursor:pointer}
+.sd-tab .tb span em{font-style:normal;background:#f6eef1;color:#6b2337;border-radius:99px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+.sd-tab .tb span.on{background:linear-gradient(135deg,#6b2337,#a3405e);border-color:transparent;color:#fff;box-shadow:0 6px 14px #6b233740}.sd-tab .tb span.on em{background:#ffffff33;color:#fff}
+.sd-tab .it{display:flex;gap:14px;background:#fff;border:1px solid #f1e3e8;border-radius:20px;padding:14px 16px;margin-bottom:10px;box-shadow:0 6px 18px #6b233710}
+.sd-tab .it .dd{width:52px;flex:none;text-align:center;border-radius:14px;background:#fbf4f6;padding:8px 0;color:#6b2337}.sd-tab .it .dd b{display:block;font-size:22px;line-height:1}.sd-tab .it .dd small{font-size:10px;color:#a08a92}
+.sd-tab .it .bd{flex:1;min-width:0}.sd-tab .it .n{font-weight:800;font-size:14px;color:#3d2630}.sd-tab .it .g{font-size:12px;color:#7a6a70;line-height:1.7;margin:3px 0 7px}
+.sd-tab .it .f{display:flex;gap:8px;flex-wrap:wrap}.sd-tab .it .f i{font-style:normal;font-size:11px;font-weight:800;background:#f6eef1;color:#6b2337;padding:3px 11px;border-radius:99px}
+.sd-ac .a{background:#fff;border:1px solid #f1e3e8;border-radius:18px;margin-bottom:8px;overflow:hidden}
+.sd-ac .a .h{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer}
+.sd-ac .a .h .dd{width:42px;height:42px;border-radius:12px;background:#fbf4f6;color:#6b2337;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}.sd-ac .a .h .dd b{font-size:16px;line-height:1}.sd-ac .a .h .dd small{font-size:9px;color:#a08a92}
+.sd-ac .a .h .n{flex:1;font-weight:800;font-size:13px;color:#3d2630}.sd-ac .a .h .ch{width:22px;height:22px;border-radius:50%;background:#f6eef1;color:#6b2337;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.sd-ac .a .bd{padding:0 14px 14px 14px;border-top:1px dashed #f1e3e8;margin:0 14px;padding:10px 0 2px;display:none}.sd-ac .a.open .bd{display:block}
+.sd-ac .a .bd .r{display:flex;gap:8px;font-size:12px;margin:5px 0;color:#3d2630}.sd-ac .a .bd .r b{width:62px;flex:none;color:#a08a92;font-weight:800;font-size:11px}
+.sd-ac .a.open{border-color:#e3c8d0;box-shadow:0 6px 18px #6b233712}.sd-ac .a.open .ch{background:#6b2337;color:#fff}
+</style>`;
+Object.assign(SD_DESIGNS, {
+  tabs: ["تبويب الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); const cur = ks[0]; return `<div class="sd-tab"><div class="tb">${ks.map((k) => `<span class="${k === cur ? "on" : ""}" data-sd-tab="${esc(k)}">${esc(k)}<em>${m[k].length}</em></span>`).join("")}</div>${m[cur].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)).map((it) => `<div class="it"><div class="dd"><b>${sdDay(it.date) || "•"}</b><small>${esc(cur)}</small></div><div class="bd"><div class="n">${esc(it.t)}</div>${it.sub ? `<div class="g">${esc(it.sub)}</div>` : ""}<div class="f">${(it.unit || it.owner) ? `<i>${esc(it.unit || it.owner)}</i>` : ""}${it.owner && it.unit ? `<i>${esc(it.owner)}</i>` : ""}</div></div></div>`).join("")}</div>`; }],
+  accord: ["قائمة تنفتح بالضغط", (its) => { const s = sdSorted(its); return `<div class="sd-ac">${s.map((it, i) => `<div class="a ${i === 0 ? "open" : ""}"><div class="h"><div class="dd"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "")}</small></div><div class="n">${esc(it.t)}</div><span class="ch">${i === 0 ? "−" : "+"}</span></div><div class="bd">${it.sub ? `<div class="r"><b>الهدف</b><span>${esc(it.sub)}</span></div>` : ""}${(it.owner) ? `<div class="r"><b>المسؤولة</b><span>${esc(it.owner)}</span></div>` : ""}${it.unit ? `<div class="r"><b>الوحدة</b><span>${esc(it.unit)}</span></div>` : ""}<div class="r"><b>الموعد</b><span>${esc(it.date || "—")}</span></div></div></div>`).join("")}</div>`; }],
+});
+
+/* شريحة بتفاصيل كاملة + تنقل */
+const SD_CSS16 = `<style id="sd-css16">
+.sd-sl{border-radius:24px;background:#fff;border:1px solid #f1e3e8;box-shadow:0 10px 26px #6b233714;overflow:hidden}
+.sd-sl .top{display:flex;align-items:center;gap:14px;padding:18px 18px 14px;background:linear-gradient(135deg,#fbf4f6,#fff)}
+.sd-sl .top .dd{width:66px;height:66px;border-radius:20px;background:linear-gradient(135deg,#6b2337,#a3405e);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;box-shadow:0 8px 18px #6b233745}.sd-sl .top .dd b{font-size:26px;line-height:1}.sd-sl .top .dd small{font-size:10.5px;opacity:.85}
+.sd-sl .top .n{font-weight:800;font-size:16px;color:#3d2630;line-height:1.5}.sd-sl .top .k{font-size:11px;color:#a08a92;font-weight:700}
+.sd-sl .gl{padding:4px 18px 12px;font-size:13px;color:#5a4a51;line-height:1.9}
+.sd-sl .ft{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #f4eaee}.sd-sl .ft>div{padding:12px 18px;font-size:12.5px;font-weight:700;color:#3d2630}.sd-sl .ft>div+div{border-inline-start:1px solid #f4eaee}.sd-sl .ft small{display:block;font-size:10.5px;color:#a08a92;font-weight:800;margin-bottom:2px}
+.sd-sl .nav{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#fbf4f6}
+.sd-sl .nav .b{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid #ecd9df;color:#6b2337;display:flex;align-items:center;justify-content:center;font-weight:800;cursor:pointer}
+.sd-sl .nav .dots{display:flex;gap:6px;align-items:center}.sd-sl .nav .dots i{width:8px;height:8px;border-radius:50%;background:#e3c8d0}.sd-sl .nav .dots i.on{width:22px;border-radius:6px;background:#6b2337}
+.sd-sl .nav small{font-size:11px;color:#8a7279;font-weight:800}
+</style>`;
+Object.assign(SD_DESIGNS, { slide: ["شريحة بتفاصيل", (its) => { const s = sdSorted(its), it = s[0]; if (!it) return ""; return `<div class="sd-sl"><div class="top"><div class="dd"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "")}</small></div><div><div class="k">العمل ١ من ${its.length}</div><div class="n">${esc(it.t)}</div></div></div>${it.sub ? `<div class="gl">${esc(it.sub)}</div>` : ""}<div class="ft"><div><small>المسؤولة</small>${esc(it.owner || "—")}</div><div><small>${it.unit ? "الوحدة" : "الموعد"}</small>${esc(it.unit || it.date || "—")}</div></div><div class="nav"><span class="b">›</span><span class="dots">${s.map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</span><span class="b">‹</span></div></div>`; }] });
+
+/* خارطة طريق + ملاحظات لاصقة + قائمة وتفصيل */
+const SD_CSS17 = `<style id="sd-css17">
+.sd-rm{background:#fff;border:1px solid #f1e3e8;border-radius:20px;padding:14px 14px 8px;box-shadow:0 8px 22px #6b233710}
+.sd-rm .hd,.sd-rm .rw{display:grid;grid-template-columns:96px repeat(var(--n),1fr);gap:0;align-items:center}
+.sd-rm .hd span{text-align:center;font-size:11.5px;font-weight:800;color:#6b2337;padding:6px 0;border-bottom:2px solid #f0e1e6}
+.sd-rm .rw{height:42px;border-bottom:1px dashed #f4eaee}.sd-rm .rw .nm{font-size:11.5px;font-weight:800;color:#3d2630;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline-end:6px}
+.sd-rm .rw .tk{grid-column:2/-1;position:relative;height:100%}
+.sd-rm .rw .tk:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/var(--n) - 1px),#f4eaee calc(100%/var(--n) - 1px) calc(100%/var(--n)))}
+.sd-rm .rw .pt{position:absolute;top:50%;transform:translate(50%,-50%);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.sd-rm .rw .pt i{width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#6b2337,#a3405e);box-shadow:0 0 0 4px #fff,0 4px 10px #6b233755}
+.sd-rm .rw .pt em{font-style:normal;font-size:10.5px;font-weight:800;color:#8a6a35;background:#f8efd9;border-radius:6px;padding:1px 7px}
+.sd-sn{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.sd-sn .n{border-radius:6px 6px 22px 6px;padding:14px 14px 12px;box-shadow:0 8px 16px #00000012;position:relative;min-height:130px;display:flex;flex-direction:column}
+.sd-sn .n:nth-child(3n+1){background:#fdecef;transform:rotate(-1.2deg)}.sd-sn .n:nth-child(3n+2){background:#fbf1d8;transform:rotate(.8deg)}.sd-sn .n:nth-child(3n){background:#e6f3ec;transform:rotate(-.6deg)}
+.sd-sn .n:before{content:"";position:absolute;top:-7px;right:50%;width:46px;height:14px;background:#ffffffaa;transform:translateX(50%) rotate(2deg);border-radius:3px;box-shadow:0 1px 3px #0000001a}
+.sd-sn .n .t{font-weight:800;font-size:13.5px;color:#3d2630;line-height:1.5;margin-top:4px}.sd-sn .n .g{font-size:11.5px;color:#6a5a61;line-height:1.7;margin:4px 0 8px;flex:1}
+.sd-sn .n .f{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;color:#6b2337}.sd-sn .n .f span{background:#ffffffaa;border-radius:99px;padding:2px 10px}
+.sd-md{display:grid;grid-template-columns:200px 1fr;border:1px solid #f1e3e8;border-radius:22px;background:#fff;overflow:hidden;box-shadow:0 8px 22px #6b233710}
+.sd-md .ls{background:#fbf4f6;padding:8px;border-inline-end:1px solid #f1e3e8}.sd-md .ls .i{padding:9px 10px;border-radius:12px;font-size:12px;font-weight:800;color:#8a7279;display:flex;gap:8px;align-items:center;margin-bottom:3px;cursor:pointer}.sd-md .ls .i b{width:26px;height:26px;border-radius:8px;background:#fff;color:#6b2337;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.sd-md .ls .i.on{background:#fff;color:#3d2630;box-shadow:0 4px 10px #6b233712}.sd-md .ls .i.on b{background:#6b2337;color:#fff}.sd-md .ls .i span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-md .dt{padding:18px 20px}.sd-md .dt .k{font-size:11px;font-weight:800;color:#a08a92}.sd-md .dt .n{font-size:17px;font-weight:800;color:#3d2630;margin:4px 0 10px}
+.sd-md .dt .r{display:flex;gap:10px;margin:8px 0;font-size:12.5px;color:#3d2630;align-items:flex-start}.sd-md .dt .r b{width:70px;flex:none;color:#a08a92;font-size:11px;font-weight:800;padding-top:2px}
+@media(max-width:520px){.sd-md{grid-template-columns:1fr}.sd-md .ls{border-inline-end:0;border-bottom:1px solid #f1e3e8}}
+</style>`;
+Object.assign(SD_DESIGNS, {
+  roadmap: ["خارطة الطريق", (its) => { const ks = Array.from(new Set(its.map((x) => x.month || "—"))).sort((a, b) => { return sdMCmp(a, b); }), n = ks.length; const s = sdSorted(its); return `<div class="sd-rm" style="--n:${n}"><div class="hd"><span></span>${ks.map((k) => `<span>${esc(k)}</span>`).join("")}</div>${s.map((it) => { const i = ks.indexOf(it.month || "—"), d = sdDay(it.date) || 15, pos = (i + (d - 0.5) / 30) / n * 100; return `<div class="rw"><div class="nm">${esc(it.t)}</div><div class="tk"><div class="pt" style="right:${pos.toFixed(1)}%"><i></i>${d ? `<em>${d}</em>` : ""}</div></div></div>`; }).join("")}</div>`; }],
+  notes: ["ملاحظات لاصقة", (its) => `<div class="sd-sn">${sdSorted(its).map((it) => `<div class="n"><div class="t">${esc(it.t)}</div><div class="g">${esc(it.sub || "")}</div><div class="f"><span>${esc(it.owner || it.unit || "")}</span><span>${sdDay(it.date) || "•"} ${esc(it.month || "")}</span></div></div>`).join("")}</div>`],
+  master: ["قائمة وتفصيل", (its) => { const s = sdSorted(its), it = s[0]; if (!it) return ""; return `<div class="sd-md"><div class="ls">${s.map((x, i) => `<div class="i ${i ? "" : "on"}"><b>${sdDay(x.date) || "•"}</b><span>${esc(x.t)}</span></div>`).join("")}</div><div class="dt"><div class="k">${esc(it.month || "")}</div><div class="n">${esc(it.t)}</div>${it.sub ? `<div class="r"><b>الهدف</b><span>${esc(it.sub)}</span></div>` : ""}<div class="r"><b>المسؤولة</b><span>${esc(it.owner || "—")}</span></div>${it.unit ? `<div class="r"><b>الوحدة</b><span>${esc(it.unit)}</span></div>` : ""}<div class="r"><b>الموعد</b><span>${esc(it.date || "—")}</span></div></div></div>`; }],
+});
+
+/* رسوم بيانية أجمل (SVG) */
+const SD_CSS18 = `<style id="sd-css18">
+.sd-ch{background:#fff;border:1px solid #f1e3e8;border-radius:24px;padding:18px;box-shadow:0 10px 26px #6b233712}
+.sd-ch .row{display:flex;align-items:center;gap:20px;flex-wrap:wrap;justify-content:center}
+.sd-ch .lg{display:grid;gap:8px;flex:1;min-width:150px}.sd-ch .lg div{display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:800;color:#3d2630}.sd-ch .lg i{width:12px;height:12px;border-radius:50%}.sd-ch .lg b{margin-inline-start:auto;color:#6b2337;font-size:15px}.sd-ch .lg small{color:#a08a92;font-weight:700}
+.sd-ch svg text{font-family:inherit}
+</style>`;
+const SD_GR = { hi: ["#a3203f", "#e0607f"], md: ["#b8893a", "#f0d58a"], lo: ["#2f7a52", "#7fc29d"] };
+function sdCnt(its){const c={hi:0,md:0,lo:0};its.forEach((x)=>{c[sdLv(x)]=(c[sdLv(x)]||0)+1;});return c;}
+function sdDefs(id){return `<defs>${["hi","md","lo"].map((k)=>`<linearGradient id="${id}${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${SD_GR[k][0]}"/><stop offset="1" stop-color="${SD_GR[k][1]}"/></linearGradient>`).join("")}<filter id="${id}sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#6b2337" flood-opacity=".22"/></filter></defs>`;}
+Object.assign(SD_DESIGNS, {
+  chdonut: ["دونات متدرج", (its) => { const c = sdCnt(its), t = its.length || 1, ks = ["hi", "md", "lo"], R = 15.9; let off = 25; const arcs = ks.filter((k) => c[k]).map((k) => { const v = c[k] / t * 100, g = ks.filter((x) => c[x]).length > 1 ? 2.2 : 0; const s = `<circle cx="21" cy="21" r="${R}" fill="none" stroke="url(#dn${k})" stroke-width="5" stroke-linecap="round" stroke-dasharray="${Math.max(.1, v - g)} ${100 - Math.max(.1, v - g)}" stroke-dashoffset="${off - g / 2}"/>`; off -= v; return s; }).join(""); return `<div class="sd-ch"><div class="row"><svg width="170" height="170" viewBox="0 0 42 42">${sdDefs("dn")}<circle cx="21" cy="21" r="${R}" fill="none" stroke="#f6eef1" stroke-width="5"/>${arcs}<text x="21" y="21.5" text-anchor="middle" font-size="8.5" font-weight="800" fill="#4a1626">${its.length}</text><text x="21" y="26.5" text-anchor="middle" font-size="2.7" fill="#a08a92" font-weight="700">إجمالي</text></svg><div class="lg">${ks.map((k) => `<div><i style="background:linear-gradient(135deg,${SD_GR[k][0]},${SD_GR[k][1]})"></i>${SD_NM[k]}<b>${c[k]}</b><small>${Math.round(c[k] / t * 100)}٪</small></div>`).join("")}</div></div></div>`; }],
+  chrings: ["حلقات متداخلة", (its) => { const c = sdCnt(its), t = its.length || 1, ks = ["hi", "md", "lo"]; const rs = [17, 12, 7]; return `<div class="sd-ch"><div class="row"><svg width="170" height="170" viewBox="0 0 42 42">${sdDefs("rg")}${ks.map((k, i) => `<circle cx="21" cy="21" r="${rs[i]}" fill="none" stroke="#f6eef1" stroke-width="3.2"/><circle cx="21" cy="21" r="${rs[i]}" fill="none" stroke="url(#rg${k})" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${(c[k] / t * 2 * Math.PI * rs[i] * .75).toFixed(2)} 999" transform="rotate(-90 21 21)"/>`).join("")}</svg><div class="lg">${ks.map((k) => `<div><i style="background:linear-gradient(135deg,${SD_GR[k][0]},${SD_GR[k][1]})"></i>${SD_NM[k]}<b>${c[k]}</b><small>${Math.round(c[k] / t * 100)}٪</small></div>`).join("")}</div></div></div>`; }],
+  chgauge: ["عدّاد نصف دائري", (its) => { const c = sdCnt(its), t = its.length || 1, p = Math.round(c.hi / t * 100), a = Math.PI * p / 100, x = 60 - 46 * Math.cos(a), y = 62 - 46 * Math.sin(a); return `<div class="sd-ch"><div class="row"><svg width="200" height="125" viewBox="0 0 120 75">${sdDefs("gg")}<path d="M14 62 A46 46 0 0 1 106 62" fill="none" stroke="#f6eef1" stroke-width="9" stroke-linecap="round"/><path d="M14 62 A46 46 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="url(#gghi)" stroke-width="9" stroke-linecap="round"/><text x="60" y="56" text-anchor="middle" font-size="22" font-weight="800" fill="#4a1626">${p}٪</text><text x="60" y="70" text-anchor="middle" font-size="7" fill="#a08a92" font-weight="700">أولوية عالية</text></svg><div class="lg"><div><i style="background:#a3203f"></i>عالية<b>${c.hi}</b></div><div><i style="background:#b8893a"></i>متوسطة<b>${c.md}</b></div><div><i style="background:#2f7a52"></i>منخفضة<b>${c.lo}</b></div></div></div></div>`; }],
+  charea: ["منحنى الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }), vs = ks.map((k) => m[k].length), mx = Math.max(1, ...vs), W = 300, H = 110, px = (i) => W - 25 - (ks.length === 1 ? 125 : i * (W - 50) / (ks.length - 1)), mn = Math.min(...vs), lo = mn * 0.6, py = (v) => 90 - (v - lo) / ((mx - lo) || 1) * 62; const pts = vs.map((v, i) => [px(i), py(v)]); let d = `M${pts[0][0]} ${pts[0][1]}`; for (let i = 1; i < pts.length; i++) { const p0 = pts[i - 1], p1 = pts[i], cx = (p0[0] + p1[0]) / 2; d += ` C${cx} ${p0[1]} ${cx} ${p1[1]} ${p1[0]} ${p1[1]}`; } return `<div class="sd-ch"><svg viewBox="0 0 ${W} ${H + 14}" width="100%"><defs><linearGradient id="arg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a3405e" stop-opacity=".35"/><stop offset="1" stop-color="#a3405e" stop-opacity="0"/></linearGradient></defs>${[0, 1, 2].map((i) => `<line x1="12" x2="${W - 12}" y1="${28 + i * 31}" y2="${28 + i * 31}" stroke="#f4eaee" stroke-dasharray="3 4"/>`).join("")}<path d="${d} L${pts[pts.length - 1][0]} 92 L${pts[0][0]} 92 Z" fill="url(#arg)"/><path d="${d}" fill="none" stroke="#a3405e" stroke-width="2.6" stroke-linecap="round"/>${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="4.2" fill="#fff" stroke="#6b2337" stroke-width="2.2"/><text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" font-size="9" font-weight="800" fill="#6b2337">${vs[i]}</text><text x="${p[0]}" y="106" text-anchor="middle" font-size="7.6" fill="#8a7279" font-weight="700">${esc(ks[i])}</text>`).join("")}</svg></div>`; }],
+  chbars: ["أعمدة ملساء", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }), vs = ks.map((k) => m[k].length), mx = Math.max(1, ...vs); return `<div class="sd-ch"><div style="display:flex;align-items:flex-end;justify-content:center;height:150px;gap:26px;padding-top:24px">${ks.map((k, i) => `<div style="flex:none;width:64px;text-align:center"><div style="position:relative;height:${Math.round(vs[i] / mx * 100)}px;border-radius:14px 14px 6px 6px;background:linear-gradient(180deg,#d48aa0,#6b2337);box-shadow:0 8px 16px #6b233735"><span style="position:absolute;top:-24px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid #ecd9df;border-radius:99px;padding:1px 9px;font-weight:800;font-size:12px;color:#6b2337">${vs[i]}</span></div><div style="margin-top:8px;font-size:11px;font-weight:800;color:#8a7279">${esc(k)}</div></div>`).join("")}</div></div>`; }],
+});
+
+/* منحنى الأشهر + تفاصيل الشهر المختار */
+const SD_CSS19 = `<style id="sd-css19">
+.sd-ch:has(+.sd-cd2){border-radius:24px 24px 0 0;border-bottom:0;box-shadow:none}
+.sd-cd2{margin-top:0;border:1px solid #f1e3e8;border-radius:0 0 24px 24px;border-top:0;background:#fff;padding:4px 16px 14px;box-shadow:0 10px 26px #6b233712}
+.sd-cd2 .h{display:flex;align-items:center;gap:10px;margin:8px 0 6px;font-weight:800;color:#6b2337;font-size:13px}.sd-cd2 .h span{background:#6b2337;color:#fff;border-radius:99px;padding:2px 12px;font-size:12px}.sd-cd2 .h small{color:#a08a92;font-weight:700}
+.sd-cd2 .w{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px dashed #f1e3e8}.sd-cd2 .w:first-of-type{border-top:0}
+.sd-cd2 .w .d{width:36px;height:36px;border-radius:11px;background:#fbf4f6;color:#6b2337;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex:none}
+.sd-cd2 .w .t{flex:1;min-width:0}.sd-cd2 .w .t b{display:block;font-size:12.5px;color:#3d2630}.sd-cd2 .w .t small{display:block;font-size:11px;color:#8a7279;line-height:1.6}
+.sd-cd2 .w i{font-style:normal;font-size:10.5px;font-weight:800;background:#f6eef1;color:#6b2337;border-radius:99px;padding:2px 10px;white-space:nowrap}
+</style>`;
+Object.assign(SD_DESIGNS, { areadet: ["منحنى + تفاصيل الشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); let cur = ks[0]; ks.forEach((k) => { if (m[k].length > m[cur].length) cur = k; }); const l = m[cur].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)); return SD_DESIGNS.charea[1](its) + `<div class="sd-cd2"><div class="h"><span>${esc(cur)}</span><small>${l.length} ${l.length === 1 ? "عمل" : "أعمال"}</small></div>${l.map((it) => `<div class="w"><div class="d">${sdDay(it.date) || "•"}</div><div class="t"><b>${esc(it.t)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</div>${(it.owner || it.unit) ? `<i>${esc(it.owner || it.unit)}</i>` : ""}</div>`).join("")}</div>`; }] });
+
+
+/* ===================== b137: الربط بلوحة المعلومات ===================== */
+const SD_SEC_IDS = ["challenges", "recommendations", "strengths", "improvement", "initiatives", "impact", "nextplan"];
+let SD_MK = {};
+function sdMCmp(a, b) {
+  const ka = SD_MK[a], kb = SD_MK[b];
+  if (ka != null && kb != null) return ka - kb;
+  const x = SD_HM.indexOf(a), y = SD_HM.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y);
+}
+function sdAr(n) { return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]); }
+function sdHij(v) {
+  const s = String(v || "").trim().replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c));
+  const m = s.match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (y >= 1300 && y < 1600) return { y, m: mo, d };
+  try {
+    const parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { year: "numeric", month: "numeric", day: "numeric" }).formatToParts(new Date(Date.UTC(y, mo - 1, d, 12)));
+    const g = (t) => +((parts.find((p) => p.type === t) || {}).value);
+    return { y: g("year"), m: g("month"), d: g("day") };
+  } catch (e) { return null; }
+}
+function sdDateFields(raw) {
+  const h = sdHij(raw); if (!h || !h.m) return { date: "", hm: null };
+  return { date: sdAr(h.y) + "/" + sdAr(String(h.m).padStart(2, "0")) + "/" + sdAr(String(h.d).padStart(2, "0")), hm: h };
+}
+const SD_LVMAP = { "حرج": "hi", "مرتفع": "hi", "متوسط": "md", "منخفض": "lo", "عاجلة": "hi", "عالية": "hi", "متوسطة": "md", "منخفضة": "lo" };
+const SD_STAGE_N = { "فكرة": 1, "تصميم": 1, "تجربة": 2, "تنفيذ": 3, "تقييم": 3, "تطوير": 4, "تعميم": 4, "توقفت": 0 };
+function sdTrim(s, n) { s = String(s == null ? "" : s).trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+function sdMapRow(sid, x, unit) {
+  const T = (v) => String(v == null ? "" : v).trim();
+  const R = (arr) => arr.filter((r) => T(r[1])).map((r) => [r[0], T(r[1])]);
+  if (sid === "challenges") { const lv = SD_LVMAP[x.severity] || ""; return { t: T(x.name), lv, lvl: T(x.severity), sub: T(x.area), problem: sdTrim(x.description, 70), cause: sdTrim(x.rootCause, 70), action: sdTrim(x.actionTaken, 70), support: sdTrim(x.supportNeeded, 70), unit, chips: [["tag", T(x.area), ""], ["user", unit, "lo"]], rows: R([["المجال", x.area], ["النطاق", x.scope], ["الجهة المقترحة", x.proposedHandler], ["مدة المعالجة", x.resolutionTime]]) }; }
+  if (sid === "recommendations") { const lv = SD_LVMAP[x.priority] || ""; return { t: sdTrim(x.text, 110), lv, lvl: T(x.priority), sub: sdTrim(x.expectedResult, 90), owner: T(x.responsibleParty), unit, chips: [["user", T(x.responsibleParty), ""], ["cal", T(x.proposedDuration), "md"]], rows: R([["الجهة المسؤولة", x.responsibleParty], ["المدة المقترحة", x.proposedDuration], ["النتيجة المتوقعة", sdTrim(x.expectedResult, 80)], ["مؤشر التحقق", x.indicator]]) }; }
+  if (sid === "strengths") return { t: T(x.name), sub: sdTrim(x.description, 90), unit, chips: [["tag", T(x.area), "lo"], ["check", T(x.continuity), ""]], rows: R([["المجال", x.area], ["الدليل", sdTrim(x.evidence, 70)], ["الأثر", sdTrim(x.impact, 70)], ["الاستمرار", x.continuity]]) };
+  if (sid === "improvement") { const lv = SD_LVMAP[x.priority] || "", d = sdDateFields(x.implementationDate); return { t: T(x.name), lv, lvl: T(x.priority), sub: sdTrim(x.gap || x.action, 90), before: sdTrim(x.currentStatus, 90), after: sdTrim(x.desiredStatus, 90), owner: T(x.responsiblePerson), date: d.date, unit, chips: [["user", T(x.responsiblePerson), ""], ["cal", d.date, "md"], ["tag", T(x.ease), ""]], rows: R([["المسؤولة", x.responsiblePerson], ["تاريخ التنفيذ", d.date], ["الإجراء", sdTrim(x.action, 70)], ["مؤشر النجاح", x.successIndicator]]) }; }
+  if (sid === "initiatives") { const n = +x.beneficiariesCount || 0; return { t: T(x.name), sub: sdTrim(x.ideaSummary || x.problem, 90), stage: SD_STAGE_N[x.stage] != null ? SD_STAGE_N[x.stage] : 0, stageLbl: T(x.stage), num: n || null, numLabel: n ? "مستفيدة" : "", problem: sdTrim(x.problem, 60), cause: sdTrim(x.ideaSummary, 60), action: sdTrim(x.preliminaryResults, 60), support: sdTrim(x.needs, 60), unit, chips: [["tag", T(x.entryType), ""], ["user", T(x.targetGroup), "lo"]], rows: R([["المرحلة", x.stage], ["الفئة المستهدفة", x.targetGroup], ["المستفيدات", n || ""], ["الاحتياجات", sdTrim(x.needs, 70)]]) }; }
+  if (sid === "impact") { const n = +x.beneficiariesCount || 0; return { t: T(x.title), sub: sdTrim(x.change, 90), num: n || null, numLabel: n ? "مستفيدة" : "", before: sdTrim(x.beforeSituation, 90), after: sdTrim(x.change, 90), unit, chips: [["tag", T(x.impactType), ""], ["user", n ? n + " مستفيدة" : "", "lo"]], rows: R([["نوع الأثر", x.impactType], ["التدخل", sdTrim(x.intervention, 70)], ["المدة", x.impactDuration], ["الدليل", sdTrim(x.evidence, 70)]]) }; }
+  if (sid === "nextplan") { const d = sdDateFields(x.expectedDate); return { t: T(x.name), sub: sdTrim(x.goal, 90), owner: T(x.responsiblePerson), unit, date: d.date, _hm: d.hm, chips: [["user", T(x.responsiblePerson), ""], ["cal", d.date, "md"]], rows: R([["الهدف", sdTrim(x.goal, 80)], ["المسؤولة", x.responsiblePerson], ["الموعد", d.date], ["الوحدة", unit]]) }; }
+  return { t: T(x.name || x.title || x.text), unit };
+}
+function sdFinishMonths(items) {
+  SD_MK = {}; const ys = new Set(); items.forEach((it) => { if (it._hm) ys.add(it._hm.y); });
+  items.forEach((it) => { const h = it._hm; if (!h) { it.month = ""; return; } let lab = SD_HM[h.m - 1] || ("شهر " + sdAr(h.m)); if (ys.size > 1) lab += " " + sdAr(h.y); it.month = lab; SD_MK[lab] = h.y * 100 + h.m; });
+  return items;
+}
+/* ---- عروض تفاعلية ---- */
+function sdA(ctx, k, v) { return ctx && ctx.key ? `data-action="sd-act" data-key="${esc(ctx.key)}" data-k="${k}" data-v="${esc(String(v))}"` : ""; }
+function sdAreaSvg(its, ctx, selK) {
+  const m = sdMonths(its), ks = Object.keys(m).sort(sdMCmp), vs = ks.map((k) => m[k].length), mx = Math.max(1, ...vs), W = 300, H = 110;
+  const px = (i) => W - 25 - (ks.length === 1 ? 125 : i * (W - 50) / (ks.length - 1)), mn = Math.min(...vs), lo = mn * 0.6, py = (v) => 90 - (v - lo) / ((mx - lo) || 1) * 62;
+  const pts = vs.map((v, i) => [px(i), py(v)]); if (!pts.length) return "";
+  let d = `M${pts[0][0]} ${pts[0][1]}`; for (let i = 1; i < pts.length; i++) { const p0 = pts[i - 1], p1 = pts[i], cx = (p0[0] + p1[0]) / 2; d += ` C${cx} ${p0[1]} ${cx} ${p1[1]} ${p1[0]} ${p1[1]}`; }
+  return `<div class="sd-ch"><svg viewBox="0 0 ${W} ${H + 14}" width="100%"><defs><linearGradient id="arg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a3405e" stop-opacity=".35"/><stop offset="1" stop-color="#a3405e" stop-opacity="0"/></linearGradient></defs>${[0, 1, 2].map((i) => `<line x1="12" x2="${W - 12}" y1="${28 + i * 31}" y2="${28 + i * 31}" stroke="#f4eaee" stroke-dasharray="3 4"/>`).join("")}<path d="${d} L${pts[pts.length - 1][0]} 92 L${pts[0][0]} 92 Z" fill="url(#arg)"/><path d="${d}" fill="none" stroke="#a3405e" stroke-width="2.6" stroke-linecap="round"/>${pts.map((p, i) => `<g ${ctx && selK !== null ? sdA(ctx, "m", ks[i]) : ""} style="${ctx && selK !== null ? "cursor:pointer" : ""}"><circle cx="${p[0]}" cy="${p[1]}" r="11" fill="transparent"/><circle cx="${p[0]}" cy="${p[1]}" r="${ks[i] === selK ? 5.6 : 4.2}" fill="${ks[i] === selK ? "#6b2337" : "#fff"}" stroke="#6b2337" stroke-width="2.2"/><text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" font-size="9" font-weight="800" fill="#6b2337">${vs[i]}</text><text x="${p[0]}" y="106" text-anchor="middle" font-size="7.6" fill="#8a7279" font-weight="700">${esc(ks[i])}</text></g>`).join("")}</svg></div>`;
+}
+Object.assign(SD_DESIGNS, {
+  charea: ["منحنى الأشهر", (its, st, ctx) => sdAreaSvg(its, null, null)],
+  areadet: ["منحنى + تفاصيل الشهر", (its, st, ctx) => {
+    const m = sdMonths(its), ks = Object.keys(m).sort(sdMCmp); if (!ks.length) return ""; let cur = st && m[st.m] ? st.m : ks[0]; if (!(st && m[st.m])) ks.forEach((k) => { if (m[k].length > m[cur].length) cur = k; });
+    const l = m[cur].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date));
+    return sdAreaSvg(its, ctx, cur) + `<div class="sd-cd2"><div class="h"><span>${esc(cur)}</span><small>${l.length} ${l.length === 1 ? "عمل" : "أعمال"}</small></div>${l.slice(0, 5).map((it) => `<div class="w"><div class="d">${sdDay(it.date) || "•"}</div><div class="t"><b>${esc(it.t)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</div>${(it.owner || it.unit) ? `<i>${esc(it.owner || it.unit)}</i>` : ""}</div>`).join("")}${l.length > 5 ? `<div style="text-align:center;font-size:11px;color:#a3405e;font-weight:800;padding:4px">و ${l.length - 5} أخرى في هذا الشهر</div>` : ""}</div>`;
+  }],
+  tabs: ["تبويب الأشهر", (its, st, ctx) => {
+    const m = sdMonths(its), ks = Object.keys(m).sort(sdMCmp); if (!ks.length) return ""; const cur = st && m[st.tab] ? st.tab : ks[0];
+    return `<div class="sd-tab"><div class="tb">${ks.map((k) => `<span class="${k === cur ? "on" : ""}" ${sdA(ctx, "tab", k)}>${esc(k)}<em>${m[k].length}</em></span>`).join("")}</div>${m[cur].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)).slice(0, 5).map((it) => `<div class="it"><div class="dd"><b>${sdDay(it.date) || "•"}</b><small>${esc(cur)}</small></div><div class="bd"><div class="n">${esc(it.t)}</div>${it.sub ? `<div class="g">${esc(it.sub)}</div>` : ""}<div class="f">${it.unit ? `<i>${esc(it.unit)}</i>` : ""}${it.owner ? `<i>${esc(it.owner)}</i>` : ""}</div></div></div>`).join("")}${m[cur].length > 5 ? `<div style="text-align:center;font-size:11px;color:#a3405e;font-weight:800;padding:4px">و ${m[cur].length - 5} أخرى في هذا الشهر</div>` : ""}</div>`;
+  }],
+  accord: ["قائمة تنفتح بالضغط", (its, st, ctx) => {
+    const s = sdSorted(its), op = st && st.open != null ? +st.open : 0;
+    return `<div class="sd-ac">${s.map((it, i) => `<div class="a ${i === op ? "open" : ""}"><div class="h" ${sdA(ctx, "open", i === op ? -1 : i)}><div class="dd"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "")}</small></div><div class="n">${esc(it.t)}</div><span class="ch">${i === op ? "−" : "+"}</span></div><div class="bd">${it.sub ? `<div class="r"><b>الهدف</b><span>${esc(it.sub)}</span></div>` : ""}${it.owner ? `<div class="r"><b>المسؤولة</b><span>${esc(it.owner)}</span></div>` : ""}${it.unit ? `<div class="r"><b>الوحدة</b><span>${esc(it.unit)}</span></div>` : ""}<div class="r"><b>الموعد</b><span>${esc(it.date || "—")}</span></div></div></div>`).join("")}</div>`;
+  }],
+  slide: ["شريحة بتفاصيل", (its, st, ctx) => {
+    const s = sdSorted(its); if (!s.length) return ""; const i = Math.max(0, Math.min(s.length - 1, +(st && st.i) || 0)), it = s[i];
+    const dots = s.length > 9 ? "" : s.map((_, j) => `<i class="${j === i ? "on" : ""}" ${sdA(ctx, "i", j)} style="cursor:pointer"></i>`).join("");
+    return `<div class="sd-sl"><div class="top"><div class="dd"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "")}</small></div><div><div class="k">العمل ${sdAr(i + 1)} من ${sdAr(s.length)}</div><div class="n">${esc(it.t)}</div></div></div>${it.sub ? `<div class="gl">${esc(it.sub)}</div>` : ""}<div class="ft"><div><small>المسؤولة</small>${esc(it.owner || "—")}</div><div><small>${it.unit ? "الوحدة" : "الموعد"}</small>${esc(it.unit || it.date || "—")}</div></div><div class="nav"><span class="b" ${i < s.length - 1 ? sdA(ctx, "i", i + 1) : 'style="opacity:.35"'}>›</span><span class="dots">${dots || `<small>${sdAr(i + 1)} / ${sdAr(s.length)}</small>`}</span><span class="b" ${i > 0 ? sdA(ctx, "i", i - 1) : 'style="opacity:.35"'}>‹</span></div></div>`;
+  }],
+});
+SD_DESIGNS.miniplan = SD_DESIGNS.mini; SD_DESIGNS.miniplan = ["جدول المواعيد", SD_DESIGNS.mini[1]];
+/* ---- الفهرس: ما يناسب كل قسم ---- */
+const SD_G = { list: "قوائم وتفاصيل", chart: "رسوم بيانية", date: "مواعيد وأشهر" };
+const SD_LVL_CH = ["dist", "donut", "kanban", "chdonut", "chrings", "chgauge"];
+const SD_CATALOG = {
+  challenges: ["strip", "chain", "cards", "list", "table", "tags", "ranked", "dist", "donut", "kanban", "chdonut", "chrings", "chgauge"],
+  recommendations: ["owners", "cards", "list", "table", "tags", "ranked", "dist", "donut", "kanban", "chdonut", "chrings", "chgauge"],
+  strengths: ["icons", "medals", "cards", "list", "tags", "numbers", "summary"],
+  improvement: ["gap", "cards", "list", "table", "ranked", "dist", "donut", "kanban", "chdonut", "chrings", "chgauge"],
+  initiatives: ["stage", "chain", "cards", "list", "table", "ranked", "numbers", "tags", "summary"],
+  impact: ["impact", "beforeafter", "cards", "list", "numbers", "summary", "tags"],
+  nextplan: ["kpis", "steps", "top3", "next", "miniplan", "year", "days", "heat", "path", "cardsrow", "bars", "chbars", "charea", "areadet", "tabs", "accord", "slide", "roadmap", "notes", "master", "owners", "calendar"],
+};
+const SD_LBL = { top3: "أقرب الأعمال (بطاقات)", miniplan: "جدول المواعيد", table: "جدول", list: "قائمة مختصرة", next: "الأقرب أولًا" };
+const SD_SUMMARY = ["dist", "donut", "chdonut", "chrings", "chgauge", "kpis", "steps", "heat", "bars", "chbars", "charea", "areadet", "tabs", "slide", "summary"];
+function sdGroupOf(sid, id) { if (["dist", "donut", "kanban", "chdonut", "chrings", "chgauge", "chbars", "charea", "areadet", "bars", "steps", "kpis", "heat"].indexOf(id) !== -1) return "chart"; if (sid === "nextplan" && ["year", "days", "path", "cardsrow", "tabs", "accord", "slide", "roadmap", "notes", "master", "calendar", "next", "top3", "miniplan"].indexOf(id) !== -1) return "date"; return "list"; }
+function sdName(id) { return SD_LBL[id] || (SD_DESIGNS[id] && SD_DESIGNS[id][0]) || id; }
+function dashSdSel(kind, sid) { try { const a = (((dashConfig() || {})[kind] || {}).sdShapes || {})[sid]; return Array.isArray(a) ? a.filter((x) => SD_DESIGNS[x] && (SD_CATALOG[sid] || []).indexOf(x) !== -1) : []; } catch (e) { return []; } }
+function dashSdMode(kind, sid) { try { return ((((dashConfig() || {})[kind] || {}).sdMode || {})[sid]) === "stack" ? "stack" : "tabs"; } catch (e) { return "tabs"; } }
+function sdEnsureCss() {
+  try { if (document.getElementById("sd-css-all")) return; const all = [SD_CSS, SD_CSS3, SD_CSS4, SD_CSS5, SD_CSS6, SD_CSS7, SD_CSS8, SD_CSS9, SD_CSS10, SD_CSS11, SD_CSS12, SD_CSS13, SD_CSS14, SD_CSS15, SD_CSS16, SD_CSS17, SD_CSS18, SD_CSS19].join("") + `<style>.sd-sw{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.sd-sw button{border:1px solid #ecd9df;background:#fff;color:#6b5a62;border-radius:99px;padding:6px 14px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit}.sd-sw button.on{background:linear-gradient(135deg,#6b2337,#a3405e);color:#fff;border-color:transparent}.sd-ft{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.sd-ft select{border:1px solid #ecd9df;border-radius:10px;padding:5px 10px;font-size:12px;font-family:inherit;background:#fff;color:#4a1626}.sd-mt{text-align:center;margin:8px 0 2px}.sd-mt button{border:0;background:#fbf4f6;color:#a3405e;border-radius:99px;padding:7px 18px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit}.sd-ch>svg{max-height:210px}.sd-ttl2{font-size:11px;font-weight:800;color:#a08a92;margin:12px 0 6px}</style>`; document.head.insertAdjacentHTML("beforeend", all.replace(/<style id="[^"]*">/g, "<style>")); const mk = document.createElement("meta"); mk.id = "sd-css-all"; document.head.appendChild(mk); } catch (e) {}
+}
+function sdRawRows(kind, sid, units) {
+  const sc = SECTION_FIELD_SCHEMAS[sid]; if (!sc) return { rows: [], unitOf: new Map() };
+  const rows = [], unitOf = new Map();
+  units.forEach((u) => dashRepsOf(u.id).forEach((r) => { const d = r && r.sections && r.sections[sid] && r.sections[sid].data; const arr = d && d[sc.arrayKey]; if (Array.isArray(arr)) arr.filter((x) => x && typeof x === "object" && rptHasValue(x)).forEach((x) => { rows.push(x); unitOf.set(x, u.name); }); }));
+  if (ROUTE_KIND_LEVEL[kind] && ROUTE_SECS.includes(sid)) {
+    const strict = sid === "challenges" || sid === "recommendations", lv = ROUTE_KIND_LEVEL[kind];
+    for (let i = rows.length - 1; i >= 0; i--) { const x = rows[i]; const set = strict || String(x.routeTo || "").trim() !== ""; if (set && !routeMine(routeLevelOf(sid, x), lv)) rows.splice(i, 1); }
+  }
+  return { rows, unitOf };
+}
+function sdDashHtml(kind, sid, units, sel) {
+  const { rows, unitOf } = sdRawRows(kind, sid, units);
+  let rr = rows.filter((x) => sid === "challenges" ? (x.name && x.stillOngoing !== "لا" && !x.routeDone) : true);
+  let items = rr.map((x) => sdMapRow(sid, x, unitOf.get(x) || "")).filter((it) => it.t);
+  if (!items.length) return "";
+  if (sid === "nextplan") sdFinishMonths(items);
+  if (items.some((i) => i.lv)) { const rk = { hi: 0, md: 1, lo: 2, "": 3 }; items = items.map((it, i) => [it, i]).sort((x, y) => (rk[x[0].lv || ""] - rk[y[0].lv || ""]) || (x[1] - y[1])).map((x) => x[0]); }
+  const key = kind + "|" + sid; S.ui.sd = S.ui.sd || {}; const st = S.ui.sd[key] = S.ui.sd[key] || {};
+  const ctx = { key };
+  const units2 = Array.from(new Set(items.map((i) => i.unit).filter(Boolean)));
+  const hasLv = items.some((i) => i.lv);
+  if (st.unit && units2.indexOf(st.unit) === -1) st.unit = "";
+  if (st.unit) items = items.filter((i) => i.unit === st.unit);
+  if (st.lvl) items = items.filter((i) => i.lv === st.lvl);
+  const mode = dashSdMode(kind, sid), many = sel.length > 1;
+  const cur = many && mode === "tabs" ? (sel.indexOf(st.des) !== -1 ? st.des : sel[0]) : null;
+  const show = many ? (mode === "tabs" ? [cur] : sel) : [sel[0]];
+  const filt = (units2.length > 1 || hasLv) ? `<div class="sd-ft">${units2.length > 1 ? `<select data-sd-sel="unit" data-key="${esc(key)}"><option value="">كل الوحدات (${sdAr(units2.length)})</option>${units2.map((u) => `<option value="${esc(u)}"${st.unit === u ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>` : ""}${hasLv ? `<select data-sd-sel="lvl" data-key="${esc(key)}"><option value="">كل المستويات</option>${[["hi", "عالية"], ["md", "متوسطة"], ["lo", "منخفضة"]].map(([v, l]) => `<option value="${v}"${st.lvl === v ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}</div>` : "";
+  const sw = many && mode === "tabs" ? `<div class="sd-sw">${sel.map((id) => `<button type="button" class="${id === cur ? "on" : ""}" data-action="sd-act" data-key="${esc(key)}" data-k="des" data-v="${id}">${esc(sdName(id))}</button>`).join("")}</div>` : "";
+  let needMore = false;
+  const body = show.map((id) => {
+    const d = SD_DESIGNS[id]; if (!d) return "";
+    let its = items; if (!st.all && SD_SUMMARY.indexOf(id) === -1 && its.length > 5) { its = its.slice(0, 5); needMore = true; } else if (SD_SUMMARY.indexOf(id) === -1 && items.length > 5) needMore = true;
+    let h = ""; try { h = d[1](its, st, ctx) || ""; } catch (e) { h = ""; }
+    return (many && mode === "stack" ? `<div class="sd-ttl2">${esc(sdName(id))}</div>` : "") + h;
+  }).join("");
+  if (!body) return "";
+  const more = needMore ? `<div class="sd-mt"><button type="button" data-action="sd-act" data-key="${esc(key)}" data-k="all" data-v="${st.all ? "" : "1"}">${st.all ? "عرض أقل" : "عرض الباقي (" + sdAr(items.length - 5) + ")"}</button></div>` : "";
+  sdEnsureCss();
+  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd">${filt}${sw}${body}${more}</div>`);
+}
+function dashSecShapesPickHtml(kid) {
+  const lab = (sid) => dashFieldSecLabel(sid);
+  const rows = SD_SEC_IDS.map((sid) => {
+    const sel = dashSdSel(kid, sid), mode = dashSdMode(kid, sid);
+    const groups = ["list", "chart", "date"].map((g) => { const ids = (SD_CATALOG[sid] || []).filter((id) => sdGroupOf(sid, id) === g); if (!ids.length) return ""; return `<div style="font-size:11.5px;font-weight:800;color:#8a7279;margin:8px 0 4px;">${SD_G[g]}</div><div style="display:flex;gap:6px;flex-wrap:wrap;">${ids.map((id) => `<label class="ic-ck${sel.indexOf(id) !== -1 ? " on" : ""}"><input type="checkbox" data-action="dash-sdpick" data-kind="${esc(kid)}" data-sid="${sid}" data-v="${id}"${sel.indexOf(id) !== -1 ? " checked" : ""} /><span>${esc(sdName(id))}</span></label>`).join("")}</div>`; }).join("");
+    const md = sel.length > 1 ? `<div style="display:flex;gap:6px;align-items:center;margin-top:10px;"><span style="font-size:12px;font-weight:800;">طريقة العرض:</span><button type="button" class="ic-sw${mode === "tabs" ? " on" : ""}" data-action="dash-sdmode" data-kind="${esc(kid)}" data-sid="${sid}" data-v="tabs">تبديل بين الأشكال</button><button type="button" class="ic-sw${mode === "stack" ? " on" : ""}" data-action="dash-sdmode" data-kind="${esc(kid)}" data-sid="${sid}" data-v="stack">كلها تحت بعض</button></div>` : "";
+    return `<details style="border-top:1px solid ${BORDER};padding:10px 0;"${sel.length ? " open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:13px;">${esc(lab(sid))} <span style="font-weight:700;color:#8a7279;font-size:11.5px;">${sel.length ? "· " + sdAr(sel.length) + " مختار" : "· التصميم الجاهز"}</span></summary>${groups}${md}</details>`;
+  }).join("");
+  return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">عروض باقي الأقسام لهذا الحساب</div><div class="hint" style="margin-bottom:6px;">ضعي علامة على الأشكال التي تظهر في لوحة هذا النوع من الحسابات. شكل واحد يظهر مباشرة، وأكثر من شكل يظهر بأزرار تبديل أو تحت بعض. وبدون علامة يبقى التصميم الجاهز.</div>${rows}</div>`;
+}
+
+const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"]];
+function dashGoalAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).goalViews; const ids = GOAL_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
+function dashGoalViewPickHtml(kid) {
+  const allowed = dashGoalAllowed(kid);
+  const checks = GOAL_VIEWS.map(([v, l]) => `<label class="ic-ck${allowed.indexOf(v) !== -1 ? " on" : ""}"><input type="checkbox" data-action="dash-goalviews" data-kind="${esc(kid)}" data-v="${v}"${allowed.indexOf(v) !== -1 ? " checked" : ""} /><span>${l}</span></label>`).join("");
+  return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">عروض «الأهداف والمستهدفات» لهذا الحساب</div><div class="hint" style="margin-bottom:8px;">ضعي علامة على ما يظهر في قائمة العرض داخل لوحة الأهداف عند هذا النوع من الحسابات. هذه نفس التصاميم الجاهزة الموجودة في اللوحة.</div><div style="display:flex;gap:6px;flex-wrap:wrap;">${checks}</div></div>`;
+}
 const WORK_VIEWS = [["sum", "ملخص الأرقام"], ["bars", "أعمدة إنجاز العمل ونتيجة القياس"], ["dist", "توزيعات الجودة"], ["analysis", "تحليل النتائج"]];
 function dashWorkAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).workViews; const ids = WORK_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
 function dashWorkViewPickHtml(kid) {
@@ -3448,9 +4041,9 @@ const DASH_STD_BLOCKS = [
   { key: "yearCompare", label: "مقارنة آخر 3 سنوات (المستهدف والمتحقق)" },
   { key: "bars", label: "نسبة الإنجاز حسب الوحدة", not: ["unit"] },
   { key: "indBoard", label: "مؤشرات الأداء" },
-  { key: "goalsBoard", label: "لوحة الأهداف التشغيلية (رسم / جدول / بطاقات)" },
+  { key: "goalsBoard", label: "الأهداف والمستهدفات (رسم / جدول / بطاقات)" },
   { key: "indBoard", label: "مؤشرات الأداء (تفصيلي ومقارنة)" },
-  { key: "goals", label: "جدول الأهداف التشغيلية" },
+  { key: "goals", label: "جدول الأهداف والمستهدفات" },
   { key: "trend", label: "رسم تطور التحقق فترة بعد فترة" },
   { key: "unitsCmp", label: "مقارنة الوحدات", not: ["unit"] },
   { key: "goalMatrix", label: "جدول الأهداف عبر الفترات" },
@@ -3490,7 +4083,7 @@ const DASH_EX_BLOCKS = [
   { key: "exKpis", label: "بطاقات الأرقام مع خط التطور" },
   { key: "exHeat", label: "خريطة الأداء (المؤشرات)" },
   { key: "exHeatGoal", label: "خريطة تحقق الأهداف" },
-  { key: "goalsBoard", label: "لوحة الأهداف التشغيلية (رسم / جدول / بطاقات)" },
+  { key: "goalsBoard", label: "الأهداف والمستهدفات (رسم / جدول / بطاقات)" },
   { key: "indBoard", label: "مؤشرات الأداء (تفصيلي ومقارنة)" },
   { key: "indBoard", label: "مؤشرات الأداء" },
   { key: "trend", label: "رسم تطور التحقق فترة بعد فترة" },
@@ -4116,10 +4709,11 @@ function dashKpiShapeHtml(units) {
 }
 function dashFieldShapeHtml(kind, sid, units) {
   if (sid === "evidence") return ""; // الشواهد والمرفقات مكانها التقارير فقط
+  { const sdSel = SD_SEC_IDS.indexOf(sid) !== -1 ? dashSdSel(kind, sid) : []; if (sdSel.length) { try { const h0 = sdDashHtml(kind, sid, units, sdSel); if (h0) return h0; } catch (e) {} } }
   // الشكل المختار لقسم في اللوحة يحلّ محل البطاقة القديمة (أرقام + توزيع + قائمة) بدل أن يُطبَّق على جدول غير موجود
   // الصعوبات: التصميم الخاص (الأبراج) هو الافتراضي، وأي شكل تختاره مديرة النظام من المكتبة يحلّ محله
-  const dm = (dashConfig() || {})._dashShapes || {}; const v = dm[sid] || "";
-  if (sid === "challenges" && !((dashConfig() || {})._dashShapesV2 || {})[sid]) return ""; // شكل قديم محفوظ قبل الأبراج يُتجاهل حتى تختار مديرة النظام شكلًا جديدًا
+  const dm = (dashConfig() || {})._dashShapes || {}; const pk = dashSecShapePick(kind, sid); const v = pk ? "shape:" + pk : (dm[sid] || "");
+  if (sid === "challenges" && !pk && !((dashConfig() || {})._dashShapesV2 || {})[sid]) return ""; // شكل قديم محفوظ قبل الأبراج يُتجاهل حتى تختار مديرة النظام شكلًا جديدًا
   if (!/^shape:/.test(v) || v === "shape:auto" || !SHAPES_LIB[v.slice(6)]) return "";
   try {
     const items = dashCCItems(units, [DASH_FLD_OWNER[sid] || sid]); if (!items || !items.length) return "";
@@ -4770,12 +5364,12 @@ function dashGoalMatrixHtml(kind, series) {
     });
   }));
   const list = Object.values(rows);
-  if (!list.length) return dashCard("الأهداف التشغيلية عبر الفترات", "", emptyHint("لا توجد أهداف مُدخلة في التقارير المختارة."));
+  if (!list.length) return dashCard("الأهداف والمستهدفات عبر الفترات", "", emptyHint("لا توجد أهداف مُدخلة في التقارير المختارة."));
   const body = list.map((row) => {
     const pcts = row.cells.map((c) => dashAvg(c));
     return `<tr><td style="font-weight:700">${esc(row.name)}</td>${pcts.map((p) => `<td style="text-align:center">${dashPctCell(p)}</td>`).join("")}<td style="text-align:center">${dashTrend(pcts)}</td></tr>`;
   }).join("");
-  return dashCard("الأهداف التشغيلية عبر الفترات", "", `<div class="table-wrap" style="overflow-x:auto;"><table class="prs-table" style="min-width:640px;"><thead><tr style="background:${GREEN_BG}"><th style="color:${ROSE}">الهدف التشغيلي</th>${series.cols.map((c) => `<th style="text-align:center;color:${ROSE};white-space:nowrap">${esc(c.label)}</th>`).join("")}<th style="text-align:center;color:${ROSE}">الاتجاه</th></tr></thead><tbody>${body}</tbody></table></div>`);
+  return dashCard("الأهداف والمستهدفات عبر الفترات", "", `<div class="table-wrap" style="overflow-x:auto;"><table class="prs-table" style="min-width:640px;"><thead><tr style="background:${GREEN_BG}"><th style="color:${ROSE}">الهدف التشغيلي</th>${series.cols.map((c) => `<th style="text-align:center;color:${ROSE};white-space:nowrap">${esc(c.label)}</th>`).join("")}<th style="text-align:center;color:${ROSE}">الاتجاه</th></tr></thead><tbody>${body}</tbody></table></div>`);
 }
 
 /* ---- الرسمان الدائريان: كل التقارير المختارة أو آخر فترة ---- */
@@ -5108,13 +5702,16 @@ function gbPlacePop() {
 }
 function dashGoalsBoardHtml(kind, series) {
   const gs = gbState(); let rows = gbBuild(series);
-  if (!rows.length) return dashCard("الأهداف التشغيلية", "", emptyHint("لا توجد أهداف في الفترة المختارة."));
+  if (!rows.length) return dashCard("الأهداف والمستهدفات", "", emptyHint("لا توجد أهداف في الفترة المختارة."));
   const cnt = { achieved: 0, partial: 0, not: 0, empty: 0 }; rows.forEach((r) => { cnt[r.group]++; });
   if (gs.status) rows = rows.filter((r) => r.group === gs.status);
   const chip = (act, k, v, label, on, extra) => `<button type="button" class="pill-btn ${on ? "pill-primary" : "pill-ghost"}" style="padding:4px 12px;font-size:11.5px;" data-action="${act}" data-k="${k}" data-v="${v}">${label}${extra || ""}</button>`;
   const sel = (k, opts, cur) => `<select class="input" style="width:auto;padding:4px 10px;font-size:12px;" data-action="gb-sel" data-k="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   const statusChips = sel("status", [["", `كل الحالات (${cnt.achieved + cnt.partial + cnt.not + cnt.empty})`]].concat(["achieved", "partial", "not", "empty"].map((k) => [k, `${GOAL_GROUP_LABEL[k]} (${cnt[k]})`])), gs.status || "");
-  const viewChips = sel("vd", [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"]], gs.view === "chart" ? "chart:" + (gs.dir === "bar" ? "bar" : "col") : gs.view);
+  const gvAllowed = GOAL_VIEWS.filter((x) => dashGoalAllowed(kind || "admin").indexOf(x[0]) !== -1);
+  let gvCur = gs.view === "chart" ? "chart:" + (gs.dir === "bar" ? "bar" : "col") : gs.view;
+  if (gvAllowed.length && !gvAllowed.some((x) => x[0] === gvCur)) { gvCur = gvAllowed[0][0]; const pp = gvCur.split(":"); gs.view = pp[0]; gs.dir = pp[1] || "col"; }
+  const viewChips = gvAllowed.length > 1 ? sel("vd", gvAllowed, gvCur) : "";
   const cmpChips = "";
   const cmpPills = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${GB_CMP.map(([v, l]) => `<button type="button" class="pill-btn ${gbCmpMode(gs) === v ? "pill-primary" : "pill-ghost"}" style="padding:5px 14px;font-size:12px;" data-action="gb-sel-cmp" data-v="${v}">${l}</button>`).join("")}</div>`;
   const unitSel = `<select class="input" style="width:auto;padding:4px 10px;font-size:12px;" data-action="gb-sel" data-k="unit"><option value="">كل الوحدات</option>${(series.units || []).map((u) => `<option value="${esc(u.id)}" ${gs.unit === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>`;
@@ -5142,7 +5739,7 @@ function dashGoalsBoardHtml(kind, series) {
   } else {
     body = `<div style="display:flex;flex-direction:column;gap:12px;">${rows.map((r) => `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:pointer;margin-bottom:4px;" ${tog(r)}><span style="font-size:12.5px;font-weight:700;">${esc(r.name)}${r.shared ? ` <span class="hint" style="margin:0;">(مشترك · ${r.units.length})</span>` : ""}</span><span style="white-space:nowrap;">${badgeHtml(GOAL_GROUP_LABEL[r.group], GB_COLOR[r.group], "#f6f2f3")} <span style="font-size:11.5px;color:${SUBTLE};">${r.avg != null ? r.avg + "٪" : "—"} / ${r.target != null ? r.target + "٪" : "—"}</span></span></div>${gbBarHtml(r)}${open[r.name] ? gbUnitsDetailHtml(r) : ""}</div>`).join("")}</div><div class="hint" style="margin-top:8px;">الخط الأسود = المستهدف · اضغطي على الهدف لتفاصيل الوحدات وأدلتها.</div>`;
   }
-  return dashCard("لوحة الأهداف التشغيلية", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`);
+  return dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`);
 }
 // الأجزاء المشتركة الجديدة بالترتيب (لوحة الوحدة/القسم/المكتب)
 function dashPeriodBlocksHtml(kind, series) {
@@ -5649,7 +6246,7 @@ function renderDashboardBody(activeUnits, opts) {
     </div>`)}
     ${dashBlock(dkind, "goals", `<div class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div class="prs-title" style="font-size:14px;font-weight:800;">الأهداف التشغيلية — كل الوحدات</div>
+        <div class="prs-title" style="font-size:14px;font-weight:800;">الأهداف والمستهدفات — كل الوحدات</div>
         <span style="font-size:11px;color:${SUBTLE}">متوسط النسبة: ${avgGoalPct}٪</span>
       </div>
       ${allGoals.length === 0 ? `<div style="font-size:12.5px;color:${SUBTLE}">لا توجد أهداف مُدخلة بعد.</div>` : `
@@ -5789,7 +6386,7 @@ function renderUnitDashboard() {
     </div>`)}
     ${dashBlock("unit", "goals", `<div class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div class="prs-title" style="font-size:14px;font-weight:800;">الأهداف التشغيلية${latest ? ` <span style="font-size:11.5px;color:${SUBTLE};font-weight:600;">— ${esc(latest.col.label)}</span>` : ""}</div>
+        <div class="prs-title" style="font-size:14px;font-weight:800;">الأهداف والمستهدفات${latest ? ` <span style="font-size:11.5px;color:${SUBTLE};font-weight:600;">— ${esc(latest.col.label)}</span>` : ""}</div>
         <span style="font-size:11px;color:${SUBTLE}">متوسط النسبة: ${avgGoalPct}٪</span>
       </div>
       ${allGoals.length === 0 ? `<div style="font-size:12.5px;color:${SUBTLE}">لا توجد أهداف مُدخلة بعد.</div>` : `
@@ -7683,7 +8280,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashCCEditorHtml(kid)}${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashCCEditorHtml(kid)}${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${dashGoalViewPickHtml(kid)}${dashSecShapesPickHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
@@ -7761,7 +8358,7 @@ const AGG_CHAPTERS = [
   { key: "summary", title: "ملخص الإدارة", icon: "sparkles" },
   { key: "perf", title: "مستوى أداء الأقسام والوحدات", icon: "building" },
   { key: "indicators", title: "المؤشرات والأرقام", icon: "gauge" },
-  { key: "goalsChapter", title: "الأهداف التشغيلية — المستهدف والمتحقق والأدلة", icon: "check" },
+  { key: "goalsChapter", title: "الأهداف والمستهدفات — المستهدف والمتحقق والأدلة", icon: "check" },
   { key: "yearCompare", title: "مقارنة الأهداف والبرامج والأدوات بالفترات السابقة", icon: "gauge" },
   { key: "programs", title: "الأعمال والبرامج وإحصائية الإنجاز", icon: "layers" },
   { key: "achievements", title: "أعلى الإنجازات ذات الأثر", icon: "sparkles" },
@@ -8321,7 +8918,7 @@ function aggGoalsOnePageBody(ents) {
   const head = `<tr><th rowspan="2">م</th><th rowspan="2">الهدف التشغيلي</th><th colspan="3">النتيجة</th><th rowspan="2">الحالة</th><th rowspan="2">الشواهد</th></tr><tr><th>المستهدف</th><th>المتحقق</th><th>النسبة</th></tr>`;
   const trs = rows.map((r, i) => `<tr id="rpt-ogx-${esc(r.gk)}"><td>${i + 1}</td><td style="font-weight:700">${esc(r.name)}<div style="font-size:9px;font-weight:600;color:#8a7279">${esc(r.unit.name)}</div></td><td>${r.t != null ? r.t + "٪" : "—"}</td><td>${r.v != null ? r.v + "٪" : "—"}</td>${rgBar(r.p, L(r.p))}<td>${LT[L(r.p)]}</td><td>${rptEvChips(reg, { id: r.gk }, r.name)}</td></tr>`).join("");
   const tbl = `<div class="rg-tw"><table class="rg-rtb">${head}${trs}</table></div>`;
-  return `<div class="rg-scope"><div class="rg-rh">تحليل الأهداف التشغيلية — كل الوحدات</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh" style="margin-top:14px">تفاصيل الأهداف التشغيلية (${rows.length})</div>${tbl}</div>`;
+  return `<div class="rg-scope"><div class="rg-rh">تحليل الأهداف والمستهدفات — كل الوحدات</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh" style="margin-top:14px">تفاصيل الأهداف التشغيلية (${rows.length})</div>${tbl}</div>`;
 }
 /* ===== المؤشرات: رسم واحد لكل المؤشرات + جدول واحد تحتها (نفس شكل الأهداف التشغيلية) ===== */
 /* ===== مؤشرات الأداء في التقارير: رسم طولي مفصّل + جدول واحد =====
@@ -13242,6 +13839,7 @@ function autoSaveFlush() { if (__autoSaveTimer) { clearTimeout(__autoSaveTimer);
 function expandableSelectHtml(name, value, baseOptions, customOptions, placeholder, otherLabel, arr, id, subarr, subid) {
   otherLabel = otherLabel || "أخرى";
   const options = [...baseOptions, ...customOptions, otherLabel];
+  if (value === "الإدارة العليا" && options.indexOf(value) === -1) options.splice(options.length - 1, 0, value); // b133: القيمة القديمة تبقى ظاهرة في التقارير السابقة
   const isOther = value === otherLabel;
   const selectHtmlStr = `<select class="input" ${bindAttrs(arr, id, name, subarr, subid)} data-rerender="1"><option value="">${esc(placeholder || "اختاري")}</option>${options.map((o) => `<option value="${esc(o)}" ${o === value ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   const otherKey = `${arr || "top"}:${id || "-"}:${subarr || "-"}:${subid || "-"}:${name}`;
@@ -14359,7 +14957,7 @@ function rptGoalsAnalysisHtml(report, flat) {
   const body = rows.map((r, i) => { const vs = r.vs.filter((x) => x != null), d = vs.length > 1 ? vs[vs.length - 1] - vs[0] : null, has = (reg.byOg[r.og.id] || []).length, jt = es === "B" ? ev0 : "rpt-evg-" + r.og.id;
     return `<tr id="rpt-og-${esc(r.og.id)}"><td>${i + 1}</td><td style="font-weight:700">${esc(r.og.name)}</td>${r.vs.map((v, j) => (full ? `<td>${r.ts[j] != null ? r.ts[j] + "٪" : "—"}</td><td>${v != null ? v + "٪" : "—"}</td>${pc(v != null && r.ts[j] ? Math.min(100, Math.round(v / r.ts[j] * 100)) : v)}` : pc(v))).join("")}${multi ? `<td dir="ltr">${d == null ? "—" : sg(d)}</td><td>${d == null ? "—" : dirT(d)}</td>` : ""}<td>${LT[L(lastV(r))]}</td><td>${has ? rptEvJump(jt, "عرض الشواهد ↓", "rpt-jump") : "—"}</td></tr>`; }).join("");
   const tbl = `<div class="rg-tw"><table class="rg-rtb">${head}${body}</table></div>`;
-  const title = multi ? "تحليل الأهداف التشغيلية — مقارنة: " + pu.map((p) => esc(p.label)).join(" ← ") : "تحليل الأهداف التشغيلية — " + esc(pu[0].label);
+  const title = multi ? "تحليل الأهداف والمستهدفات — مقارنة: " + pu.map((p) => esc(p.label)).join(" ← ") : "تحليل الأهداف والمستهدفات — " + esc(pu[0].label);
   const kt = (n, l, c) => `<div class="${c}"><span>${l}</span><b>${n}</b></div>`;
   const evid = "";
   return `<div class="rg-scope">${ctl}<div class="rg-rh">${title}</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh">تفاصيل الأهداف التشغيلية (${rows.length})</div>${tbl}${evid}</div>`;
@@ -17951,6 +18549,7 @@ function attachFormListeners() {
       render(); return;
     }
     if (t0 && t0.dataset && t0.dataset.action === "evr-goal-pick") { if (t0.value) { evdLinkToGoal(t0.dataset.gid, t0.dataset.ogid, evdFind(t0.value)); } render(); return; }
+    if (t0 && t0.dataset && t0.dataset.sdSel) { S.ui.sd = S.ui.sd || {}; const o = S.ui.sd[t0.dataset.key] = S.ui.sd[t0.dataset.key] || {}; o[t0.dataset.sdSel] = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.indSel) { if (t0.dataset.indSel === "impview") S.ui.impView = t0.value; else if (t0.dataset.indSel === "impstat") S.ui.impStat = t0.value; else if (t0.dataset.indSel === "view") S.ui.indView = t0.value; else if (t0.dataset.indSel === "ind") S.ui.indSel = t0.value; else S.ui.indStat = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.ccKind && t0.dataset.ccId) { dashCCSave(t0.dataset.ccKind, (c) => { const k = c.cards.find((x) => x.id === t0.dataset.ccId); if (k) k[t0.dataset.ccF] = t0.value; }); render(); return; }
     if (t0 && t0.dataset && t0.dataset.viewKind && t0.dataset.viewKey) { const kk = t0.dataset.viewKind; const cfg = JSON.parse(JSON.stringify(dashConfig())); cfg[kk] = cfg[kk] || {}; cfg[kk].view = cfg[kk].view || {}; if (t0.value) cfg[kk].view[t0.dataset.viewKey] = t0.value; else delete cfg[kk].view[t0.dataset.viewKey]; S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); return; }
@@ -18459,6 +19058,41 @@ function attachClickListener() {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         const cfg = JSON.parse(JSON.stringify(dashConfig())); const k = cfg[ds.kind]; if (!k || !Array.isArray(k.merges)) break;
         k.merges = k.merges.filter((m) => m.id !== ds.id); S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
+      }
+      case "dash-secshape": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        if (!DASH_KINDS.some((k) => k.id === ds.kind) || !SEC_SHAPE_OPTS[ds.sid]) break;
+        const cfg = JSON.parse(JSON.stringify(dashConfig()));
+        const k0 = cfg[ds.kind] || {}; const ss = { ...(k0.secShape || {}) };
+        if (ds.v === "auto") delete ss[ds.sid]; else ss[ds.sid] = ds.v;
+        cfg[ds.kind] = { ...k0, secShape: ss };
+        S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
+      }
+      case "sd-act": { S.ui.sd = S.ui.sd || {}; const o = S.ui.sd[ds.key] = S.ui.sd[ds.key] || {}; if (ds.v === "") delete o[ds.k]; else o[ds.k] = ds.v; render(); break; }
+      case "dash-sdpick": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        if (!DASH_KINDS.some((k) => k.id === ds.kind) || (SD_CATALOG[ds.sid] || []).indexOf(ds.v) === -1) break;
+        const cfg = JSON.parse(JSON.stringify(dashConfig())); const k0 = cfg[ds.kind] || {}; const ss = { ...(k0.sdShapes || {}) };
+        const cur = dashSdSel(ds.kind, ds.sid); const nx = cur.indexOf(ds.v) !== -1 ? cur.filter((x) => x !== ds.v) : cur.concat([ds.v]);
+        if (nx.length) ss[ds.sid] = nx; else delete ss[ds.sid];
+        cfg[ds.kind] = { ...k0, sdShapes: ss }; S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
+      }
+      case "dash-sdmode": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        if (!DASH_KINDS.some((k) => k.id === ds.kind) || SD_SEC_IDS.indexOf(ds.sid) === -1) break;
+        const cfg = JSON.parse(JSON.stringify(dashConfig())); const k0 = cfg[ds.kind] || {}; const mm = { ...(k0.sdMode || {}) };
+        if (ds.v === "stack") mm[ds.sid] = "stack"; else delete mm[ds.sid];
+        cfg[ds.kind] = { ...k0, sdMode: mm }; S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
+      }
+      case "dash-goalviews": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        if (!DASH_KINDS.some((k) => k.id === ds.kind)) break;
+        const cfg = JSON.parse(JSON.stringify(dashConfig()));
+        const cur2 = dashGoalAllowed(ds.kind), has = cur2.indexOf(ds.v) !== -1;
+        const next = has ? cur2.filter((x) => x !== ds.v) : cur2.concat([ds.v]);
+        if (!next.length) { alert("يلزم عرض واحد على الأقل."); render(); break; }
+        cfg[ds.kind] = { ...(cfg[ds.kind] || {}), goalViews: next };
+        S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
       }
       case "dash-workviews": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
