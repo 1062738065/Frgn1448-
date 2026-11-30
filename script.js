@@ -4010,7 +4010,7 @@ function dashSecShapesPickHtml(kid) {
 /* ===== b139: رسوم وجداول التقارير (كل الأشكال، اختيار لكل قسم) ===== */
 const RPX_SEC_IDS = ["challenges", "recommendations", "strengths", "improvement", "initiatives", "impact", "nextplan", "programs", "tools", "analysis", "evidence"];
 const RPX_SCHEMA = { analysis: "analysisComparisons" };
-const RPX_KEEP = ["analysis"];
+const RPX_KEEP = ["analysis", "programs"];
 const RPX_PAL = ["var(--rpt-burgundy,#6b2337)", "#c9a45c", "var(--rpt-c3,#a3405e)", "var(--rpt-burgundy-dark,#4a1626)", "var(--rpt-c2,#c98fa0)", "#8a7279"]; // b151: تتبع اللون الأساسي للتقرير
 const RPX_LV = { hi: ["عالية", "#b3354f", "var(--rpt-t1,#fbe6ea)"], md: ["متوسطة", "#a9822f", "#f8efd9"], lo: ["منخفضة", "#2f7a52", "#e3f2ea"] };
 const RPX_CATLBL = { challenges: "المجال", recommendations: "الجهة المسؤولة", strengths: "المجال", improvement: "سهولة التنفيذ", initiatives: "المرحلة", impact: "نوع الأثر", nextplan: "الشهر", programs: "حالة التنفيذ", tools: "نوع الأداة", analysis: "الحكم", evidence: "نوع الشاهد" };
