@@ -1886,3 +1886,14 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
   .rep-live .rep-live-body { zoom: .5; pointer-events: none; }
 }
 @media print { .rep-live { display: none !important; } }
+
+/* b153: بطاقات الأعمال بشكل «رحلة»، وصور الشواهد */
+.rpt-v5 .rpt-pcs .rpt-pc{border:0;border-radius:20px;padding:0 0 12px;overflow:hidden;box-shadow:0 2px 4px rgba(107,35,55,.04),0 10px 24px rgba(107,35,55,.08)}
+.rpt-v5 .rpt-pcs .rpt-pc>*{margin-inline:14px}
+.rpt-v5 .rpt-pcs .rpt-pc .rpt-pc-h{margin:0 0 8px;padding:10px 14px;background:linear-gradient(120deg,var(--rpt-burgundy),var(--rpt-c3,#8d3550));color:#fff}
+.rpt-v5 .rpt-pcs .rpt-pc .rpt-pc-h b{color:#fff;font-size:14px}.rpt-v5 .rpt-pcs .rpt-pc .rpt-pc-h span{background:rgba(255,255,255,.2);color:#fff}
+.rpt-pbar{display:inline-block;vertical-align:middle;width:60%;height:7px;border-radius:5px;background:var(--rpt-t1,#f1e3e8);overflow:hidden}.rpt-pbar i{display:block;height:100%;background:var(--rpt-burgundy)}
+.rg-gal{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}.rg-gal1{grid-template-columns:minmax(240px,420px)!important}
+.rg-ph{aspect-ratio:4/3!important;border-radius:14px!important;border:1px solid var(--rpt-line,#ecdfe3)}
+.rg-scope .rg-eg{margin-bottom:12px}
+@media print{.rg-gal{grid-template-columns:repeat(3,1fr)!important}.rg-gal1{grid-template-columns:minmax(240px,60%)!important}}
