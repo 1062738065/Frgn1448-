@@ -1271,7 +1271,7 @@ const dataStore = {
         const ok = rb.ok && rb.data && rb.data[0] && stable(rb.data[0].config) === stable(cfg);
         S.ui.dashSync = ok ? { s: "ok" } : { s: "bad", m: rb.ok ? "أُرسل الإعداد لكن لم يُقرأ مطابقًا من القاعدة" : rb.error };
       }
-      if (S.view === "site-settings" || S.view === "shapes-library" || S.view === "reports-manage") render();
+      if (S.view === "site-settings" || S.view === "shapes-library" || S.view === "rpx-library" || S.view === "reports-manage") render();
     }).catch(() => {});
   },
   cacheOfficesLocally(o) { lsSet(OFFICES_KEY, JSON.stringify(o)); },
@@ -2172,6 +2172,8 @@ function render0() {
     html = shellWrap(renderOfficeDashboard());
   } else if (S.view === "shapes-library") {
     html = shellWrap(renderShapesLibraryPage());
+  } else if (S.view === "rpx-library") {
+    html = shellWrap(renderRpxLibraryPage());
   } else if (S.view === "office-archive") {
     html = shellWrap(renderOfficeArchive());
   } else if (S.view === "office-summary") {
@@ -2281,6 +2283,7 @@ const SIDEBAR_PAGES = [
   { id: "all-reports", label: "جميع التقارير", group: "standalone", icon: "document" },
   { id: "indicators-manage", label: "إدارة مؤشرات الأداء", group: "إدارة التقارير", icon: "gauge" },
   { id: "shapes-library", label: "تصميم اللوحات والتقارير", group: "إدارة التقارير", icon: "layers" },
+  { id: "rpx-library", label: "مكتبة رسوم التقارير", group: "إدارة التقارير", icon: "layers" },
   { id: "goals-manage", label: "إدارة الأهداف والمستهدفات", group: "إدارة التقارير", icon: "target" },
   { id: "sections-manage", label: "إدارة أقسام التقرير", group: "إدارة التقارير", icon: "layers" },
   { id: "report-tabs-manage", label: "إدارة أزرار التقارير", group: "إدارة التقارير", icon: "layers" },
@@ -2434,7 +2437,7 @@ function computeVisibleSidebarPages0() {
   const ids = new Set(raw.map((p) => MERGED_PAGE_MAP[p.id] || p.id));
   // «بانتظار مراجعتي» صار زرًّا داخل صفحة التقارير؛ لا يبقى رابطًا مستقلًّا إلا لمن لا يملك صفحة التقارير (حساب قسم/مكتب مثلًا).
   if (inboxViaReportsHub(ids)) ids.delete("custom-path-inbox");
-  return SIDEBAR_PAGES.filter((p) => ids.has(p.id) && !(p.id === "shapes-library" && !S.isAdmin) && !(p.id === "all-reports" && S.isExecutive) && p.id !== "unit-all-reports" /* دُمجت في «تقارير» كزر «أرشيف التقارير» — الصفحة وكودها محفوظان */ && !(p.id === "unit-report" && adminReportsReadOnly()));
+  return SIDEBAR_PAGES.filter((p) => ids.has(p.id) && !((p.id === "shapes-library" || p.id === "rpx-library") && !S.isAdmin) && !(p.id === "all-reports" && S.isExecutive) && p.id !== "unit-all-reports" /* دُمجت في «تقارير» كزر «أرشيف التقارير» — الصفحة وكودها محفوظان */ && !(p.id === "unit-report" && adminReportsReadOnly()));
 }
 function computeVisibleSidebarPagesRaw() {
   // مجموعة "unit-home" (تُعرض الآن كروابط رئيسية مستقلة بالشريط الجانبي —
@@ -2449,7 +2452,7 @@ function computeVisibleSidebarPagesRaw() {
     // "جميع التقارير") — فتختفي بقية الصفحات الممنوحة فعليًا من الشريط الجانبي
     // بالكامل. الدخول إليها بنفسه يتكفّل الآن بضبط الوحدة المناسبة تلقائيًا
     // (راجع ensureUnitContextForNav) بدل الاعتماد على وجودها مسبقًا.
-    return SIDEBAR_PAGES.filter((p) => ((S.allowedPages.includes(p.id) && !(p.id === "shapes-library" && !S.isAdmin)) || (p.id === "custom-path-inbox" && !S.isAdmin && userInAnyApStage())));
+    return SIDEBAR_PAGES.filter((p) => ((S.allowedPages.includes(p.id) && !((p.id === "shapes-library" || p.id === "rpx-library") && !S.isAdmin)) || (p.id === "custom-path-inbox" && !S.isAdmin && userInAnyApStage())));
   }
   // قرار نجود: أي حساب (غير مديرة النظام والإدارة العليا) ما حُددت له صفحات = ما يظهر له شيء.
   if (!S.isAdmin && !S.isExecutive) return userInAnyApStage() ? SIDEBAR_PAGES.filter((p) => p.id === "custom-path-inbox") : [];
@@ -3122,7 +3125,7 @@ async function refreshReportsFromDb(unitId) {
 // ===== بدون صفحات افتراضية لمديرة النظام والإدارة العليا (قرار نجود) =====
 // كل حساب يأخذ صفحاته وأزراره من أدواره (اتحاد كل الأدوار المختارة له).
 // مديرة النظام لها دائمًا "المستخدمون" و"إعدادات الموقع" فقط، حتى لا يُقفل النظام.
-const ADMIN_FIXED_PAGES = ["units-manage", "site-settings", "reports-manage", "shapes-library", "dashboard"]; // b128: لوحة المعلومات ثابتة لمديرة النظام؛ «جميع التقارير» و«التقرير الإداري النهائي» لا تظهر لها كصفحات
+const ADMIN_FIXED_PAGES = ["units-manage", "site-settings", "reports-manage", "shapes-library", "rpx-library", "dashboard"]; // b128: لوحة المعلومات ثابتة لمديرة النظام؛ «جميع التقارير» و«التقرير الإداري النهائي» لا تظهر لها كصفحات
 function accountRolesPerms(entity) {
   const out = { pages: [], actions: [], buttons: [], count: 0 };
   baseRoleIdsOf(entity).forEach((id) => {
@@ -3146,7 +3149,7 @@ function applyAdminOrExecRoles(entity, isAdminAccount) {
   if (!isAdminAccount && chips.length) S.allowedButtons = chips;
 }
 function pageAllowedForView(view) {
-  if (view === "shapes-library") return !!S.isAdmin; // b124: لمديرة النظام فقط
+  if (view === "shapes-library" || view === "rpx-library") return !!S.isAdmin; // b124: لمديرة النظام فقط
   const list = S.allowedPages || [];
   const alias = view === "org-levels" || view === "org-chart" ? "units-manage" : (MERGED_PAGE_MAP[view] || view);
   return list.includes(view) || list.includes(alias);
@@ -4016,7 +4019,8 @@ function rpxMapNew(sid, x, unit) {
   if (sid === "analysis") return { t: T(x.topic), unit, _cat: T(x.judgment), chips: [], rows: [] };
   return null;
 }
-function rpxItems(sid, ents) {
+function rpxItems(sid, ents) { const o = rpxItems0(sid, ents); o._ents = ents; return o; }
+function rpxItems0(sid, ents) {
   const sc = SECTION_FIELD_SCHEMAS[RPX_SCHEMA[sid] || sid]; if (!sc) return []; const out = [];
   (ents || []).forEach((e) => { const r = e && e.report; const d = r && r.sections && r.sections[sid] && r.sections[sid].data; const arr = d && d[sc.arrayKey]; if (Array.isArray(arr)) arr.filter((x) => x && typeof x === "object" && rptHasValue(x)).forEach((x) => { const un = (e.unit && e.unit.name) || "", it = rpxMapNew(sid, x, un) || sdMapRow(sid, x, un); if (it.t) { it.det = rpxDetails(sid, x); out.push(it); } }); });
   if (sid === "nextplan") sdFinishMonths(out);
@@ -4093,15 +4097,18 @@ const RPX_SPECIAL = {
   sdchbars: ["أعمدة الأشهر", rpxSd("chbars"), (d, its, sid) => sid === "nextplan"],
   sdheat: ["خريطة حرارية للأشهر", rpxSd("heat"), (d, its, sid) => sid === "nextplan"],
 };
-function rpxChartList(sid, its) {
+function rpxChartList(sid, its, all) {
   const d = rpxDims(sid, its), out = [];
   Object.keys(RPX_TYPES).forEach((t) => d.forEach((x) => { out.push([t + ":" + x, RPX_TYPES[t][0] + " — " + RPX_DIMLBL(sid, x)]); }));
   Object.keys(RPX_SPECIAL).forEach((k) => { if (RPX_SPECIAL[k][2](d, its, sid)) out.push([k, RPX_SPECIAL[k][0]]); });
+  const cur = ((rpxCfg()[sid] || {}).chart) || "";
+  if (!all) { rpxOldShapes().forEach((oid) => { if (libHidden("shape:" + oid)) return; if (rpxOldHtml(sid, its, oid)) out.push(["old:" + oid, "من مكتبتك — " + SHAPES_LIB[oid].name]); }); return out.filter(([id]) => id === cur || !libHidden(sid + "|" + id)); }
   return out;
 }
 function rpxChartHtml(sid, its, id) {
   if (!id || !its.length) return "";
   try {
+    if (String(id).indexOf("old:") === 0) return rpxOldHtml(sid, its, id.slice(4));
     if (RPX_SPECIAL[id]) { const dd = rpxDims(sid, its); if (!RPX_SPECIAL[id][2](dd, its, sid)) return ""; const h = RPX_SPECIAL[id][1](its); return h ? rpxBox(h) : ""; }
     const [t, dim] = String(id).split(":"); if (!RPX_TYPES[t]) return "";
     const dimOk = dim === "unit" ? rpxUnits(its).length > 1 : dim === "lv" ? its.some((i) => i.lv) : true;
@@ -4143,7 +4150,7 @@ const RPX_TB_NEED = {
 };
 const RPX_TB_SEC = { chain: ["challenges", "initiatives"], fromto: ["improvement"], beforeafter: ["impact"], pipeline: ["initiatives"], calendar: ["nextplan"], badges: ["nextplan", "improvement"] };
 function rpxTableOk(sid, its, id) { if (!RPX_TB[id]) return false; if (RPX_TB_SEC[id] && RPX_TB_SEC[id].indexOf(sid) === -1) return false; if (RPX_TB_NEED[id] && !RPX_TB_NEED[id](its)) return false; return true; }
-function rpxTableList(sid, its) { return Object.keys(RPX_TB).filter((k) => rpxTableOk(sid, its, k)).map((k) => [k, RPX_TB[k][0]]); }
+function rpxTableList(sid, its, all) { const cur = ((rpxCfg()[sid] || {}).table) || ""; return Object.keys(RPX_TB).filter((k) => rpxTableOk(sid, its, k) && (all || k === cur || !libHidden(sid + "|" + k))).map((k) => [k, RPX_TB[k][0]]); }
 function rpxTableHtml(sid, its, id) { if (!its.length) return ""; try { const k = rpxTableOk(sid, its, id) ? id : "classic"; return `<div class="rpx-tb">${RPX_TB[k][1](its)}</div>`; } catch (e) { return ""; } }
 /* ---- الإدراج في التقارير ---- */
 function rpxLatest(ents) { const best = new Map(); (ents || []).filter((e) => e && e.unit && e.report).forEach((e) => { const k = e.unit.id, t = Number(e.report.updatedAt || e.report.createdAt || 0), c = best.get(k); if (!c || t >= c.t) best.set(k, { e, t }); }); return [...best.values()].map((x) => x.e); }
@@ -4183,6 +4190,50 @@ function rpxCardHtml() {
   }
   return `<div class="card" style="margin-bottom:12px;padding:12px 14px;"><div data-action="rpx-card" style="cursor:pointer;font-weight:800;font-size:14px;">📊 رسوم وجداول التقارير لكل قسم — اختاري الشكل وشاهديه ببياناتك <span style="font-weight:600;color:#8a7c80;font-size:12px;">(${n} من ${RPX_SEC_IDS.length} مضبوط)</span></div>${open ? `<div class="rm-hint" style="margin:8px 0;">في التقرير النهائي يجمع الرسم والجدول كل الوحدات (الجدول يعرض كل البنود)، وفي تقارير الوحدات يعرض بنود الوحدة. القسم الذي تتركينه «كما هو الآن» لا يتغيّر.</div>${body}` : ""}</div>`;
 }
+/* ===== b144: مكتبة رسوم التقارير — ما لا تُبقيه مديرة النظام يُخفى من كل القوائم ===== */
+function libHide() { return ((dashConfig() || {})._lib || {}).hide || {}; }
+function libHidden(key) { return !!libHide()[key]; }
+function libToggle(key) {
+  if (!S.isAdmin) return; const cfg = JSON.parse(JSON.stringify(dashConfig())); cfg._lib = cfg._lib || {}; const h = cfg._lib.hide = cfg._lib.hide || {};
+  if (h[key]) delete h[key]; else h[key] = 1; S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+}
+function libSetMany(keys, hide) {
+  if (!S.isAdmin) return; const cfg = JSON.parse(JSON.stringify(dashConfig())); cfg._lib = cfg._lib || {}; const h = cfg._lib.hide = cfg._lib.hide || {};
+  keys.forEach((k) => { if (hide) h[k] = 1; else delete h[k]; }); S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+}
+function rpxOldShapes() { return Object.keys(SHAPES_LIB).filter((k) => { const v = SHAPES_LIB[k]; return v && !libHidden("shape:" + k) && !v.live && v.cat !== "photo" && v.cat !== "_auto"; }); }
+function rpxOldHtml(sid, its, oid) {
+  try {
+    const ents = its._ents || []; if (!SHAPES_LIB[oid] || !ents.length) return "";
+    const lab = RPX_NAMES[sid] || sid, items = [];
+    rpxLatest(ents).forEach((e) => { const dd = e.report && e.report.sections && e.report.sections[sid] && e.report.sections[sid].data; if (!dd) return; shpSecItems(sid, dd, undefined).items.forEach((it) => items.push({ ...it, unit: e.unit.name, sec: lab, sid })); });
+    if (!items.length) return "";
+    const h = shapeRender(oid, { auto: true }, { sectionId: sid, items, label: "", dash: true }); return h ? `<div class="rpt-v5">${rpxBox(h)}</div>` : "";
+  } catch (e) { return ""; }
+}
+/* ---- صفحة «مكتبة رسوم التقارير» ---- */
+function renderRpxLibraryPage() {
+  const ents = rpxLatest(rpxAllEnts()), hide = libHide();
+  const sec = RPX_SEC_IDS.indexOf(S.ui.libSec) !== -1 ? S.ui.libSec : RPX_SEC_IDS[0];
+  const tog = (key, name, prev) => { const off = !!hide[key]; return `<div style="border:2px solid ${off ? "#eadde2" : "#2E6B52"};border-radius:14px;padding:8px;background:#fff;${off ? "opacity:.5;" : ""}"><div style="pointer-events:none;max-height:210px;overflow:hidden;">${prev || ""}</div><div style="display:flex;align-items:center;gap:6px;margin-top:6px;"><span style="flex:1;font-size:12px;font-weight:700;">${esc(name)}</span><button type="button" class="pill-btn" data-action="lib-toggle" data-key="${esc(key)}" style="font-size:11.5px;${off ? "" : "background:#e7f3ec;"}">${off ? "مخفي — أرجعيه" : "✓ مُبقى"}</button></div></div>`; };
+  const oldIds = rpxOldShapes();
+  const oldCards = oldIds.map((id) => tog("shape:" + id, SHAPES_LIB[id].name, shpSamplePrev(id))).join("");
+  const its = rpxItems(sec, ents), has = its.length > 0;
+  const cl = has ? rpxChartList(sec, its, true).filter(([id]) => id.indexOf("old:") !== 0) : [], tl = has ? rpxTableList(sec, its, true) : [];
+  const chCards = cl.map(([id, l]) => tog(sec + "|" + id, l, rpxChartHtml(sec, its, id))).join(""), tbCards = tl.map(([id, l]) => tog(sec + "|" + id, l, rpxTableHtml(sec, its, id))).join("");
+  const keysC = cl.map(([id]) => sec + "|" + id), keysT = tl.map(([id]) => sec + "|" + id), keysO = oldIds.map((id) => "shape:" + id);
+  const nOff = (a) => a.filter((k) => hide[k]).length;
+  const grid = (h) => `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:10px;">${h}</div>`;
+  const bulk = (keys) => `<button type="button" class="pill-btn" data-action="lib-bulk" data-keys="${esc(keys.join(","))}" data-hide="1" style="font-size:11.5px;">إخفاء الكل</button> <button type="button" class="pill-btn" data-action="lib-bulk" data-keys="${esc(keys.join(","))}" data-hide="" style="font-size:11.5px;">إظهار الكل</button>`;
+  const tabs = RPX_SEC_IDS.map((x) => `<button type="button" class="flt-chip${x === sec ? " on" : ""}" data-action="lib-sec" data-sec="${x}">${rpxH(RPX_NAMES[x])}</button>`).join("");
+  return `<div class="page-wrap"><div class="page-inner">
+    ${topBarHtml({ title: "مكتبة رسوم التقارير", subtitle: "اختاري ما تبقينه من الرسوم والجداول، وما تخفينه يختفي من قوائم الاختيار (ويمكن إرجاعه متى شئتِ).", right: "" })}
+    <div class="card" style="margin-bottom:12px;padding:12px 14px;"><div style="font-weight:800;font-size:14px;">🎨 أشكالك القديمة (${oldIds.length - nOff(keysO)} من ${oldIds.length} مُبقاة)</div><div class="rm-hint" style="margin:6px 0;">هذه أشكال الموقع التي صنعتِها، وتظهر في قائمة «الرسم» لكل قسم إن ناسبت بياناته. ${bulk(keysO)}</div>${grid(oldCards)}</div>
+    <div class="card" style="padding:12px 14px;"><div style="font-weight:800;font-size:14px;">📊 الرسوم والجداول الجديدة — ببيانات كل قسم</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">${tabs}</div>
+    ${has ? `<div style="font-weight:800;font-size:13px;margin-top:6px;">الرسوم (${cl.length - nOff(keysC)} من ${cl.length} مُبقاة) ${bulk(keysC)}</div>${grid(chCards)}<div style="font-weight:800;font-size:13px;margin-top:16px;">الجداول (${tl.length - nOff(keysT)} من ${tl.length} مُبقاة) ${bulk(keysT)}</div>${grid(tbCards)}` : `<div class="hint">لا توجد بيانات في هذا القسم بعد — أدخلي بيانات ليظهر هنا.</div>`}</div>
+  </div></div>`;
+}
+function rpxCov(c) { try { const x = c.sections || (c.section ? [c.section] : []); return x.length === 1 && RPX_SEC_IDS.indexOf(x[0]) !== -1; } catch (e) { return false; } }
 function rpxSave(sec, kind, val) {
   if (!S.isAdmin) return; const cfg = JSON.parse(JSON.stringify(dashConfig())); cfg._rpx = cfg._rpx || {}; const c = cfg._rpx[sec] = cfg._rpx[sec] || {};
   if (val) c[kind] = val; else delete c[kind]; if (!c.chart && !c.table) delete cfg._rpx[sec];
@@ -5032,7 +5083,7 @@ function statsEditorHtml(d) {
   const secs = (SECTIONS || []).filter((x) => x.id !== "review");
   const chip = (on, attrs, label) => `<button type="button" class="flt-chip${on ? " on" : ""}" ${attrs}>${esc(label)}</button>`;
   const views = [["report", "حسب شكل القسم"], ["kpi", "أرقام كبيرة"], ["seq", "متتابعة"], ["two", "عمودان"], ["table", "جدول واحد"]];
-  const shapes = Object.entries(SHAPES_LIB).filter(([, v]) => !v.live && v.cat !== "photo");
+  const shapes = Object.entries(SHAPES_LIB).filter(([k_, v]) => !libHidden("shape:" + k_) && !v.live && v.cat !== "photo");
   return `<div style="margin-top:16px;border-top:1px solid ${BORDER};padding-top:14px;">
     <div class="rm-label">صفحة «الإحصائيات» الأخيرة</div>
     <div class="rm-hint">صفحة في آخر التقرير تضمّ بطاقات تحددينها: قسم أو أكثر مدموجة، وتختارين لكل بطاقة جدولًا أو أي شكل من المكتبة (يتعبّأ ببيانات الأقسام). تأتي بصفحة مستقلة.</div>
@@ -5164,11 +5215,11 @@ function dashCCCandidatesHtml(kid, c, act) {
   let items = [];
   try { items = dashCCItems((S.units || []).filter((u) => u.status === "active"), secs, c.flds); } catch (e) { items = []; }
   if (!items.length) {
-    const ord0 = [...new Set([secs[0] === "challenges" ? "dflt_towers" : (secs[0] === "kpiDeviation" || secs[0] === "kpi") ? "dflt_kpi" : null, (sg || {}).shape, "hbars", "bars", "t3", "bul", "num", "check", "tlv", "pie", "stack"].concat(c.max ? Object.keys(SHAPES_LIB).filter((k) => { const v = SHAPES_LIB[k]; return v && !v.live && v.cat !== "photo" && v.cat !== "_auto"; }) : []).filter(Boolean))];
+    const ord0 = [...new Set([secs[0] === "challenges" ? "dflt_towers" : (secs[0] === "kpiDeviation" || secs[0] === "kpi") ? "dflt_kpi" : null, (sg || {}).shape, "hbars", "bars", "t3", "bul", "num", "check", "tlv", "pie", "stack"].concat(c.max ? Object.keys(SHAPES_LIB).filter((k) => { const v = SHAPES_LIB[k]; return v && !libHidden("shape:" + k) && !v.live && v.cat !== "photo" && v.cat !== "_auto"; }) : []).filter(Boolean))];
     const cs0 = ord0.map((id) => { const sh = SHAPES_LIB[id]; if (sh && sh.only && sh.only !== secs[0]) return ""; const h = sh ? shpSamplePrev(id) : ""; if (!h) return ""; const rec = sg && sg.shape === id; return `<button type="button" class="shp-card${(c.shape === id && c.view === "shape") || (sh.only && !c.shape && !c.view) ? " on" : ""}" data-action="${act}" data-kind="${esc(kid)}" data-id="${esc(c.id)}" data-shape="${esc(id)}" style="${rec ? "border:2px solid " + ROSE + ";" : ""}"><div class="shp-prev rpt-v5" style="pointer-events:none;">${h}</div><div class="shp-nm">${esc(sh.name)}${rec ? " — مقترح" : ""}</div></button>`; }).filter(Boolean).slice(0, c.max || 8);
     return `<div class="hint" style="margin-bottom:4px;">لا توجد بيانات مُدخلة في هذه الأقسام بعد، فهذه أمثلة توضيحية للشكل فقط (ليست من بياناتك). المقترح: <b>${esc(sg ? sg.label : "")}</b>${sg ? " — " + esc(sg.why) : ""}.</div>${cs0.length ? `<div class="shp-grid" style="margin-bottom:10px;">${cs0.join("")}</div>` : ""}`;
   }
-  const order = [...new Set([secs[0] === "challenges" ? "dflt_towers" : (secs[0] === "kpiDeviation" || secs[0] === "kpi") ? "dflt_kpi" : null, (sg || {}).shape, "hbars", "bars", "t3", "bul", "num", "check", "tlv", "pie", "stack"].concat(c.max ? Object.keys(SHAPES_LIB).filter((k) => { const v = SHAPES_LIB[k]; return v && !v.live && v.cat !== "photo" && v.cat !== "_auto"; }) : []).filter(Boolean))];
+  const order = [...new Set([secs[0] === "challenges" ? "dflt_towers" : (secs[0] === "kpiDeviation" || secs[0] === "kpi") ? "dflt_kpi" : null, (sg || {}).shape, "hbars", "bars", "t3", "bul", "num", "check", "tlv", "pie", "stack"].concat(c.max ? Object.keys(SHAPES_LIB).filter((k) => { const v = SHAPES_LIB[k]; return v && !libHidden("shape:" + k) && !v.live && v.cat !== "photo" && v.cat !== "_auto"; }) : []).filter(Boolean))];
   const cards = order.map((id) => {
     const sh = SHAPES_LIB[id]; if (!sh) return ""; if (sh.only && sh.only !== secs[0]) return "";
     const h = shapeRender(id, { auto: true }, { sectionId: secs[0], items, label: c.title || "", dash: true });
@@ -5183,7 +5234,7 @@ function dashCCEditorHtml(kid) {
   if (kid === "admin") return "";
   const cards = dashCC(kid);
   const secs = (SECTIONS || []).filter((x) => x.id !== "review");
-  const shapes = Object.entries(SHAPES_LIB).filter(([, v]) => !v.live && v.cat !== "photo");
+  const shapes = Object.entries(SHAPES_LIB).filter(([k_, v]) => !libHidden("shape:" + k_) && !v.live && v.cat !== "photo");
   const chip = (on, attrs, label) => `<button type="button" class="flt-chip${on ? " on" : ""}" ${attrs}>${esc(label)}</button>`;
   const views = [["report", "حسب شكل القسم"], ["kpi", "أرقام كبيرة"], ["seq", "متتابعة"], ["two", "عمودان"], ["table", "جدول واحد"]];
   return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:12px 14px;margin-bottom:12px;">
@@ -5242,11 +5293,11 @@ function tvOnly(html) {
 }
 function tvOptionsHtml(cur, first) {
   const cats = (typeof SHP_CATS !== "undefined" ? SHP_CATS : []);
-  const grp = cats.map(([cid, cn]) => { const l = Object.entries(SHAPES_LIB).filter(([, v]) => v.cat === cid && !v.live && v.cat !== "photo"); return l.length ? `<optgroup label="${esc(cn)}">${l.map(([id, v]) => `<option value="shape:${esc(id)}" ${cur === "shape:" + id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>` : ""; }).join("");
+  const grp = cats.map(([cid, cn]) => { const l = Object.entries(SHAPES_LIB).filter(([k_, v]) => !libHidden("shape:" + k_) && v.cat === cid && !v.live && v.cat !== "photo"); return l.length ? `<optgroup label="${esc(cn)}">${l.map(([id, v]) => `<option value="shape:${esc(id)}" ${cur === "shape:" + id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>` : ""; }).join("");
   return `<option value="">${esc(first)}</option><option value="chart" ${cur === "chart" ? "selected" : ""}>رسم + زر الجدول</option><option value="both" ${cur === "both" ? "selected" : ""}>رسم وجدول</option>${grp}`;
 }
 /* ===== شكل كل قسم: اختيار واحد لكل قسم يسري على التقارير واللوحات كلها، وكل حساب تظهر فيه بياناته ===== */
-function secShapeMap() { return (dashConfig() || {})._secShapes || {}; }
+function secShapeMap() { return {}; } // b144: بطاقة «شكل كل قسم» القديمة حُذفت — الاختيار الآن من بطاقة «رسوم وجداول التقارير» (وأشكالها القديمة صارت ضمن قائمة الرسم)
 function rptShapeOf(secs) { return (secs || []).includes("kpi") ? "" : secShapeOf(secs); } // المؤشرات في التقارير جدول فقط، والرسم في اللوحة
 function secShapeOf(secs) { if ((secs || []).includes("kpi")) return ""; const m = secShapeMap(); for (const id of (secs || [])) { if (m[id]) return m[id]; } return ""; }
 function secShapesCardHtml() {
@@ -5267,7 +5318,7 @@ function vwPickerHtml(cur, act, attrs, secs, ctxId) {
   const cats = (typeof SHP_CATS !== "undefined" ? SHP_CATS : []).filter(([cid]) => cid !== "photo" && Object.values(SHAPES_LIB).some((v) => v.cat === cid && !v.live));
   const cat = (S.ui.vwCat && cats.some(([c]) => c === S.ui.vwCat)) ? S.ui.vwCat : (cats[0] || [""])[0];
   const b = (val, label) => `<button type="button" class="flt-chip${sel === val ? " on" : ""}" data-action="vw-pend" data-ctx="${esc(ctxId)}" data-val="${esc(val)}">${esc(label)}</button>`;
-  const list = Object.entries(SHAPES_LIB).filter(([, v]) => v.cat === cat && !v.live);
+  const list = Object.entries(SHAPES_LIB).filter(([k_, v]) => !libHidden("shape:" + k_) && v.cat === cat && !v.live);
   const rows = list.map(([id, v]) => { let h = ""; if (items.length) { try { h = shapeRender(id, { auto: true }, { sectionId: secs[0], items, label: "", dash: true }); } catch (e) { h = ""; } } return { id, v, h, real: !!h }; });
   rows.forEach((r) => { if (!r.h) r.h = shpSamplePrev(r.id); });
   rows.sort((a, b) => (b.real ? 1 : 0) - (a.real ? 1 : 0));
@@ -9705,8 +9756,8 @@ function rmPanelHtml0(st) {
           <button type="button" class="rm-pill${hid ? "" : " on"}" data-action="rm-hide" data-key="${esc(c.key)}" aria-pressed="${!hid}">${hid ? "مخفي" : "ظاهر"}</button>
         </div>
         
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 0;"><span class="rm-hint" style="margin:0;">العرض في التقرير:</span>${[["", "الكل"], ["table", "جدول"], ["nums", "أرقام"], ["chart", "رسم"]].map(([v, l]) => `<button type="button" class="rm-pill${((d.secView || {})[c.key] || "") === v ? " on" : ""}" data-action="rm-sv" data-key="${esc(c.key)}" data-val="${v}" aria-pressed="${((d.secView || {})[c.key] || "") === v}">${l}</button>`).join("")}</div>
-        ${(() => { const secs0 = c.sections || (c.section ? [c.section] : []); const sg = shpSuggestFor(secs0); if (!sg) return ""; const tv0 = String((d.tv || {})[c.key] || ""), chosen = tv0.indexOf("shape:") === 0 ? (SHAPES_LIB[tv0.slice(6)] || {}).name : ""; return `<div class="rm-hint" style="margin:4px 0 0;">الرسم المختار: <b>${esc(chosen || "الافتراضي (" + sg.label + ")")}</b> <button type="button" class="rm-link" data-action="rm-prev" data-key="${esc(c.key)}">${st.prev === c.key ? "إغلاق المكتبة ▴" : "اختاري من المكتبة ▾"}</button></div>${st.prev === c.key ? dashCCCandidatesHtml("ch", { id: c.key, secs: secs0, title: "" }, "rm-chshape") : ""}`; })()}
+        ${rpxCov(c) ? `<div class="rm-hint" style="margin:6px 0 0;">الرسم والجدول لهذا القسم يُضبطان من بطاقة «رسوم وجداول التقارير» (الأعلى)، والأشكال من «مكتبة رسوم التقارير».</div>` : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 0;"><span class="rm-hint" style="margin:0;">العرض في التقرير:</span>${[["", "الكل"], ["table", "جدول"], ["nums", "أرقام"], ["chart", "رسم"]].map(([v, l]) => `<button type="button" class="rm-pill${((d.secView || {})[c.key] || "") === v ? " on" : ""}" data-action="rm-sv" data-key="${esc(c.key)}" data-val="${v}" aria-pressed="${((d.secView || {})[c.key] || "") === v}">${l}</button>`).join("")}</div>`}
+        ${(() => { const secs0 = c.sections || (c.section ? [c.section] : []); const sg = shpSuggestFor(secs0); if (!sg || rpxCov(c)) return ""; const tv0 = String((d.tv || {})[c.key] || ""), chosen = tv0.indexOf("shape:") === 0 ? (SHAPES_LIB[tv0.slice(6)] || {}).name : ""; return `<div class="rm-hint" style="margin:4px 0 0;">الرسم المختار: <b>${esc(chosen || "الافتراضي (" + sg.label + ")")}</b> <button type="button" class="rm-link" data-action="rm-prev" data-key="${esc(c.key)}">${st.prev === c.key ? "إغلاق المكتبة ▴" : "اختاري من المكتبة ▾"}</button></div>${st.prev === c.key ? dashCCCandidatesHtml("ch", { id: c.key, secs: secs0, title: "" }, "rm-chshape") : ""}`; })()}
         ${isUnit && c.sections ? `<button type="button" class="rm-link" data-action="rm-cols" data-key="${esc(c.key)}">${open ? "إخفاء حقول الفصل ▴" : "حقول الفصل لكل حساب ▾"}</button>${colsHtml}` : ""}
         ${c.custom ? `<button type="button" class="rm-link" data-action="rm-cols" data-key="${esc(c.key)}">${st.openCols === c.key ? "إغلاق الإعداد ▴" : "إعداد الفصل (القسم والحقول) ▾"}</button>${st.openCols === c.key ? rmCustomChapterEditor(c.custom) : ""}` : ""}
       </div>`;
@@ -10034,7 +10085,7 @@ function renderSiteSettings() {
   return t.innerHTML;
 }
 function renderSiteSettingsInner() {
-  const stTab = S.ui.siteTab || "look";
+  const stTab = (S.ui.siteTab && S.ui.siteTab !== "dash") ? S.ui.siteTab : "look";
   const stH = (t) => (t === stTab ? "" : "display:none;");
   const current = S.siteSettings || dataStore.getSiteSettings();
   const theme = themeOf(current);
@@ -10061,7 +10112,7 @@ function renderSiteSettingsInner() {
   <div class="page-wrap"><div class="page-inner">
     ${topBarHtml({ title: "إعدادات الموقع", subtitle: "تخصيص هوية الموقع — الألوان، الشعار، البانر، والعبارات. التغيير يظهر فورًا هنا، ولازم الضغط على \"حفظ\" ليصير دائمًا" })}
 
-    ${(() => { const T = [["look", "المظهر"], ["brand", "الشعار والشريط"], ["dash", "لوحة المعلومات"], ["page", "قالب الصفحة"], ["report", "خيارات التقرير"], ["archive", "الأرشفة وDrive"]]; return `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${stTab === id ? " on" : ""}" data-action="site-tab" data-tab="${id}" data-st-btn="${id}">${l}</button>`).join("")}</div>`; })()}
+    ${(() => { const T = [["look", "المظهر"], ["brand", "الشعار والشريط"], ["page", "قالب الصفحة"], ["report", "خيارات التقرير"], ["archive", "الأرشفة وDrive"]]; return `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${stTab === id ? " on" : ""}" data-action="site-tab" data-tab="${id}" data-st-btn="${id}">${l}</button>`).join("")}</div>`; })()}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start;">
     <div data-st="look" style="${stH("look")}grid-column:1/-1;">
       <div class="hint" style="margin-bottom:10px;">اضغطي على المربع الملوّن لتغيير اللون، أو اكتبي الرمز. التغيير يظهر فورًا ولازم «حفظ».</div>
@@ -10121,9 +10172,12 @@ function renderSiteSettingsInner() {
     </div>
 
     <div class="card" data-st="report" style="${stH("report")}margin-bottom:16px;">
-      <div class="subhead" style="margin-top:0;">المسودات لإدارة التعليم النسائي</div>
+      <div class="subhead" style="margin-top:0;">المسودات والتقرير النهائي</div><div class="subhead" style="margin-top:4px;font-size:13px;">المسودات لإدارة التعليم النسائي</div>
       <div class="hint" style="margin-bottom:10px;">افتراضيًا ما ترى إدارة التعليم النسائي إلا التقارير اللي وصلت لمرحلتها. شغّلي المفتاح لتظهر لها كل التقارير بما فيها المسودات. يطبَّق على إدارة التعليم النسائي فقط، ولا يغيّر أي بيانات.</div>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-action="sd-exec" ${(theme && theme.showDraftsExec) ? "checked" : ""} /> إظهار المسودات لإدارة التعليم النسائي</label>
+      <div class="subhead" style="margin-top:16px;">التقرير النهائي للإدارة</div>
+      <div class="hint" style="margin-bottom:10px;">يحدد ما يدخل في التقرير الإداري النهائي نفسه: المعتمد والمكتمل فقط، أو يُفتح مؤقتًا فتظهر فيه التقارير غير المعتمدة. مفتاح مستقل عن مفتاح المسودات أعلاه.</div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-action="agg-open" ${(theme && theme.finalShowAll) ? "checked" : ""} /> فتح التقرير النهائي للتقارير غير المعتمدة (مؤقتًا)</label>
     </div>
 
     <div class="card" data-st="look" style="${stH("look")}margin-bottom:16px;">
@@ -10276,7 +10330,6 @@ function renderSiteSettingsInner() {
     </div>
 
 
-    <div data-st="dash" style="${stH("dash")}">${dashSettingsCardHtml()}</div>
     <div data-st="page" style="${stH("page")}">${pageTplCardHtml()}</div>
     <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}${evMigCardHtml()}${indMergeCardHtml()}</div>
 
@@ -17165,13 +17218,13 @@ function rmChaptersLibHtml() {
 function rptLevelLibHtml() {
   try {
     const d = rptSettings("final"), on = !!(((S.siteSettings || {}).theme || {}).finalShowAll);
-    const sw = `<div style="background:#fbf3e6;border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><span style="flex:1;min-width:220px;font-size:12.5px;line-height:1.8;"><b>التقرير النهائي للإدارة:</b> ${on ? "مفتوح الآن، وتظهر فيه التقارير غير المعتمدة (مؤقتًا)." : "مغلق، ولا يظهر فيه إلا المعتمد والمكتمل."}</span><button type="button" class="rm-pill ${on ? "on" : ""}" data-action="agg-open">${on ? "إغلاقه (المعتمد فقط)" : "فتح غير المعتمد مؤقتًا"}</button></div>`;
+    const sw = ""; // b146: المفتاحان انتقلا إلى «إعدادات الموقع ← المسودات والتقرير النهائي»
     return sw + rptLevelTableHtml(d, aggChapterDefs(d), true);
   } catch (e) { return ""; }
 }
 function dashShapesPanelHtml() {
   const dm = (dashConfig() || {})._dashShapes || {};
-  const shp = Object.entries(SHAPES_LIB).filter(([, v]) => !v.live && v.cat !== "photo" && v.cat !== "_auto");
+  const shp = Object.entries(SHAPES_LIB).filter(([k_, v]) => !libHidden("shape:" + k_) && !v.live && v.cat !== "photo" && v.cat !== "_auto");
   const cats = (typeof SHP_CATS !== "undefined" ? SHP_CATS : []);
   const grp = cats.map(([cid, cn]) => { const l = shp.filter(([, v]) => v.cat === cid); return l.length ? `<optgroup label="${esc(cn)}">${l.map(([id, v]) => `<option value="shape:${id}">${esc(v.name)}</option>`).join("")}</optgroup>` : ""; }).join("");
   const rows = dashFieldSecIds(true).map((id) => { const cur = dm[id] || ""; const opt = (v, l) => `<option value="${v}"${cur === v ? " selected" : ""}>${l}</option>`;
@@ -17181,14 +17234,17 @@ function dashShapesPanelHtml() {
   return `<details class="card" style="margin-bottom:14px;" open><summary style="font-weight:800;cursor:pointer;">🎛️ شكل الأقسام وحقولها في لوحة المعلومات</summary><div class="hint" style="margin-top:6px;">اختاري لكل قسم شكله في اللوحات فقط (لا يغيّر التقارير). يُحفظ ويظهر في اللوحة على طول.</div>${rows}</details>`;
 }
 function renderShapesLibraryPage() {
-  const cat = S.ui.shpCat || "";
-  const tabs = [["", "الكل"], ...SHP_CATS].map(([id, n]) => `<button type="button" class="flt-chip${cat === id ? " on" : ""}" data-action="shp-cat" data-cat="${id}">${n}</button>`).join("");
-  const list = Object.entries(SHAPES_LIB).filter(([, s]) => !cat || s.cat === cat);
+  const T = [["dash", "لوحة المعلومات"], ["rep", "أقسام التقرير"], ["rpx", "رسوم وجداول التقارير"], ["lib", "مكتبة الأشكال"]];
+  const cur = T.some((x) => x[0] === S.ui.dzTab) ? S.ui.dzTab : "dash", sh = (t) => (t === cur ? "" : "display:none;");
+  const tabs = `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${cur === id ? " on" : ""}" data-action="dz-tab" data-tab="${id}" data-dz-btn="${id}">${l}</button>`).join("")}</div>`;
   return `<div class="page-wrap"><div class="page-inner">
-    ${topBarHtml({ title: "تصميم اللوحات والتقارير", subtitle: `${Object.keys(SHAPES_LIB).length} شكلًا — للاستعراض وضبط شكل كل قسم.`, right: "" })}
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px;">${tabs}</div>
-    ${S.isAdmin ? syncBannerHtml() + secShapesCardHtml() + rpxCardHtml() + rmChaptersLibHtml() + rptLevelLibHtml() : ""}
-    <div class="shp-grid">${list.map(([id, s]) => `<div class="shp-card" style="cursor:default;"><div class="shp-prev rpt-v5">${shapeRender(id, s.sample, { demo: true })}</div><div class="shp-nm">${esc(s.name)}</div></div>`).join("")}</div>
+    ${topBarHtml({ title: "تصميم اللوحات والتقارير", subtitle: "لوحة المعلومات، وأقسام التقرير، والرسوم والجداول، ومكتبة الأشكال — كل شيء في تبويب.", right: "" })}
+    ${tabs}
+    ${S.isAdmin ? syncBannerHtml() : ""}
+    <div data-dz="dash" style="${sh("dash")}">${S.isAdmin ? dashSettingsCardHtml() : ""}</div>
+    <div data-dz="rep" style="${sh("rep")}">${S.isAdmin ? rmChaptersLibHtml() + rptLevelLibHtml() : ""}</div>
+    <div data-dz="rpx" style="${sh("rpx")}">${S.isAdmin ? rpxCardHtml() : ""}</div>
+    <div data-dz="lib" style="${sh("lib")}"><div class="card" style="padding:12px 14px;"><div style="font-weight:800;font-size:14px;">🗂️ مكتبة الأشكال</div><div class="rm-hint" style="margin:6px 0;">تختارين منها ما تبقينه وما تخفينه من الرسوم والجداول، وتشاهدينها ببيانات كل قسم.</div><button type="button" class="pill-btn" data-action="lib-open">فتح «مكتبة رسوم التقارير» ←</button></div></div>
   </div></div>`;
 }
 function shapePickerHtml(target) {
@@ -19301,6 +19357,16 @@ function attachClickListener() {
         cfg[ds.kind] = { ...k0, secShape: ss };
         S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
       }
+      case "dz-tab": {
+        S.ui.dzTab = ds.tab;
+        document.querySelectorAll("[data-dz]").forEach((el) => { el.style.display = el.getAttribute("data-dz") === ds.tab ? "" : "none"; });
+        document.querySelectorAll("[data-dz-btn]").forEach((b) => { b.classList.toggle("on", b.getAttribute("data-dz-btn") === ds.tab); });
+        break;
+      }
+      case "lib-toggle": { libToggle(ds.key); render(); break; }
+      case "lib-bulk": { libSetMany(String(ds.keys || "").split(",").filter(Boolean), !!ds.hide); render(); break; }
+      case "lib-sec": { S.ui.libSec = ds.sec; render(); break; }
+      case "lib-open": { S.view = "rpx-library"; render(); break; }
       case "rpx-card": { S.ui.rpxCard = !S.ui.rpxCard; break; }
       case "rpx-gal": { const k = ds.sec + "|" + ds.kind; S.ui.rpxGal = S.ui.rpxGal === k ? "" : k; break; }
       case "rpx-pick": { rpxSave(ds.sec, ds.kind, ds.id); break; }
