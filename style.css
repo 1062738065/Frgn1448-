@@ -1897,3 +1897,7 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
 .rg-ph{aspect-ratio:4/3!important;border-radius:14px!important;border:1px solid var(--rpt-line,#ecdfe3)}
 .rg-scope .rg-eg{margin-bottom:12px}
 @media print{.rg-gal{grid-template-columns:repeat(3,1fr)!important}.rg-gal1{grid-template-columns:minmax(240px,60%)!important}}
+
+/* b154 */
+.agg-un{display:inline-block;background:var(--rpt-t1,#f1e3e8);color:var(--rpt-burgundy,#7a1f3d);border-radius:99px;padding:1px 10px;font-size:10.5px;font-weight:800;margin-bottom:3px}
+.rg-gal.rg-gal1{max-width:420px}.rg-gal.rg-gal1 .rg-ph{width:100%}
