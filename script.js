@@ -3989,25 +3989,36 @@ function dashSecShapesPickHtml(kid) {
 }
 
 /* ===== b139: رسوم وجداول التقارير (كل الأشكال، اختيار لكل قسم) ===== */
+const RPX_SEC_IDS = ["challenges", "recommendations", "strengths", "improvement", "initiatives", "impact", "nextplan", "programs", "tools", "analysis", "evidence"];
+const RPX_SCHEMA = { analysis: "analysisComparisons" };
+const RPX_KEEP = ["analysis"];
 const RPX_PAL = ["#6b2337", "#c9a45c", "#2f7a52", "#3b5b8c", "#a3405e", "#8a7279"];
 const RPX_LV = { hi: ["عالية", "#b3354f", "#fbe6ea"], md: ["متوسطة", "#a9822f", "#f8efd9"], lo: ["منخفضة", "#2f7a52", "#e3f2ea"] };
-const RPX_CATLBL = { challenges: "المجال", recommendations: "الجهة المسؤولة", strengths: "المجال", improvement: "سهولة التنفيذ", initiatives: "المرحلة", impact: "نوع الأثر", nextplan: "الشهر" };
-const RPX_NAMES = { challenges: "الصعوبات والتحديات", recommendations: "التوصيات", strengths: "نقاط القوة", improvement: "فرص التحسين", initiatives: "المبادرات والممارسات النوعية", impact: "الأثر والإنجازات", nextplan: "خطة الفترة القادمة" };
+const RPX_CATLBL = { challenges: "المجال", recommendations: "الجهة المسؤولة", strengths: "المجال", improvement: "سهولة التنفيذ", initiatives: "المرحلة", impact: "نوع الأثر", nextplan: "الشهر", programs: "حالة التنفيذ", tools: "نوع الأداة", analysis: "الحكم", evidence: "نوع الشاهد" };
+const RPX_NAMES = { challenges: "الصعوبات والتحديات", recommendations: "التوصيات", strengths: "نقاط القوة", improvement: "فرص التحسين", initiatives: "المبادرات والممارسات النوعية", impact: "الأثر والإنجازات", nextplan: "خطة الفترة القادمة", programs: "الأعمال والبرامج", tools: "أدوات القياس", analysis: "تحليل النتائج", evidence: "الشواهد والمرفقات" };
 const rpxH = (s) => esc(String(s == null ? "" : s));
 function rpxCfg() { try { return (dashConfig() || {})._rpx || {}; } catch (e) { return {}; } }
 function rpxOn(sid) { const c = rpxCfg()[sid]; return !!(c && (c.chart || c.table)); }
-function rpxCat(sid, it) { const c = it.chips || []; let v = ""; if (sid === "challenges") v = it.sub; else if (sid === "recommendations") v = it.owner; else if (sid === "strengths" || sid === "impact") v = (c[0] || [])[1]; else if (sid === "improvement") v = (c[2] || [])[1] || it.lvl; else if (sid === "initiatives") v = it.stageLbl; else if (sid === "nextplan") v = it.month; return String(v || "").trim() || "غير محدد"; }
+function rpxCat(sid, it) { if (it._cat != null) return String(it._cat).trim() || "غير محدد"; const c = it.chips || []; let v = ""; if (sid === "challenges") v = it.sub; else if (sid === "recommendations") v = it.owner; else if (sid === "strengths" || sid === "impact") v = (c[0] || [])[1]; else if (sid === "improvement") v = (c[2] || [])[1] || it.lvl; else if (sid === "initiatives") v = it.stageLbl; else if (sid === "nextplan") v = it.month; return String(v || "").trim() || "غير محدد"; }
 function rpxDetails(sid, x) {
   const out = []; try {
-    let fields = []; try { fields = rptVisibleFields(sid) || []; } catch (e) { fields = ((SECTION_FIELD_SCHEMAS[sid] || {}).fields) || []; }
-    const first = fields.find((f) => /^(name|title|text)$/.test(f.id));
+    let fields = []; const ssid = RPX_SCHEMA[sid] || sid; try { fields = rptVisibleFields(ssid) || []; } catch (e) { fields = ((SECTION_FIELD_SCHEMAS[ssid] || {}).fields) || []; } if (!fields.length) fields = ((SECTION_FIELD_SCHEMAS[ssid] || {}).fields) || [];
+    const first = fields.find((f) => /^(name|title|text|topic)$/.test(f.id));
     fields.forEach((f) => { if (f === first) return; let v = ""; try { v = schemaFieldText(x[f.id]).trim(); } catch (e) { v = String(x[f.id] == null ? "" : x[f.id]).trim(); } if (!v) return; if (/^\d{4}-\d{2}-\d{2}/.test(v)) { const d = sdDateFields(v).date; if (d) v = d; } out.push([f.label || f.id, v]); });
   } catch (e) {}
   return out;
 }
+function rpxMapNew(sid, x, unit) {
+  const T = (v) => String(v == null ? "" : v).trim();
+  if (sid === "programs") { const n = +x.actualBeneficiaries || 0; return { t: T(x.name) || T(x.workType), unit, _cat: T(x.executionStatus), num: n || null, chips: [], rows: [] }; }
+  if (sid === "tools") return { t: T(x.name), unit, _cat: T(x.toolType), chips: [], rows: [] };
+  if (sid === "evidence") return { t: T(x.name), unit, _cat: T(x.evidenceType), chips: [], rows: [] };
+  if (sid === "analysis") return { t: T(x.topic), unit, _cat: T(x.judgment), chips: [], rows: [] };
+  return null;
+}
 function rpxItems(sid, ents) {
-  const sc = SECTION_FIELD_SCHEMAS[sid]; if (!sc) return []; const out = [];
-  (ents || []).forEach((e) => { const r = e && e.report; const d = r && r.sections && r.sections[sid] && r.sections[sid].data; const arr = d && d[sc.arrayKey]; if (Array.isArray(arr)) arr.filter((x) => x && typeof x === "object" && rptHasValue(x)).forEach((x) => { const it = sdMapRow(sid, x, (e.unit && e.unit.name) || ""); if (it.t) { it.det = rpxDetails(sid, x); out.push(it); } }); });
+  const sc = SECTION_FIELD_SCHEMAS[RPX_SCHEMA[sid] || sid]; if (!sc) return []; const out = [];
+  (ents || []).forEach((e) => { const r = e && e.report; const d = r && r.sections && r.sections[sid] && r.sections[sid].data; const arr = d && d[sc.arrayKey]; if (Array.isArray(arr)) arr.filter((x) => x && typeof x === "object" && rptHasValue(x)).forEach((x) => { const un = (e.unit && e.unit.name) || "", it = rpxMapNew(sid, x, un) || sdMapRow(sid, x, un); if (it.t) { it.det = rpxDetails(sid, x); out.push(it); } }); });
   if (sid === "nextplan") sdFinishMonths(out);
   out.forEach((it) => { it.cat = rpxCat(sid, it); });
   if (out.some((i) => i.lv)) { const rk = { hi: 0, md: 1, lo: 2, "": 3 }; return out.map((it, i) => [it, i]).sort((a, b) => (rk[a[0].lv || ""] - rk[b[0].lv || ""]) || (a[1] - b[1])).map((x) => x[0]); }
@@ -4138,12 +4149,12 @@ function rpxTableHtml(sid, its, id) { if (!its.length) return ""; try { const k 
 function rpxLatest(ents) { const best = new Map(); (ents || []).filter((e) => e && e.unit && e.report).forEach((e) => { const k = e.unit.id, t = Number(e.report.updatedAt || e.report.createdAt || 0), c = best.get(k); if (!c || t >= c.t) best.set(k, { e, t }); }); return [...best.values()].map((x) => x.e); }
 function rpxApplyChapter(h, secs, ents) {
   try {
-    if (!secs || secs.length !== 1) return h; const sid = secs[0]; if (SD_SEC_IDS.indexOf(sid) === -1 || !rpxOn(sid)) return h;
+    if (!secs || secs.length !== 1) return h; const sid = secs[0]; if (RPX_SEC_IDS.indexOf(sid) === -1 || !rpxOn(sid)) return h;
     const its = rpxItems(sid, rpxLatest(ents)); if (!its.length) return h; const cf = rpxCfg()[sid] || {};
     const ch = cf.chart ? rpxChartHtml(sid, its, cf.chart) : "", tb = cf.table ? rpxTableHtml(sid, its, cf.table) : "";
     if (!ch && !tb) return h;
     const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (!b) return h;
-    if (tb) b.innerHTML = ch + tb; else b.insertAdjacentHTML("afterbegin", ch);
+    if (RPX_KEEP.indexOf(sid) !== -1) b.insertAdjacentHTML("beforeend", ch + tb); else if (tb) b.innerHTML = ch + tb; else b.insertAdjacentHTML("afterbegin", ch);
     return root.innerHTML;
   } catch (e) { return h; }
 }
@@ -4152,10 +4163,10 @@ function rpxAllEnts() { try { return (S.units || []).filter((u) => u.status === 
 function rpxCardHtml() {
   if (!S.isAdmin) return "";
   const cfg = rpxCfg(), ents = rpxLatest(rpxAllEnts()), open = !!S.ui.rpxCard, gal = S.ui.rpxGal || "";
-  const n = SD_SEC_IDS.filter((s) => rpxOn(s)).length;
+  const n = RPX_SEC_IDS.filter((s) => rpxOn(s)).length;
   let body = "";
   if (open) {
-    body = SD_SEC_IDS.map((sid) => {
+    body = RPX_SEC_IDS.map((sid) => {
       const its = rpxItems(sid, ents), c = cfg[sid] || {};
       const cl = its.length ? rpxChartList(sid, its) : [], tl = its.length ? rpxTableList(sid, its) : [];
       const opt = (arr, cur) => `<option value="">— كما هو الآن —</option>${arr.map(([v, l]) => `<option value="${v}"${cur === v ? " selected" : ""}>${rpxH(l)}</option>`).join("")}`;
@@ -4170,12 +4181,36 @@ function rpxCardHtml() {
       return `<div style="border-top:1px solid #eadde2;padding:12px 0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:13.5px;flex:1">${rpxH(RPX_NAMES[sid])}</b><span style="font-size:11.5px;color:#8a7279">${its.length ? its.length + " بند" : "لا توجد بيانات بعد"}</span></div>${its.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap">${selc("chart", cl, c.chart || "")}${selc("table", tl, c.table || "")}</div>${g}${cur}` : `<div class="rm-hint">أدخلي بيانات في هذا القسم ليظهر هنا شكله.</div>`}</div>`;
     }).join("");
   }
-  return `<div class="card" style="margin-bottom:12px;padding:12px 14px;"><div data-action="rpx-card" style="cursor:pointer;font-weight:800;font-size:14px;">📊 رسوم وجداول التقارير لكل قسم — اختاري الشكل وشاهديه ببياناتك <span style="font-weight:600;color:#8a7c80;font-size:12px;">(${n} من ${SD_SEC_IDS.length} مضبوط)</span></div>${open ? `<div class="rm-hint" style="margin:8px 0;">في التقرير النهائي يجمع الرسم والجدول كل الوحدات (الجدول يعرض كل البنود)، وفي تقارير الوحدات يعرض بنود الوحدة. القسم الذي تتركينه «كما هو الآن» لا يتغيّر.</div>${body}` : ""}</div>`;
+  return `<div class="card" style="margin-bottom:12px;padding:12px 14px;"><div data-action="rpx-card" style="cursor:pointer;font-weight:800;font-size:14px;">📊 رسوم وجداول التقارير لكل قسم — اختاري الشكل وشاهديه ببياناتك <span style="font-weight:600;color:#8a7c80;font-size:12px;">(${n} من ${RPX_SEC_IDS.length} مضبوط)</span></div>${open ? `<div class="rm-hint" style="margin:8px 0;">في التقرير النهائي يجمع الرسم والجدول كل الوحدات (الجدول يعرض كل البنود)، وفي تقارير الوحدات يعرض بنود الوحدة. القسم الذي تتركينه «كما هو الآن» لا يتغيّر.</div>${body}` : ""}</div>`;
 }
 function rpxSave(sec, kind, val) {
   if (!S.isAdmin) return; const cfg = JSON.parse(JSON.stringify(dashConfig())); cfg._rpx = cfg._rpx || {}; const c = cfg._rpx[sec] = cfg._rpx[sec] || {};
   if (val) c[kind] = val; else delete c[kind]; if (!c.chart && !c.table) delete cfg._rpx[sec];
   S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+}
+/* أقسام مجمَّعة في فصل واحد (مثل: القوة والتحديات والفرص): كل قسم مضبوط يُستبدل بالرسم والجدول المختارين */
+function rpxGroupHtml(c, title, ents, multi, ctxwrap) {
+  try {
+    const secs = c.sections || []; if (!secs.some((x) => RPX_SEC_IDS.indexOf(x) !== -1 && rpxOn(x))) return "";
+    const cf = rpxCfg(); let body = "";
+    secs.forEach((sid) => {
+      const section = (SECTIONS || []).find((x) => x.id === sid); if (!section) return;
+      const normal = () => ents.map((e) => {
+        if (!sectionHasData(e.report, sid)) return "";
+        const run = () => { if (RPT_CTX) RPT_CTX.section = sid; const h = sectionBodyOnly(section, e.report.sections && e.report.sections[sid], e.report); if (RPT_CTX) RPT_CTX.section = null; return h; };
+        return (multi ? `<div class="rpt-subheading agg-unit-h">${esc(e.unit.name)}</div>` : "") + (ctxwrap ? ctxwrap(e, run) : run());
+      }).join("");
+      let inner = "";
+      if (RPX_SEC_IDS.indexOf(sid) !== -1 && rpxOn(sid)) {
+        const its = rpxItems(sid, rpxLatest(ents)); if (!its.length) return;
+        const k = cf[sid] || {}, ch = k.chart ? rpxChartHtml(sid, its, k.chart) : "", tb = k.table ? rpxTableHtml(sid, its, k.table) : "";
+        inner = (ch || tb) ? ch + (tb || normal()) : normal();
+      } else inner = normal();
+      if (!inner) return;
+      body += `<div class="rpt-subheading">${esc(section.label)}</div>` + inner;
+    });
+    return body ? execChapterHtml(0, rptIcon(c.icon), title, body) : "";
+  } catch (e) { return ""; }
 }
 
 const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"]];
@@ -8757,7 +8792,11 @@ function rptOrdered(defs, s) {
   const keys = defs.map((d) => d.key);
   const ord = (s.order || []).filter((k) => keys.includes(k));
   keys.forEach((k) => { if (!ord.includes(k)) { const ci = k === "challengesChart" ? ord.indexOf("closing") : -1; if (ci >= 0) ord.splice(ci, 0, k); else if (k === "evidenceReg" && ord.includes("impact")) ord.splice(ord.indexOf("impact") + 1, 0, k); else if (k === "evidenceReg" && ord.includes("approval")) ord.splice(ord.indexOf("approval"), 0, k); else ord.push(k); } });
-  return ord.map((k) => defs.find((d) => d.key === k));
+  let out = ord.map((k) => defs.find((d) => d.key === k));
+  { const tail = ["stats", "yearCompare"], isEnd = (d) => d && (d.key === "closing" || d.key === "approval"); // b143: الإحصاءات والمقارنة بالفترات السابقة في آخر التقرير قبل الاعتماد
+    const mv = out.filter((d) => d && tail.indexOf(d.key) !== -1).sort((a, b) => tail.indexOf(a.key) - tail.indexOf(b.key));
+    if (mv.length && out.some(isEnd)) { out = out.filter((d) => !(d && tail.indexOf(d.key) !== -1)); const at = out.findIndex(isEnd); out.splice(at, 0, ...mv); } }
+  return out;
 }
 function rptChapterTitle(def, s) { return ((s.titles || {})[def.key] || "").trim() || def.title; }
 function rptPageDims(s) { const z = rptSizeOf(s.size) || rptSizeOf("A4"); const d = [Number(z.w), Number(z.h)]; return s.orient === "landscape" ? [d[1], d[0]] : d; }
@@ -9272,7 +9311,8 @@ function aggUnitStylePages(data) {
   const out = [];
   chs.forEach((c) => {
     const secs = c.sections || [c.key], parts = [];
-    if (secs.length === 1 && !c.group && SD_SEC_IDS.indexOf(secs[0]) !== -1 && rpxOn(secs[0])) { try { const h0 = execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), ""), h1 = rpxApplyChapter(h0, secs, ents); if (h1 !== h0) { out.push(h1); return; } } catch (e) {} }
+    if (c.group && secs.some((x) => rpxOn(x))) { try { const gh = rpxGroupHtml(c, rptChapterTitle(c, us), ents, ents.length > 1, (e, run) => rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: e.unit.id }, run)); if (gh) { out.push(gh); return; } } catch (e) {} }
+    if (secs.length === 1 && !c.group && RPX_SEC_IDS.indexOf(secs[0]) !== -1 && RPX_KEEP.indexOf(secs[0]) === -1 && rpxOn(secs[0])) { try { const h0 = execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), ""), h1 = rpxApplyChapter(h0, secs, ents); if (h1 !== h0) { out.push(h1); return; } } catch (e) {} }
     if (c.key === "kpi" && !c.group) {
       const kb = indOnePageBody(ents);
       if (kb) { const h = rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: ents[0].unit.id }, () => reportChapterHtml(rptIcon(c.icon), rptChapterTitle(c, us), secs, ents[0].report, "")); const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (b) { b.innerHTML = kb; out.push(root.innerHTML); } }
@@ -9301,7 +9341,7 @@ function aggUnitStylePages(data) {
     const kids0 = [...body0.childNodes]; body0.innerHTML = ""; body0.appendChild(lab(parts[0].unit)); kids0.forEach((k) => body0.appendChild(k));
     parts.slice(1).forEach((x) => { const r = document.createElement("div"); r.innerHTML = x.html; const b = r.querySelector(".rpt-chapter-body"); if (!b) return; body0.appendChild(lab(x.unit)); [...b.childNodes].forEach((k) => body0.appendChild(k)); });
     sec.classList.remove("prs-avoid-break");
-    out.push(root.innerHTML);
+    out.push(secs.length === 1 && RPX_KEEP.indexOf(secs[0]) !== -1 ? rpxApplyChapter(root.innerHTML, secs, ents) : root.innerHTML);
   });
   return out;
 }
@@ -17977,6 +18017,7 @@ const RPT_GROUPS = [
   { key: "g-impact", group: "impact", title: "المبادرات والأثر", icon: "sparkles", sub: "مبادرات وممارسات نوعية والأثر المتحقق", members: ["initiatives", "impact"] },
 ];
 function rptGroupChapters(chapters, report) {
+  return chapters; // b141: كل قسم في فصل مستقل (بلا دمج)
   const out = [];
   const done = {};
   chapters.forEach((c) => {
@@ -18152,7 +18193,7 @@ function fullReportOrPreviewBody(unit, report, afterPage, opts) {
         pg.html += reportSummaryHtml(report, title, mb) + extra; if (mb) pg.ids.push("basic");
       }
       else if (c.special === "approval") { pg.html += reportApprovalHtml(report, title, s.approvalBoxes, extra); pg.appr = true; }
-      else if (c.group) { pg.html += rvApply(tvApply(rptGroupChapterHtml(c, rptIcon(c.icon), title, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key); pg.ids.push(...c.sections); inPage++; }
+      else if (c.group) { const gh = rpxGroupHtml(c, title, [{ unit, report }], false, null); pg.html += gh || rvApply(tvApply(rptGroupChapterHtml(c, rptIcon(c.icon), title, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key); pg.ids.push(...c.sections); inPage++; }
       else { pg.html += rpxApplyChapter(rvApply(tvApply(reportChapterHtml(rptIcon(c.icon), title, c.sections, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key), c.sections, [{ unit, report }]); pg.ids.push(...c.sections); inPage++; }
     });
     const stBody = opts.capture ? "" : statsPageBodyHtml(s, [{ unit, report }]);
