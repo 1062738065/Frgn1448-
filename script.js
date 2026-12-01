@@ -4004,13 +4004,14 @@ function sdDashHtml(kind, sid, units, sel) {
   const filt = (units2.length > 1 || hasLv) ? `<div class="sd-ft">${units2.length > 1 ? `<select data-sd-sel="unit" data-key="${esc(key)}"><option value="">كل الوحدات (${sdAr(units2.length)})</option>${units2.map((u) => `<option value="${esc(u)}"${st.unit === u ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>` : ""}${hasLv ? `<select data-sd-sel="lvl" data-key="${esc(key)}"><option value="">كل المستويات</option>${[["hi", "عالية"], ["md", "متوسطة"], ["lo", "منخفضة"]].map(([v, l]) => `<option value="${v}"${st.lvl === v ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}</div>` : "";
   const hdH = (many && mode === "tabs") || filt ? ddHd(key, many && mode === "tabs" ? sel.map((id) => [id, sdName(id)]) : [], cur, "sd-des-pick", filt) : "";
   let needMore = false;
-  const body = show.map((id) => {
+  let body = show.map((id) => {
     const d = SD_DESIGNS[id]; if (!d) return "";
     let its = items; if (!st.all && SD_SUMMARY.indexOf(id) === -1 && its.length > 5) { its = its.slice(0, 5); needMore = true; } else if (SD_SUMMARY.indexOf(id) === -1 && items.length > 5) needMore = true;
     let h = ""; try { h = d[1](its, st, ctx) || ""; } catch (e) { h = ""; }
     return (many && mode === "stack" ? `<div class="sd-ttl2">${esc(sdName(id))}</div>` : "") + h;
   }).join("");
-  if (!body) return "";
+  if (!body && !(st.unit || st.lvl)) return "";
+  if (!body) body = `<div class="hint" style="padding:14px 4px">لا توجد عناصر بهذا الاختيار. غيّري التصفية من السهم بجانب العنوان.</div>`;
   const more = needMore ? `<div class="sd-mt"><button type="button" data-action="sd-act" data-key="${esc(key)}" data-k="all" data-v="${st.all ? "" : "1"}">${st.all ? "عرض أقل" : "عرض الباقي (" + sdAr(items.length - 5) + ")"}</button></div>` : "";
   sdEnsureCss();
   return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd">${body}${more}</div>`, "", hdH);
