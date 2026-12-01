@@ -1913,3 +1913,23 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
 .pc-cx{border:0;background:var(--gray-bg);color:var(--subtle);border-radius:6px;font-size:10px;padding:1px 5px;cursor:pointer;font-family:inherit}
 .pc-colf{background:#fbf6f2;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:6px 0}
 .pc-src{font-size:10px;font-weight:800;background:var(--green-bg);color:var(--green);border-radius:6px;padding:1px 7px;margin-inline-start:6px}
+
+/* b175: تنسيق «ماذا نعدّ؟» مضغوط */
+.pc-table{border-radius:14px;margin:8px 0;background:#fff}
+.pc-row{grid-template-columns:1.2fr 1fr 1fr .7fr;gap:6px;padding:8px 10px}
+.pc-head{font-size:11.5px}
+.pc-table .input,.pc-menu .input,.pc-ind .input,.pc-nm .input{min-height:0;height:38px;padding:4px 10px;font-size:13px;border-radius:10px;line-height:1.3}
+.pc-table select.input{padding-inline-end:26px}
+.pc-u{font-size:13px}
+.pc-ind{padding:2px 10px 10px;background:#fcf8f5;border-bottom:1px solid #f1e8da;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pc-ind>.field-label{grid-column:1/-1;font-size:11.5px;margin:6px 0 0}
+.pc-ind>div{display:contents}
+.pc-ind select.input{flex:none;min-width:0!important;width:100%}
+.pc-ind>input.input{grid-column:1/-1}
+.pc-nm{padding:6px 10px 10px}
+.pc-nmb{font-size:12px;padding:5px 12px}
+.pc-md{margin:6px 0}
+.pc-nn{font-size:12.5px}
+.pc-nrh,.pc-nr{gap:5px}
+.pc-colf{padding:8px 10px}
+@media(max-width:700px){.pc-row{grid-template-columns:1fr 1fr 1fr .7fr;gap:4px;padding:6px}}

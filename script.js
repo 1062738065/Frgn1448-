@@ -246,9 +246,7 @@ const RECOMMENDATION_PRIORITIES = ["عاجلة", "عالية", "متوسطة", "
  * الدنيا/القصوى لعدد العناصر — غير مدعومة بعد في هذا المحرك العام). */
 /* المرحلة ١: عدد المسجلات والمشاركات عند البداية (اختياريان) + فرق التكلفة المحسوب — حقول إضافية فقط ولا يُمس أي حقل قائم */
 const PROGRAM_ATTEND_FIELDS = [
-  { id: "registeredCount", type: "number", label: "عدد المسجلات (اختياري)", placeholder: "0", rowGroup: "att2" },
-  { id: "startCount", type: "number", label: "المشاركات عند البداية (اختياري)", placeholder: "0", rowGroup: "att2" },
-  { id: "continuingCount", type: "number", label: "عدد المستمرات (اختياري)", placeholder: "0" },
+  { id: "registeredCount", type: "number", label: "عدد المسجلات (اختياري)", placeholder: "0" },
 ];
 const PROGRAM_COSTDIFF_FIELDS = [
   { id: "costDiff", type: "computed", compute: "costDiff", label: "الفرق بين التكلفتين" },
@@ -291,8 +289,8 @@ const SECTION_FIELD_SCHEMAS = {
       ...PROGRAM_ACHIEVEMENT_FIELDS,
       { id: "startDate", type: "date", label: "تاريخ البداية", rowGroup: "dates" },
       { id: "endDate", type: "date", label: "تاريخ النهاية", rowGroup: "dates" },
-      { id: "location", type: "text", label: "مقر التنفيذ", placeholder: "مكان التنفيذ" },
-      { id: "deliveryMode", type: "radio", label: "حضوري / عن بُعد / مدمج", options: DELIVERY_MODES },
+      { id: "location", type: "text", label: "مقر التنفيذ", placeholder: "مكان التنفيذ", rowGroup: "loc" },
+      { id: "deliveryMode", type: "select", label: "حضوري / عن بُعد / مدمج", options: DELIVERY_MODES, placeholder: "اختاري", rowGroup: "loc" },
       { id: "executingEntity", type: "text", label: "الجهة المنفذة", placeholder: "الجهة المسؤولة عن التنفيذ" },
       { id: "participatingEntities", type: "text", label: "الجهات المشاركة", placeholder: "الجهات المشاركة، إن وجدت" },
       { id: "responsiblePerson", type: "text", label: "المسؤولة عن التنفيذ", placeholder: "اسم المسؤولة" },
@@ -301,7 +299,7 @@ const SECTION_FIELD_SCHEMAS = {
       { id: "attendeesCount", type: "number", label: "عدد الحاضرات", placeholder: "0", rowGroup: "completion" },
       ...PROGRAM_ATTEND_FIELDS,
       { id: "attendanceRate", type: "number", label: "نسبة الحضور", placeholder: "0", rowGroup: "rates" },
-      { id: "continuationRate", type: "number", label: "نسبة الاستمرار", placeholder: "0", rowGroup: "rates" },
+      { id: "continuationRate", type: "number", label: "عدد / نسبة الاستمرار", placeholder: "0", rowGroup: "rates" },
       { id: "approvedCost", type: "number", label: "التكلفة المعتمدة", placeholder: "0", rowGroup: "costs" },
       { id: "actualCost", type: "number", label: "التكلفة الفعلية", placeholder: "0", rowGroup: "costs" },
       ...PROGRAM_COSTDIFF_FIELDS,
@@ -797,7 +795,7 @@ function renderSchemaRepeaterHtml(schema, d) {
   const belowMin = schema.minItems != null && items.length > 0 && items.length < schema.minItems;
   const minWarningHtml = belowMin ? `<div class="hint bad">أضيفي ${schema.minItems - items.length} ${schema.itemLabelPlural || schema.itemLabel} إضافية على الأقل لاستيفاء الحد الأدنى (${schema.minItems}).</div>` : "";
   const addBtn = pillBtn(addLabel, { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: schema.arrayKey }, disabled: atMax });
-  if (schema.arrayKey === "programs") return `${hintHtml}<div style="margin-bottom:14px;">${addBtn}${pillBtn("استيراد من جدول", { variant: "ghost", action: "xl-open" })}</div>${xlPanelHtml()}${rows}${minWarningHtml}${pcStatsFormHtml(d, d.programs || [])}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
+  if (schema.arrayKey === "programs") return `${hintHtml}<div class="bk-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">${addBtn}</div>${xlPanelHtml()}${rows}${minWarningHtml}${pcStatsFormHtml(d, d.programs || [])}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
   return `${hintHtml}<div style="margin-bottom:14px;">${addBtn}</div>${rows}${minWarningHtml}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
   return `${hintHtml}${rows}${addBtn}${minWarningHtml}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
 }
@@ -3079,6 +3077,12 @@ function applyFieldSchemaOverrides(map) {
       if (miss.length) fields = [...fields, ...miss];
     }
     if (sectionId === "programs") {
+      fields = fields.filter((f) => f.id !== "startCount" && f.id !== "continuingCount").map((f) => {
+        if (f.id === "continuationRate" && (!f.label || f.label === "نسبة الاستمرار")) return { ...f, label: "عدد / نسبة الاستمرار" };
+        if (f.id === "location") return { ...f, rowGroup: "loc" };
+        if (f.id === "deliveryMode") return { ...f, type: "select", rowGroup: "loc", placeholder: f.placeholder || "اختاري", options: f.options && f.options.length ? f.options : DELIVERY_MODES };
+        return f;
+      });
       const injectAfter = (arr, anchorId, add) => { const miss = add.filter((nf) => !arr.some((f) => f.id === nf.id)); if (!miss.length) return arr; const at = arr.findIndex((f) => f.id === anchorId); return at === -1 ? [...arr, ...miss] : [...arr.slice(0, at + 1), ...miss, ...arr.slice(at + 1)]; };
       fields = injectAfter(fields, "attendeesCount", PROGRAM_ATTEND_FIELDS);
       fields = injectAfter(fields, "actualCost", PROGRAM_COSTDIFF_FIELDS);
@@ -11254,9 +11258,9 @@ function pcIndNames() { try { return [...new Set(cmpRefNames(getCurrentReportEnt
 function pcIndHtml(item, x) {
   const id = "pc-ind-" + esc(x.id);
   const sel = (fld, opts, ph) => { const v = x[fld] || "", all = v && opts.indexOf(v) === -1 ? [...opts, v] : opts; return `<select class="input" style="flex:1;min-width:140px" ${bindAttrs("programs", item.id, fld, "counts", x.id)}><option value="">${ph}</option>${all.map((o) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`; };
-  return `<div class="pc-ind"><label class="field-label" style="font-size:12px">المؤشر (ماذا نقيس؟)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${sel("kind", IND_KINDS, "نوع القياس: عدد / نسبة …")}${sel("group", TARGET_GROUPS_BASE, "الفئة المرتبطة بالمؤشر")}</div><input class="input" list="${id}" ${bindAttrs("programs", item.id, "ind", "counts", x.id)} value="${esc(x.ind || "")}" placeholder="اختاري مؤشرًا أو اكتبي، مثال: عدد الحافظات في المراكز" /><datalist id="${id}">${pcIndNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
+  return `<div class="pc-ind"><label class="field-label" style="font-size:12px">المؤشر (ماذا نقيس؟)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${sel("kind", IND_KINDS, "نوع القياس")}${sel("group", TARGET_GROUPS_BASE, "الفئة")}</div><input class="input" list="${id}" ${bindAttrs("programs", item.id, "ind", "counts", x.id)} value="${esc(x.ind || "")}" placeholder="اختاري مؤشرًا أو اكتبي، مثال: عدد الحافظات في المراكز" /><datalist id="${id}">${pcIndNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
 }
-const PC_PAL6 = ["#7a1f3d", "#c9708f", "#e8a87c", "#5b7fa6", "#6aa77f", "#9b8bb4"];
+const PC_PAL6 = ["#6b2337", "#d3bdc3", "#c9a45c", "#a3405e", "#4a1626", "#8a7279"];
 function pcNamesRowsHtml(r, head, st) {
   const { th, td } = st, names = r.names || [], yn = r.mode === "yn";
   const val = (n, e) => { const v = (n.v || {})[e.key]; return v == null || v === "" ? null : v; };
@@ -11271,8 +11275,8 @@ function pcNamesRowsHtml(r, head, st) {
   const hd = `<tr><th style="${th};width:22%">${esc(r.unit || "الاسم")}</th>${yn ? `<th style="${th}">الحالة</th>` : `<th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">النسبة</th>`}${ex.map((e) => `<th style="${th}">${esc(e.name)}</th>`).join("")}</tr>`;
   const P = st.P, A = st.A;
   const body = names.map((n) => `<tr><td style="${td};font-weight:700;text-align:right;background:#fdf8f5">${esc(n.name)}</td>${yn ? (pcNameD(n) >= 1 ? `<td style="${td};color:#1f8a5b;font-weight:800">✓ منجزة</td>` : `<td style="${td};color:#c0392b;font-weight:800">✕ لم تُنجز</td>`) : `<td style="${td}">${A(pcNameT(n))}</td><td style="${td};font-weight:800">${A(pcNameD(n))}</td><td style="${td}">${P(progPct(pcNameD(n), pcNameT(n)))}</td>`}${ex.map((e) => `<td style="${td}">${esc(fmt(val(n, e), e))}</td>`).join("")}</tr>`).join("");
-  const tr = `<tr style="background:#6b2337;color:#fff"><td style="${td};background:#6b2337;color:#fff;font-weight:800;text-align:right">الإجمالي</td>${yn ? `<td style="${td};background:#6b2337;color:#fff;font-weight:800">${r.d == null ? "—" : indFmtV(r.d)} من ${r.t == null ? "—" : indFmtV(r.t)}${r.pct != null ? " (" + r.pct + "٪)" : ""}</td>` : `<td style="${td};background:#6b2337;color:#fff;font-weight:800">${A(r.t)}</td><td style="${td};background:#6b2337;color:#fff;font-weight:800">${A(r.d)}</td><td style="${td};background:#6b2337;color:#fff;font-weight:800">${r.pct == null ? "—" : r.pct + "٪"}</td>`}${ex.map((e) => `<td style="${td};background:#6b2337;color:#fff;font-weight:800">${esc(tot(e))}</td>`).join("")}</tr>`;
-  const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center">${hd}${body}${tr}</table></div>`;
+  const tr = `<tr style="background:#efe3e7;color:#6b2337"><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800;text-align:right">الإجمالي</td>${yn ? `<td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${r.d == null ? "—" : indFmtV(r.d)} من ${r.t == null ? "—" : indFmtV(r.t)}${r.pct != null ? " (" + r.pct + "٪)" : ""}</td>` : `<td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${A(r.t)}</td><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${A(r.d)}</td><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${r.pct == null ? "—" : r.pct + "٪"}</td>`}${ex.map((e) => `<td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${esc(tot(e))}</td>`).join("")}</tr>`;
+  const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${hd}${body}${tr}</table></div>`;
   const cnt = ex.filter((e) => e.kind === "عدد"), ser = (cnt.length ? cnt : ex.filter((e) => e.kind === "نسبة")).slice(0, 6), nm = names.map((n) => String(n.name));
   let chart = "";
   if (ser.length && nm.length) {
@@ -11289,7 +11293,7 @@ function pcStatsTableHtml(progs, report) {
   const col = (p) => (p == null ? "#8a7279" : p >= 100 ? "#1f8a5b" : p >= 75 ? "#c9831a" : "#c0392b");
   const A = (v) => (v == null ? "—" : indFmtV(v));
   const P = (p) => `<b style="color:${col(p)}">${p == null ? "—" : p + "٪"}</b>`;
-  const th = "background:#f4d6de;border:1px solid #e7c3cc;padding:6px;font-size:11px", td = "border:1px solid #eadfdb;padding:6px;font-size:11.5px", lb = td + ";font-weight:700;background:#fdf8f5;text-align:right";
+  const th = "", td = "", lb = "font-weight:700;background:#fdf8f5;text-align:right";
   const one = (r) => {
     const names = r.names || [], hasN = names.length > 0;
     const cols = hasN ? names.map((q) => ({ n: q.name, t: pcNameT(q), d: pcNameD(q) })) : [];
@@ -11297,13 +11301,13 @@ function pcStatsTableHtml(progs, report) {
     let ip = null; if (r.indName && report) { try { const row = dashIndRows(report).find((x) => String(x.name).trim() === r.indName); if (row) ip = dashIndPct(row); } catch (e) {} } else if (r.ind) ip = r.ind.p;
     const head = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r.work)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}${ip != null ? ` <span style="color:${col(ip)}">(${ip}٪)</span>` : ""} <span style="font-weight:500;color:#8a7279">· ${esc(r.unit || "")}</span></div>` : `<div style="margin-bottom:6px;font-size:12px;color:#8a7279">${esc(r.unit || "")}</div>`}`;
     if (hasN && (r.mode === "yn" || (r.cols || []).length)) return pcNamesRowsHtml(r, head, { th, td, col, A, P });
-    const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center"><tr><th style="${th};width:18%"></th>${cols.map((c) => `<th style="${th}">${esc(c.n)}</th>`).join("")}<th style="${th};background:#ecc2cc">${hasN ? "الإجمالي" : esc(r.unit || "الإجمالي")}</th></tr>
+    const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="${th};width:18%"></th>${cols.map((c) => `<th style="${th}">${esc(c.n)}</th>`).join("")}<th style="${th}">${hasN ? "الإجمالي" : esc(r.unit || "الإجمالي")}</th></tr>
       <tr><td style="${lb}">المستهدف</td>${cols.map((c) => `<td style="${td}">${A(c.t)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.t)}</td></tr>
       <tr><td style="${lb}">المنجز</td>${cols.map((c) => `<td style="${td};font-weight:800">${A(c.d)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.d)}</td></tr>
       <tr><td style="${lb}">النسبة</td>${cols.map((c) => `<td style="${td}">${P(progPct(c.d, c.t))}</td>`).join("")}<td style="${td}">${P(r.pct)}</td></tr></table></div>`;
     const T = {}, D = {}, nm = hasN ? cols.map((c) => c.n) : [r.unit || r.work];
     if (hasN) cols.forEach((c) => { T[c.n] = { v: c.t }; D[c.n] = { v: c.d }; }); else { T[nm[0]] = { v: r.t || 0 }; D[nm[0]] = { v: r.d || 0 }; }
-    const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#c9708f;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#7a1f3d;margin-inline-end:4px"></i>المنجز</span></div>`;
+    const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6b2337;margin-inline-end:4px"></i>المنجز</span></div>`;
     return `<div class="prs-avoid-break">${head}${tbl}${lg}${stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }])}</div>`;
   };
   // b171: برنامج واحد = بطاقة واحدة تضم وحداته
@@ -11314,11 +11318,11 @@ function pcStatsTableHtml(progs, report) {
     const hd = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r0.work)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}</div>` : ""}`;
     const body = g.map((r) => `<tr><td style="${lb}">${esc(r.unit || "—")}</td><td style="${td}">${A(r.t)}</td><td style="${td};font-weight:800">${A(r.d)}</td><td style="${td}"><span style="display:inline-block;width:46%;height:7px;background:#f0e6e2;border-radius:4px;vertical-align:middle;margin-inline-end:6px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(0, Math.min(100, r.pct || 0))}%;background:${col(r.pct)};border-radius:4px"></i></span>${P(r.pct)}</td></tr>`).join("");
     const ps = g.map((r) => r.pct).filter((v) => v != null), avg = ps.length ? Math.round(ps.reduce((a, v) => a + Math.min(100, v), 0) / ps.length) : null;
-    const tr = `<tr><td style="${td};background:#6b2337;color:#fff;font-weight:800;text-align:right">إنجاز العمل</td><td style="${td};background:#6b2337;color:#fff">—</td><td style="${td};background:#6b2337;color:#fff">—</td><td style="${td};background:#6b2337;color:#fff;font-weight:800">${avg == null ? "—" : avg + "٪"}</td></tr>`;
-    const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center"><tr><th style="${th};width:28%">ماذا نعدّ؟</th><th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">الإنجاز</th></tr>${body}${tr}</table></div>`;
+    const tr = `<tr><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800;text-align:right">إنجاز العمل</td><td style="${td};background:#efe3e7;color:#6b2337">—</td><td style="${td};background:#efe3e7;color:#6b2337">—</td><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${avg == null ? "—" : avg + "٪"}</td></tr>`;
+    const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="${th};width:28%">ماذا نعدّ؟</th><th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">الإنجاز</th></tr>${body}${tr}</table></div>`;
     const T = {}, D = {}, nm = g.map((r) => r.unit || r.work);
     g.forEach((r) => { const k = r.unit || r.work; T[k] = { v: r.t || 0 }; D[k] = { v: r.d || 0 }; });
-    const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#c9708f;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#7a1f3d;margin-inline-end:4px"></i>المنجز</span></div>`;
+    const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6b2337;margin-inline-end:4px"></i>المنجز</span></div>`;
     return `<div class="prs-avoid-break">${hd}${tbl}${lg}${stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }])}</div>`;
   };
   return order.map((w) => {
@@ -11759,9 +11763,9 @@ function cmpSeriesHtml(items) {
     const se = (Array.isArray(it.series) ? it.series : []).filter((x) => x && x.v != null && isFinite(x.v));
     if (se.length < 2) return;
     const pc = it.valKind === "الرقم المتحقق" ? "" : "٪", f = (v) => indFmtV(v) + pc;
-    const th = "background:#f4d6de;border:1px solid #e7c3cc;padding:6px;font-size:11px", td = "border:1px solid #eadfdb;padding:6px;font-size:11.5px;text-align:center";
+    const th = "", td = "";
     const chg = se.map((x, i) => { if (!i) return "—"; const a = se[i - 1].v, b = x.v, dd = Math.round((b - a) * 100) / 100, pp = a ? Math.round((b - a) / Math.abs(a) * 100) : null; return dd === 0 ? `<span style="color:#8a7279">= ثبات</span>` : `<b style="color:${dd > 0 ? "#1f8a5b" : "#c0392b"}">${dd > 0 ? "▲" : "▼"} ${indFmtV(Math.abs(dd))}${pc}${pp != null ? ` (${Math.abs(pp)}٪)` : ""}</b>`; });
-    const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center"><tr><th style="${th};width:20%"></th>${se.map((x) => `<th style="${th}">${esc(x.label)}</th>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">${it.valKind === "الرقم المتحقق" ? "الرقم" : "النسبة"}</td>${se.map((x, i) => `<td style="${td};font-weight:800${i === se.length - 1 ? ";background:#f9ecf0" : ""}">${f(x.v)}</td>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">التغير عن السابق</td>${chg.map((c) => `<td style="${td}">${c}</td>`).join("")}</tr></table></div>`;
+    const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="width:20%"></th>${se.map((x) => `<th style="${th}">${esc(x.label)}</th>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">${it.valKind === "الرقم المتحقق" ? "الرقم" : "النسبة"}</td>${se.map((x, i) => `<td style="${td};font-weight:800${i === se.length - 1 ? ";background:#f9ecf0" : ""}">${f(x.v)}</td>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">التغير عن السابق</td>${chg.map((c) => `<td style="${td}">${c}</td>`).join("")}</tr></table></div>`;
     const nm = se.map((x) => String(x.label)), m = {}; se.forEach((x) => { m[String(x.label)] = { v: x.v }; });
     out += `<div class="prs-avoid-break" style="margin:10px 0"><div style="font-weight:800;font-size:13px;color:#6b2337;margin-bottom:4px">${esc(it.topic || it.topicRef || "مقارنة")}</div>${tbl}${stBarsSvg(nm, [{ label: it.topic || "", map: m }])}</div>`;
   });
@@ -14298,6 +14302,7 @@ function bkInject() {
     const holder = document.createElement("div");
     holder.innerHTML = pillBtn("إدخال من نص", { variant: "ghost", icon: iconLayers(15, ROSE), action: "bk-open", data: { arr } });
     row.appendChild(holder.firstElementChild);
+    if (arr === "programs") { const h2 = document.createElement("div"); h2.innerHTML = pillBtn("استيراد من جدول", { variant: "ghost", action: "xl-open" }); row.appendChild(h2.firstElementChild); }
     if ((S.ui.bulk || {}).arr === arr) { const pn = document.createElement("div"); pn.innerHTML = bkPanelHtml(arr); anchor.after(pn.firstElementChild); }
   });
 }
@@ -16519,7 +16524,7 @@ function statsMultiHtml(t) {
   const names = rows.map((r) => String(r.name)), cols = pers.map((pr) => { const m = {}; rows.forEach((r) => { const v = stPerVal(r, pr.id); if (v != null) m[String(r.name)] = { v }; }); return { label: pr.label, map: m }; });
   const lg = `<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:11px">${pers.map((pr, i) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PC_PAL6[i % 6]};margin-inline-end:4px"></i>${esc(pr.label)}</span>`).join("")}</div>`;
   let ch = ""; for (let q = 0; q < names.length; q += 10) ch += stBarsSvg(names.slice(q, q + 10), cols, PC_PAL6);
-  return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || t.n1 || "الإحصاءات")}</h3>${t.n1 ? `<div style="font-size:12px;color:#8a7279;margin-bottom:4px">${esc(t.n1)}</div>` : ""}<div class="rg-tw"><table class="rg-rtb ind2" style="width:100%">${`<thead>${hd}</thead>`}<tbody>${body}</tbody></table></div>${n >= 1 ? lg + ch : ""}</div>`;
+  return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || t.n1 || "الإحصاءات")}</h3>${t.n1 ? `<div style="font-size:12px;color:#8a7279;margin-bottom:4px">${esc(t.n1)}</div>` : ""}<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${`<thead>${hd}</thead>`}<tbody>${body}</tbody></table></div>${n >= 1 ? lg + ch : ""}</div>`;
 }
 function statsSectionHtml(d) {
   const tabs = d.statTables || [];
@@ -16656,10 +16661,10 @@ function statsReportHtml(d) {
       const [p, c] = ST_FIELDS[x.i], P = {}, C = {}; rows.forEach((r) => { const k_ = String(r.name) + (hasG && String(r.group || "").trim() ? " (" + String(r.group).trim() + ")" : ""); P[k_] = { v: stNum(r[p]) || 0 }; C[k_] = { v: stNum(r[c]) || 0 }; });
       const hasPrev = rows.some((r) => stNum(r[p]) != null);
       const cols = hasPrev ? [{ label: PL, map: P }, { label: CL, map: C }] : [{ label: CL, map: C }];
-      const lg = hasPrev ? `<div style="display:flex;gap:12px;justify-content:center;font-size:11px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#c9708f;margin-inline-end:4px"></i>${esc(PL)}</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#7a1f3d;margin-inline-end:4px"></i>${esc(CL)}</span></div>` : "";
+      const lg = hasPrev ? `<div style="display:flex;gap:12px;justify-content:center;font-size:11px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>${esc(PL)}</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#7a1f3d;margin-inline-end:4px"></i>${esc(CL)}</span></div>` : "";
       return `<div style="margin-top:8px;font-weight:800;font-size:12.5px;color:#7a1f3d">${esc(x.name || t.title || "")}</div>${lg}${stBarsFor(names, cols)}`;
     }).join("");
-    return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || "الإحصاءات")}</h3><div class="rg-tw"><table class="rg-rtb ind2" style="width:100%"><colgroup><col style="width:34%">${`<col style="width:${(66 / (k * sub)).toFixed(2)}%">`.repeat(k * sub)}</colgroup>${hd}${body}</table></div>${charts}</div>`;
+    return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || "الإحصاءات")}</h3><div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><colgroup><col style="width:34%">${`<col style="width:${(66 / (k * sub)).toFixed(2)}%">`.repeat(k * sub)}</colgroup>${hd}${body}</table></div>${charts}</div>`;
   }).join("");
 }
 
@@ -16914,7 +16919,7 @@ function rptNewExtrasHtml(sid, items, shown) {
       ["startCount", "بدأن", (it) => (schemaFieldText(it.startCount) ? fmtNum(Number(it.startCount)) : "")],
       ["continuingCount", "مستمرات", (it) => (schemaFieldText(it.continuingCount) ? fmtNum(Number(it.continuingCount)) : "")],
       ["attendanceRate", "نسبة الحضور", (it) => { const v = it.attendanceRate !== "" && it.attendanceRate != null ? it.attendanceRate : programAttendanceAuto(it); return v != null && v !== "" ? fmtNum(Number(v)) + "٪" : ""; }],
-      ["continuationRate", "نسبة الاستمرار", (it) => { const v = it.continuationRate !== "" && it.continuationRate != null ? it.continuationRate : programContinuationAuto(it); return v != null && v !== "" ? fmtNum(Number(v)) + "٪" : ""; }],
+      ["continuationRate", "عدد / نسبة الاستمرار", (it) => { const v = it.continuationRate !== "" && it.continuationRate != null ? it.continuationRate : programContinuationAuto(it); return v != null && v !== "" ? fmtNum(Number(v)) + (it.continuationRate !== "" && it.continuationRate != null ? "" : "٪") : ""; }],
       ["costDiff", "فرق التكلفة", (it) => { const cd = programCostDiff(it); return cd ? fmtNum(cd.diff) + (cd.pct != null ? " (" + fmtNum(cd.pct) + "٪)" : "") : ""; }],
     ].filter((c) => on(c[0]));
     const vals = items.map((it) => defs.map((c) => c[2](it)));
@@ -18001,7 +18006,7 @@ function stBarsSvg(names, cols, palx) {
   const W = 900, H = 300, pl = 36, pr = 8, pt = 26, pb = 70, gw = (W - pl - pr) / Math.max(2, names.length);
   const mx = Math.max(1, ...cols.map((c) => Math.max(0, ...names.map((n) => (c.map[n] || {}).v || 0))));
   const Y = (v) => pt + (H - pt - pb) * (1 - v / mx);
-  const pal = ["#e3b6c5", "#c9708f", "#7a1f3d"], colr = (j, n) => (palx ? palx[j % palx.length] : n === 1 ? pal[2] : j === n - 1 ? pal[2] : j === 0 && n > 2 ? pal[0] : pal[1]);
+  const pal = ["#e6d6db", "#d3bdc3", "#6b2337"], colr = (j, n) => (palx ? palx[j % palx.length] : n === 1 ? pal[2] : j === n - 1 ? pal[2] : j === 0 && n > 2 ? pal[0] : pal[1]);
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr;font-family:inherit;display:block">`;
   [0, 0.5, 1].forEach((f) => { const v = Math.round(mx * f); s += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ecdfe3"/><text x="${pl - 6}" y="${Y(v) + 4}" font-size="10" text-anchor="end" fill="#8a7279">${v}</text>`; });
   names.forEach((nm, i) => {
