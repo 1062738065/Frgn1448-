@@ -1986,3 +1986,5 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
 .sd-top{flex-wrap:nowrap!important;overflow-x:auto}
 .sd-top>.sd-ft,.sd-top>.sd-sw{flex:0 0 auto;flex-wrap:nowrap!important;margin:0!important}
 .sd-top select{min-width:0!important;max-width:44vw;width:auto}
+
+.sc-v-table svg{display:none!important}.sc-v-chart .rg-tw{display:none!important}

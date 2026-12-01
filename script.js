@@ -6080,7 +6080,9 @@ function dashGoalsBoardHtml(kind, series) {
   } else {
     body = `<div style="display:flex;flex-direction:column;gap:12px;">${rows.map((r) => `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:pointer;margin-bottom:4px;" ${tog(r)}><span style="font-size:12.5px;font-weight:700;">${esc(r.name)}${r.shared ? ` <span class="hint" style="margin:0;">(مشترك · ${r.units.length})</span>` : ""}</span><span style="white-space:nowrap;">${badgeHtml(GOAL_GROUP_LABEL[r.group], GB_COLOR[r.group], "#f6f2f3")} <span style="font-size:11.5px;color:${SUBTLE};">${r.avg != null ? r.avg + "٪" : "—"} / ${r.target != null ? r.target + "٪" : "—"}</span></span></div>${gbBarHtml(r)}${open[r.name] ? gbUnitsDetailHtml(r) : ""}</div>`).join("")}</div><div class="hint" style="margin-top:8px;">الخط الأسود = المستهدف · اضغطي على الهدف لتفاصيل الوحدات وأدلتها.</div>`;
   }
-  return dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`);
+  { const __gb = dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`);
+    let __yc = ""; try { __yc = yearCompareCardHtml(series.units || []); } catch (e) {}
+    return __gb + (__yc ? `<details open style="margin:-6px 0 18px"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 4px">مقارنة المستهدف والمتحقق بالفترات السابقة</summary>${__yc}</details>` : ""); }
 }
 // الأجزاء المشتركة الجديدة بالترتيب (لوحة الوحدة/القسم/المكتب)
 function dashPeriodBlocksHtml(kind, series) {
@@ -6556,7 +6558,7 @@ function renderDashboardBody(activeUnits, opts) {
       ${statIconCardHtml("عدد الوحدات", activeUnits.length, iconBuilding(ROSE, 18), BLUE_BG)}
     </div>`)}
     ${dashB(dkind, "yearCompare", yearCompareCardHtml(activeUnits))}
-    ${dashB(dkind, "statsCmp", statsCmpCardHtml(activeUnits))}
+    ${dashB(dkind, "statsCmp", statsCmpCardHtml(activeUnits, dkind))}
 
     ${dashRecentGrid(dkind, `
       <div class="card">
@@ -6739,7 +6741,7 @@ function renderUnitDashboard() {
     ${unit ? exExtraHtml("unit", [unit]) : ""}
     ${unit ? dashPeriodBlocksHtml("unit", series) : ""}
     ${unit ? dashFieldBlocksHtml("unit", [unit]) : ""}
-    ${unit ? dashB("unit", "yearCompare", yearCompareCardHtml([unit])) + dashB("unit", "programs", programsCardHtml([unit], "unit")) + dashB("unit", "statsCmp", statsCmpCardHtml([unit])) : ""}
+    ${unit ? dashB("unit", "yearCompare", yearCompareCardHtml([unit])) + dashB("unit", "programs", programsCardHtml([unit], "unit")) + dashB("unit", "statsCmp", statsCmpCardHtml([unit], "unit")) : ""}
   </div></div>`;
 }
 
@@ -11098,7 +11100,8 @@ function svgYearGroupedBars(summary) {
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:100%;height:auto;">${grid}${bars}</svg>${legend}`;
 }
 
-function statsCmpCardHtml(units) {
+function statsCmpCardHtml(units, kind) {
+  try { sdEnsureCss(); } catch (e) {}
   const list = (units || []).slice(0, 20); let out = "", n = 0;
   list.forEach((u) => {
     let r = null; try { r = latestReportForUnit(u.id); } catch (e) {}
@@ -11112,9 +11115,12 @@ function statsCmpCardHtml(units) {
     if (!h) return; n++;
     out += `<details ${list.length === 1 || n === 1 ? "open" : ""} style="margin:0 0 10px;border:1px solid ${BORDER};border-radius:14px;padding:6px 12px;background:#fff"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 0">${esc(u.name || "")}</summary><div class="rpt-wrap" style="padding:4px 0 8px">${h}</div></details>`;
   });
-  if (!n) return "";
+  let cmH = ""; try { cmH = dashFieldShapeHtml(kind || "admin", "analysisComparisons", units) || dashFieldBlockHtml(kind || "admin", "analysisComparisons", units) || ""; } catch (e) {}
+  if (!n && !cmH) return "";
+  const scv = (S.ui && S.ui.scView) || "all";
+  const scSel = `<div class="sd-top"><div class="sd-sw"><select data-sc-view="1"><option value="all"${scv === "all" ? " selected" : ""}>جدول ورسم</option><option value="table"${scv === "table" ? " selected" : ""}>جدول</option><option value="chart"${scv === "chart" ? " selected" : ""}>رسم</option></select></div></div>`;
   const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
-  return `<div class="card" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div><div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${out}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
+  return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div>${scSel}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${out}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
 function yearCompareCardHtml(units) {
   const data = yearlyComparisonData(units);
@@ -11614,7 +11620,7 @@ function progBoardHtml(units, kind) {
   let anH = "", cmH = "";
   try { anH = items.length ? "" : dashAnalysisHeadHtml(units); } catch (e) {}
   try { const kk = kind || "admin"; cmH = dashFieldShapeHtml(kk, "analysisComparisons", units) || dashFieldBlockHtml(kk, "analysisComparisons", units) || ""; } catch (e) {}
-  const anW = (anH || cmH) ? `<div class="pbq-dsw pbq-flat">${anH}${cmH ? `<div class="pbq-dst" style="margin-top:10px">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}</div>` : "";
+  const anW = anH ? `<div class="pbq-dsw pbq-flat">${anH}</div>` : "";
   const lg = `<div class="pbq-lg"><span><i class="pbq-a"></i>إنجاز العمل</span><span><i class="pbq-b"></i>نتيجة القياس</span><span class="pbq-hint">اضغطي على عمود «إنجاز العمل» لتظهر حقوله، أو «نتيجة القياس» لتظهر حقولها</span></div>`;
   const wv = dashWorkAllowed(kind || "admin"); const body = items.length ? `${wv.indexOf("sum") !== -1 ? sumH : ""}${wv.indexOf("bars") !== -1 ? `${lg}<div class="pbq-sc"><div class="pbq-row">${cols}</div></div>${box}` : ""}${wv.indexOf("dist") !== -1 ? dsH : ""}${wv.indexOf("analysis") !== -1 ? anW : ""}` : emptyHint(year ? `لا توجد أعمال مُدخلة لعام ${hijriYearLabel(year)}.` : "لا توجد أعمال مُدخلة بعد.");
   return `<div class="card" style="margin-bottom:18px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;"><div class="prs-title" style="font-size:14px;font-weight:800;">الأعمال والبرامج وقياسها وتحليلها <span style="font-size:12px;color:${SUBTLE};font-weight:700">(${items.length})</span></div>${dashYearSelectHtml(units)}</div>${body}</div>`;
@@ -11945,7 +11951,7 @@ function renderExecutiveDashboard(scopeUnits, scopeDepartments, opts) {
       ${progressBarHtml(completionPct, ROSE)}
     </div>`)}
     ${dashB(xk, "programs", programsCardHtml(units, xk))}
-    ${dashB(xk, "statsCmp", statsCmpCardHtml(units))}
+    ${dashB(xk, "statsCmp", statsCmpCardHtml(units, xk))}
     ${dashFieldBlocksHtml(xk, units)}
     ${dashB(xk, "yearCompare", yearCompareCardHtml(units))}
     ${dashExGrid(xk, `<div class="card"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:12px;">ملخص أداء الأقسام</div>
@@ -16559,6 +16565,18 @@ function statsMultiHtml(t) {
   let ch = ""; for (let q = 0; q < names.length; q += 10) ch += stBarsSvg(names.slice(q, q + 10), cols, PC_PAL6);
   return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || t.n1 || "الإحصاءات")}</h3>${t.n1 ? `<div style="font-size:12px;color:#8a7279;margin-bottom:4px">${esc(t.n1)}</div>` : ""}<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${(() => { const w1 = hasG ? 15 : 0, w2 = 20, rest = (100 - w1 - w2) / (n + (showC ? 1 : 0)); return `<colgroup>${hasG ? `<col style="width:${w1}%">` : ""}<col style="width:${w2}%">${Array(n + (showC ? 1 : 0)).fill(`<col style="width:${rest.toFixed(2)}%">`).join("")}</colgroup>`; })()}${`<thead>${hd}</thead>`}<tbody>${body}</tbody></table></div>${n >= 1 ? lg + ch : ""}</div>`;
 }
+function stUnitsDatalist() {
+  let us = [];
+  try {
+    const e = getCurrentReportEntry(); const pd = e && e.sections && e.sections.programs && e.sections.programs.data;
+    const cu = (S.sectionDraft && S.activeSectionId === "programs" ? S.sectionDraft : pd) || {};
+    const progs = (S.sectionDraft && S.activeSectionId === "programs" ? S.sectionDraft.programs : (pd && pd.programs)) || [];
+    progs.forEach((p) => { (p.counts || []).forEach((x) => x && x.unit && us.push(x.unit)); if (p.countUnit) us.push(p.countUnit); });
+    ((cu && cu.customCountUnits) || []).forEach((x) => us.push(x));
+  } catch (err) {}
+  const all = [...new Set([...us, ...COUNT_UNITS_BASE].map((x) => String(x).trim()).filter(Boolean))];
+  return `<datalist id="st-units-dl">${all.map((u) => `<option value="${esc(u)}"></option>`).join("")}</datalist>`;
+}
 function statsSectionHtml(d) {
   const tabs = d.statTables || [];
   const hint = `<div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:9px 12px;margin-bottom:14px;line-height:1.8">لكل جدول: اختاري المؤشر (أو اكتبيه)، وسمّي وحدة العد (مقر، معلمة، حلقة…)، ثم أضيفي الأسماء مع «السابق» و«الحالي». ممكن تلصقين الجدول من Excel أو Google Sheets. الجدول يعرض الحالي، والرسم يجمع السابق والحالي.</div>`;
@@ -16573,7 +16591,7 @@ function statsSectionHtml(d) {
     if (stIsMulti(t)) return `<div class="repeat-item">${head}
       ${fieldWrap("عنوان الجدول", inp("statTables", t.id, "title", t.title, "مثال: عدد الخاتمات"))}
       ${fieldWrap("ماذا نقيس؟ (المؤشر)", `<input class="input" list="st-dl" ${bindAttrs("statTables", t.id, "n1")} value="${esc(t.n1 || "")}" placeholder="اختاري أو اكتبي" />`)}
-      ${fieldWrap("وحدة العد", inp("statTables", t.id, "unit", t.unit, "مثال: المقر، المعلمة، الحلقة"))}
+      ${fieldWrap("وحدة العد", inp("statTables", t.id, "unit", t.unit, "اختاري من القائمة أو اكتبي").replace("<input ", `<input list="st-units-dl" `) + stUnitsDatalist())}
       <div class="row-flex">${fieldWrap("الإجمالي أسفل الجدول", sel("statTables", t.id, "totalMode", t.totalMode, ["تلقائي", "مجموع", "متوسط", "بلا إجمالي"], "تلقائي"))}${fieldWrap("عمود «التغير»", sel("statTables", t.id, "showChg", t.showChg, ["نعم", "لا"], "نعم"))}</div>
       ${stMultiFormHtml(t)}
       <div class="subhead">رفع ملف أو لصق جدول</div>
@@ -16586,7 +16604,7 @@ function statsSectionHtml(d) {
       <div style="margin:0 0 10px"><button type="button" class="pill-btn" data-action="st-multi" data-id="${esc(t.id)}">⇄ تحويل إلى جدول فترات متعددة (حتى ٦)</button></div>
       ${fieldWrap("عنوان الجدول", inp("statTables", t.id, "title", t.title, "مثال: تقرير الحلقات الصيفية"))}
       ${indIn}
-      ${fieldWrap("وحدة العد", inp("statTables", t.id, "unit", t.unit, "مثال: المقر، المعلمة، الحلقة"))}
+      ${fieldWrap("وحدة العد", inp("statTables", t.id, "unit", t.unit, "اختاري من القائمة أو اكتبي").replace("<input ", `<input list="st-units-dl" `) + stUnitsDatalist())}
       <div class="row-flex">${fieldWrap("اسم الفترة الأولى (السابق) — اختياري", inp("statTables", t.id, "prevLabel", t.prevLabel, "مثال: الفصل الأول"))}${fieldWrap("اسم الفترة الثانية (الحالي) — اختياري", inp("statTables", t.id, "curLabel", t.curLabel, "مثال: الفصل الثاني"))}</div>
       <div class="hint" style="margin:-6px 0 12px">للمقارنة بين فصلين أو سنتين: ضعي الأول في «السابق» والثاني في «الحالي»، وسمّيهما هنا. الاسم (مثل «نسبة الأتمتة») يكون في الصف، وليس الفصل.</div>
       <div class="row-flex">${fieldWrap("الإجمالي أسفل الجدول", sel("statTables", t.id, "totalMode", t.totalMode, ["تلقائي", "مجموع", "متوسط", "بلا إجمالي"], "تلقائي"))}</div>
@@ -19301,6 +19319,7 @@ function attachFormListeners() {
     if (t0 && t0.dataset && t0.dataset.action === "evr-goal-pick") { if (t0.value) { evdLinkToGoal(t0.dataset.gid, t0.dataset.ogid, evdFind(t0.value)); } render(); return; }
     if (t0 && t0.dataset && t0.dataset.rpxAll) { S.ui.rpxAll = S.ui.rpxAll || {}; S.ui.rpxAll[t0.dataset.rpxAll] = t0.value; return; }
     if (t0 && t0.dataset && t0.dataset.rpxSel) { rpxSave(t0.dataset.sec, t0.dataset.rpxSel, t0.value); render(); return; }
+    if (t0 && t0.dataset && t0.dataset.scView) { S.ui.scView = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.sdSel) { S.ui.sd = S.ui.sd || {}; const o = S.ui.sd[t0.dataset.key] = S.ui.sd[t0.dataset.key] || {}; o[t0.dataset.sdSel] = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.indSel) { if (t0.dataset.indSel === "impview") S.ui.impView = t0.value; else if (t0.dataset.indSel === "impstat") S.ui.impStat = t0.value; else if (t0.dataset.indSel === "view") S.ui.indView = t0.value; else if (t0.dataset.indSel === "ind") S.ui.indSel = t0.value; else S.ui.indStat = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.ccKind && t0.dataset.ccId) { dashCCSave(t0.dataset.ccKind, (c) => { const k = c.cards.find((x) => x.id === t0.dataset.ccId); if (k) k[t0.dataset.ccF] = t0.value; }); render(); return; }
