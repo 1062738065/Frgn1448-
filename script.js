@@ -203,6 +203,8 @@ const WORK_TYPES_BASE = ["حلقة قرآنية", "برنامج تعليمي", "
 const DELIVERY_MODES = ["حضوري", "عن بُعد", "مدمج"];
 const EXECUTION_STATUSES = ["مكتمل", "مستمر", "متعثر", "مؤجل", "ملغى"];
 // "وحدة العدّ" لإحصائية الإنجاز — ماذا يُعدّ في هذا العمل (مثال: زيارة إشرافية ← مركز)
+const TARGET_GROUPS_BASE = ["المعلمات", "المعلمات الجدد", "المشرفات", "المشرفات التربويات", "مديرات المراكز", "مديرات الحلقات", "وكيلات المراكز", "الإداريات", "الموظفات", "الموظفات الجدد", "المتعاونات", "المتطوعات", "الكادر التعليمي", "الكادر الإداري", "مسؤولات المقاصف", "منفذات الاجتماعات", "المساعدات والإداريات بالمراكز", "المتقدمات للوظائف", "المرشحات", "المتدربات", "الطالبات", "طالبات المرحلة الابتدائية", "طالبات المرحلة المتوسطة", "طالبات المرحلة الثانوية", "طالبات الجامعة", "طالبات الحلقات", "طالبات التحفيظ", "الأطفال", "الناشئة", "الأمهات", "أمهات الطالبات", "ذوات الاحتياجات الخاصة", "غير الناطقات بالعربية", "المتقاعدات", "المتعلمات", "الحافظات", "المجازات", "المتقدمات للاختبارات", "المختبِرات (لجان الاختبار)", "المعلمات المجازات", "عموم المستفيدات", "المجتمع", "الجهات الشريكة", "الإدارة العليا"];
+const IND_KINDS = ["عدد", "نسبة", "متوسط", "معدل", "مجموع", "درجة / مستوى", "مدة / وقت"];
 const COUNT_UNITS_BASE = ["مركز", "حلقة", "طالبة", "معلمة", "موظفة", "زيارة", "لقاء", "دورة", "اختبار", "أسرة"];
 // حقلا إحصائية الإنجاز بقسم الأعمال والبرامج — يُضافان تلقائيًا حتى لو كانت حقول
 // القسم مخصّصة ومحفوظة مسبقًا من صفحة إدارة الحقول (انظري applyFieldSchemaOverrides).
@@ -277,7 +279,7 @@ const SECTION_FIELD_SCHEMAS = {
       { id: "workType", type: "expandableSelect", label: "نوع العمل", required: true, baseOptions: WORK_TYPES_BASE, customKey: "customWorkTypes", otherLabel: "أخرى", placeholder: "اختاري نوع العمل" },
       { id: "name", type: "text", label: "اسم العمل", required: true, placeholder: "اسم العمل أو البرنامج", subheadBefore: "بيانات العمل" },
       { id: "goal", type: "textarea", label: "الهدف منه", placeholder: "ما الهدف من هذا العمل؟" },
-      { id: "targetGroup", type: "text", label: "الفئة المستهدفة", placeholder: "مثال: طالبات المرحلة المتوسطة" },
+      { id: "targetGroup", type: "expandableSelect", label: "الفئة المستهدفة", baseOptions: TARGET_GROUPS_BASE, customKey: "customTargetGroups", otherLabel: "أخرى", placeholder: "اختاري الفئة المستهدفة" },
       { id: "targetCount", type: "number", label: "العدد المستهدف", placeholder: "0", rowGroup: "target" },
       { id: "actualBeneficiaries", type: "number", label: "عدد المستفيدات الفعلي", placeholder: "0", rowGroup: "target" },
       ...PROGRAM_ACHIEVEMENT_FIELDS,
@@ -368,7 +370,7 @@ const SECTION_FIELD_SCHEMAS = {
       { id: "name", type: "text", label: "اسم المبادرة", required: true, placeholder: "اسم المبادرة أو الممارسة", subheadBefore: "بيانات المبادرة" },
       { id: "problem", type: "textarea", label: "المشكلة التي تعالجها" },
       { id: "ideaSummary", type: "textarea", label: "الفكرة باختصار" },
-      { id: "targetGroup", type: "text", label: "الفئة المستهدفة", placeholder: "مثال: طالبات المستوى الأول" },
+      { id: "targetGroup", type: "expandableSelect", label: "الفئة المستهدفة", baseOptions: TARGET_GROUPS_BASE, customKey: "customTargetGroups", otherLabel: "أخرى", placeholder: "اختاري الفئة المستهدفة" },
       { id: "stage", type: "select", label: "مرحلة المبادرة", options: INITIATIVE_STAGES, placeholder: "اختاري مرحلة المبادرة" },
       { id: "beneficiariesCount", type: "number", label: "عدد المستفيدات", placeholder: "0" },
       { id: "preliminaryResults", type: "textarea", label: "النتائج الأولية" },
@@ -11191,7 +11193,7 @@ function pcStatsRows(progs, report) {
     let ind = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
     cs.forEach((c, i) => {
       const t = numOrNull(c.target), dn = numOrNull(c.done); if (t == null && dn == null) return;
-      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), names: c.names || [], topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").trim(), ind, first: i === 0 });
+      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), names: c.names || [], topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").trim(), kind: String(c.kind || "").trim(), group: String(c.group || "").trim(), ind, first: i === 0 });
     });
   });
   return rows;
@@ -11199,7 +11201,8 @@ function pcStatsRows(progs, report) {
 function pcIndNames() { try { return [...new Set(cmpRefNames(getCurrentReportEntry(), "مؤشر").filter(Boolean))]; } catch (e) { return []; } }
 function pcIndHtml(item, x) {
   const id = "pc-ind-" + esc(x.id);
-  return `<div class="pc-ind"><label class="field-label" style="font-size:12px">المؤشر (ماذا نقيس؟)</label><input class="input" list="${id}" ${bindAttrs("programs", item.id, "ind", "counts", x.id)} value="${esc(x.ind || "")}" placeholder="اختاري مؤشرًا أو اكتبي، مثال: عدد الحافظات في المراكز" /><datalist id="${id}">${pcIndNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
+  const sel = (fld, opts, ph) => { const v = x[fld] || "", all = v && opts.indexOf(v) === -1 ? [...opts, v] : opts; return `<select class="input" style="flex:1;min-width:140px" ${bindAttrs("programs", item.id, fld, "counts", x.id)}><option value="">${ph}</option>${all.map((o) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`; };
+  return `<div class="pc-ind"><label class="field-label" style="font-size:12px">المؤشر (ماذا نقيس؟)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${sel("kind", IND_KINDS, "نوع القياس: عدد / نسبة …")}${sel("group", TARGET_GROUPS_BASE, "الفئة المرتبطة بالمؤشر")}</div><input class="input" list="${id}" ${bindAttrs("programs", item.id, "ind", "counts", x.id)} value="${esc(x.ind || "")}" placeholder="اختاري مؤشرًا أو اكتبي، مثال: عدد الحافظات في المراكز" /><datalist id="${id}">${pcIndNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
 }
 function pcStatsTableHtml(progs, report) {
   const rows = pcStatsRows(progs, report); if (!rows.length) return "";
@@ -11210,9 +11213,9 @@ function pcStatsTableHtml(progs, report) {
   return rows.map((r) => {
     const names = r.names || [], hasN = names.length > 0;
     const cols = hasN ? names.map((q) => ({ n: q.name, t: pcNameT(q), d: pcNameD(q) })) : [];
-    const topic = r.indName || (r.ind && r.ind.name) || "";
+    const topic = r.indName || (r.ind && r.ind.name) || "", lead = [r.kind, r.group].filter(Boolean).join(" ");
     let ip = null; if (r.indName && report) { try { const row = dashIndRows(report).find((x) => String(x.name).trim() === r.indName); if (row) ip = dashIndPct(row); } catch (e) {} } else if (r.ind) ip = r.ind.p;
-    const head = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r.work)}</div>${topic ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(topic)}${ip != null ? ` <span style="color:${col(ip)}">(${ip}٪)</span>` : ""} <span style="font-weight:500;color:#8a7279">· ${esc(r.unit || "")}</span></div>` : `<div style="margin-bottom:6px;font-size:12px;color:#8a7279">${esc(r.unit || "")}</div>`}`;
+    const head = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r.work)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}${ip != null ? ` <span style="color:${col(ip)}">(${ip}٪)</span>` : ""} <span style="font-weight:500;color:#8a7279">· ${esc(r.unit || "")}</span></div>` : `<div style="margin-bottom:6px;font-size:12px;color:#8a7279">${esc(r.unit || "")}</div>`}`;
     const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center"><tr><th style="${th};width:18%"></th>${cols.map((c) => `<th style="${th}">${esc(c.n)}</th>`).join("")}<th style="${th};background:#ecc2cc">${hasN ? "الإجمالي" : esc(r.unit || "الإجمالي")}</th></tr>
       <tr><td style="${lb}">المستهدف</td>${cols.map((c) => `<td style="${td}">${A(c.t)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.t)}</td></tr>
       <tr><td style="${lb}">المنجز</td>${cols.map((c) => `<td style="${td};font-weight:800">${A(c.d)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.d)}</td></tr>
@@ -11435,7 +11438,7 @@ function progBoardHtml(units, kind) {
     if (sel.general && pcol === "a") {
       rows.push(ck(`<b>قياس عام:</b> هذه أدوات غير مرتبطة بعمل أو برنامج، فلا يوجد لها إنجاز. اضغطي على عمود «نتيجة القياس» لعرضها.`));
     } else if (pcol === "a") {
-      (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null).forEach((c) => rows.push(ck(`<b>${esc(c.topic || c.unit || "المنجز")}${c.ind ? " (" + esc(c.ind) + ")" : ""}:</b> منجز ${fmtNum(numOrNull(c.done) || 0)} من ${fmtNum(numOrNull(c.target) || 0)}${progPct(c.done, c.target) != null ? " (" + progPct(c.done, c.target) + "٪)" : ""}`)));
+      (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null).forEach((c) => rows.push(ck(`<b>${esc(c.topic || c.unit || "المنجز")}${(c.ind || c.kind || c.group) ? " (" + esc([[c.kind, c.group].filter(Boolean).join(" "), c.ind].filter(Boolean).join(" — ")) + ")" : ""}:</b> منجز ${fmtNum(numOrNull(c.done) || 0)} من ${fmtNum(numOrNull(c.target) || 0)}${progPct(c.done, c.target) != null ? " (" + progPct(c.done, c.target) + "٪)" : ""}`)));
       fieldRows("programs", p).forEach((r) => rows.push(r));
     } else if (!sel.tools.length) {
       rows.push(ck(`<b>القياس:</b> <span class="pbq-no">لا توجد أداة قياس مرتبطة بهذا العمل. اربطيها من «ربط الأداة» في قسم أدوات القياس.</span>`));
@@ -14183,7 +14186,7 @@ function autoSaveFlush() { if (__autoSaveTimer) { clearTimeout(__autoSaveTimer);
 function expandableSelectHtml(name, value, baseOptions, customOptions, placeholder, otherLabel, arr, id, subarr, subid) {
   otherLabel = otherLabel || "أخرى";
   const options = [...baseOptions, ...customOptions, otherLabel];
-  if (value === "الإدارة العليا" && options.indexOf(value) === -1) options.splice(options.length - 1, 0, value); // b133: القيمة القديمة تبقى ظاهرة في التقارير السابقة
+  if (value && value !== otherLabel && options.indexOf(value) === -1) options.splice(options.length - 1, 0, value); // b133: القيمة القديمة تبقى ظاهرة في التقارير السابقة
   const isOther = value === otherLabel;
   const selectHtmlStr = `<select class="input" ${bindAttrs(arr, id, name, subarr, subid)} data-rerender="1"><option value="">${esc(placeholder || "اختاري")}</option>${options.map((o) => `<option value="${esc(o)}" ${o === value ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   const otherKey = `${arr || "top"}:${id || "-"}:${subarr || "-"}:${subid || "-"}:${name}`;
@@ -16446,6 +16449,8 @@ const CUSTOM_OPTION_FIELD_MAP = {
   "top|term": "customTerms",
   "programs|workType": "customWorkTypes",
   "programs|countUnit": "customCountUnits",
+  "programs|targetGroup": "customTargetGroups",
+  "initiatives|targetGroup": "customTargetGroups",
   "tools|toolType": "customToolTypes",
   "strengths|area": "customStrengthAreas",
   "challenges|area": "customChallengeAreas",
