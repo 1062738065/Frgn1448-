@@ -8698,7 +8698,7 @@ const UNIT_SECTION_ICONS = { basic: "document", goals: "target", kpi: "gauge", p
 function unitChapterDefs(report, unitId) {
   return [
     { key: "summary", title: "ملخص التقرير", icon: "sparkles", special: "summary" },
-    ...(report ? reportSections(report, unitId) : SECTIONS).map((sc) => ({ key: sc.id, title: sc.label, icon: UNIT_SECTION_ICONS[sc.id] || "document", sections: [sc.id] })),
+    ...(report ? reportSections(report, unitId) : (svMergeOn() ? SECTIONS.filter((sc) => !SV_MERGED_IDS.includes(sc.id)).map(svRelabel) : SECTIONS)).map((sc) => ({ key: sc.id, title: sc.label, icon: UNIT_SECTION_ICONS[sc.id] || "document", sections: [sc.id] })),
     { key: "approval", title: "الإغلاق والاعتماد", icon: "check", special: "approval" },
   ];
 }
