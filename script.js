@@ -11164,12 +11164,19 @@ function pcNameSuggestions(unit) {
 }
 function pcNameT(n) { return n.t != null && n.t !== "" ? Number(n.t) || 0 : 1; }
 function pcNameD(n) { return n.d != null && n.d !== "" ? Number(n.d) || 0 : (n.ok ? 1 : 0); }
-function pcNamesSync(c) { if (c.names && c.names.length) { c.target = String(c.names.reduce((a, n) => a + pcNameT(n), 0)); c.done = String(c.names.reduce((a, n) => a + pcNameD(n), 0)); } }
+function pcNmMode(c) { if (c.nmMode) return c.nmMode; const nm = c.names || []; if (!nm.length) return "yn"; return nm.every((n) => pcNameT(n) === 1 && (pcNameD(n) === 0 || pcNameD(n) === 1)) ? "yn" : "num"; }
+function pcSibs(it, c) { return ((it && it.counts) || []).filter((x) => x && x !== c && String(x.unit || "").trim()); }
+function pcNamesSync(c, it) {
+  if (c.names && c.names.length) { c.target = String(c.names.reduce((a, n) => a + pcNameT(n), 0)); c.done = String(c.names.reduce((a, n) => a + pcNameD(n), 0)); }
+  if (it) pcSibs(it, c).forEach((x) => { const k = "u:" + x.id, vs = (c.names || []).map((n) => (n.v || {})[k]).filter((v) => v != null && v !== ""); if (vs.length) x.done = String(vs.reduce((a, v) => a + (Number(v) || 0), 0)); });
+}
 function pcNameSet(el) {
   const it = findById(getItemList("programs"), el.dataset.id); if (!it) return;
   const c = (it.counts || []).find((x) => x.id === el.dataset.cid); if (!c) return;
   const n = (c.names || []).find((q) => q.id === el.dataset.nid); if (!n) return;
-  n[el.dataset.f] = el.value; delete n.ok; pcNamesSync(c);
+  const f = el.dataset.f;
+  if (String(f).indexOf("v:") === 0) { n.v = n.v || {}; n.v[f.slice(2)] = el.value; } else { n[f] = el.value; delete n.ok; }
+  pcNamesSync(c, it);
   if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render();
 }
 function pcNamesHtml(item, x) {
@@ -11177,11 +11184,24 @@ function pcNamesHtml(item, x) {
   const sum = names.length ? `${names.length} بالأسماء` : "إضافة بالأسماء (اختياري)";
   let h = `<div class="pc-nm"><button type="button" class="pill-btn pill-ghost pc-nmb" data-action="pc-names" data-id="${esc(item.id)}" data-cid="${esc(x.id)}">${esc(x.unit)}: ${esc(sum)} ${open ? "▴" : "▾"}</button>`;
   if (open) {
-    const ds = `data-id="${esc(item.id)}" data-cid="${esc(x.id)}"`;
-    const rows = names.map((n) => `<div class="pc-nr"><div class="pc-nn">${esc(n.name)}</div><input class="input" type="number" inputmode="numeric" placeholder="المستهدف" value="${esc(String(n.t != null && n.t !== "" ? n.t : (n.ok != null ? 1 : "")))}" ${ds} data-nid="${esc(n.id)}" data-f="t" onchange="pcNameSet(this)"><input class="input" type="number" inputmode="numeric" placeholder="المنجز" value="${esc(String(n.d != null && n.d !== "" ? n.d : (n.ok ? 1 : (n.ok === false ? 0 : ""))))}" ${ds} data-nid="${esc(n.id)}" data-f="d" onchange="pcNameSet(this)"><button type="button" class="pc-x" data-action="pc-name-del" ${ds} data-nid="${esc(n.id)}">×</button></div>`).join("");
-    h += `<div class="pc-nrh"><div>${esc(x.unit)}</div><div>المستهدف</div><div>المنجز</div><div></div></div>${rows}
+    const ds = `data-id="${esc(item.id)}" data-cid="${esc(x.id)}"`, mode = pcNmMode(x), sibs = pcSibs(item, x), cols = x.cols || [];
+    const ex = [...sibs.map((q) => ({ key: "u:" + q.id, name: String(q.unit).trim(), kind: "عدد" })), ...cols.map((c) => ({ key: "c:" + c.id, name: c.name, kind: c.kind || "عدد", id: c.id }))];
+    const tpl = "1.5fr " + (mode === "yn" ? "1.1fr " : "1fr 1fr ") + ex.map(() => "1fr ").join("") + "28px";
+    const minw = (ex.length + (mode === "yn" ? 2 : 3)) * 112;
+    const cell = (n, e) => { const v = (n.v || {})[e.key], vv = v == null ? "" : v, at = `${ds} data-nid="${esc(n.id)}" data-f="v:${esc(e.key)}" onchange="pcNameSet(this)"`; return e.kind === "نعم/لا" ? `<select class="input" ${at}><option value=""></option><option value="نعم"${vv === "نعم" ? " selected" : ""}>نعم</option><option value="لا"${vv === "لا" ? " selected" : ""}>لا</option></select>` : `<input class="input" type="number" inputmode="decimal" value="${esc(String(vv))}" ${at}>`; };
+    const rows = names.map((n) => {
+      const st = mode === "yn" ? `<button type="button" class="pc-tg ${pcNameD(n) >= 1 ? "y" : "n"}" data-action="pc-name-toggle" ${ds} data-nid="${esc(n.id)}">${pcNameD(n) >= 1 ? "✓ منجزة" : "✕ لم تُنجز"}</button>`
+        : `<input class="input" type="number" inputmode="numeric" placeholder="المستهدف" value="${esc(String(n.t != null && n.t !== "" ? n.t : (n.ok != null ? 1 : "")))}" ${ds} data-nid="${esc(n.id)}" data-f="t" onchange="pcNameSet(this)"><input class="input" type="number" inputmode="numeric" placeholder="المنجز" value="${esc(String(n.d != null && n.d !== "" ? n.d : (n.ok ? 1 : (n.ok === false ? 0 : ""))))}" ${ds} data-nid="${esc(n.id)}" data-f="d" onchange="pcNameSet(this)">`;
+      return `<div class="pc-nr" style="grid-template-columns:${tpl}"><div class="pc-nn">${esc(n.name)}</div>${st}${ex.map((e) => cell(n, e)).join("")}<button type="button" class="pc-x" data-action="pc-name-del" ${ds} data-nid="${esc(n.id)}">×</button></div>`;
+    }).join("");
+    const head = `<div class="pc-nrh" style="grid-template-columns:${tpl}"><div>${esc(x.unit)}</div>${mode === "yn" ? "<div>منجزة؟</div>" : "<div>المستهدف</div><div>المنجز</div>"}${ex.map((e) => `<div>${esc(e.name)}${e.id ? ` <button type="button" class="pc-cx" data-action="pc-col-del" ${ds} data-colid="${esc(e.id)}" title="حذف العمود">✕</button>` : ""}</div>`).join("")}<div></div></div>`;
+    const colOpen = S.ui && S.ui.pcColOpen === x.id;
+    const colForm = colOpen ? `<div class="pc-colf"><div class="field"><label class="field-label">اسم العمود</label><input class="input" id="pc-cn-${esc(x.id)}" placeholder="مثال: نسبة الحضور، عدد الحافظات" /></div><div class="row-flex"><div class="field"><label class="field-label">نوعه</label><select class="input" id="pc-ck-${esc(x.id)}"><option>عدد</option><option>نسبة</option><option>نعم/لا</option></select></div><div class="field"><label class="field-label">الإجمالي في الأسفل</label><select class="input" id="pc-ct-${esc(x.id)}"><option>تلقائي</option><option>مجموع</option><option>متوسط</option><option>بلا إجمالي</option></select></div></div><button type="button" class="pill-btn" data-action="pc-col-add" ${ds}>إضافة العمود</button></div>` : "";
+    h += `<div class="pc-md"><span>طريقة تسجيل الإنجاز:</span><button type="button" class="pc-mb${mode === "yn" ? " on" : ""}" data-action="pc-mode" ${ds} data-v="yn">نعم / لا</button><button type="button" class="pc-mb${mode === "num" ? " on" : ""}" data-action="pc-mode" ${ds} data-v="num">أرقام</button></div>
+      <div class="pc-nsc"><div style="min-width:${minw}px">${head}${rows}</div></div>
       <div class="pc-add"><input class="input" id="pc-nn-${esc(x.id)}" list="pc-dl-${esc(x.id)}" placeholder="اسم ${esc(x.unit)}، مثال: ${esc(x.unit)} ١" /><datalist id="pc-dl-${esc(x.id)}">${pcNameSuggestions(x.unit).map((q) => `<option value="${esc(q)}">`).join("")}</datalist><button type="button" class="pill-btn pill-ghost" data-action="pc-name-add" ${ds}>＋ إضافة</button></div>
-      <div class="hint">اكتبي لكل ${esc(x.unit)} المستهدف والمنجز، ويُحسب الإجمالي تلقائيًا.</div>`;
+      <div style="margin:6px 0"><button type="button" class="pill-btn pill-ghost" data-action="pc-col-open" ${ds}>＋ إضافة عمود</button></div>${colForm}
+      <div class="hint">${mode === "yn" ? `كل ${esc(x.unit)} تُحسب ١، وتعلّمين «منجزة» أو «لم تُنجز».` : `اكتبي لكل ${esc(x.unit)} المستهدف والمنجز.`} الأعمدة الأخرى (مثل ${sibs.length ? esc(String(sibs[0].unit).trim()) : "الطالبات"}) تُكتب لكل ${esc(x.unit)} وتُجمع تلقائيًا في صفها. والمجموع يُحسب تلقائيًا.</div>`;
   }
   return h + `</div>`;
 }
@@ -11193,7 +11213,7 @@ function pcStatsRows(progs, report) {
     let ind = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
     cs.forEach((c, i) => {
       const t = numOrNull(c.target), dn = numOrNull(c.done); if (t == null && dn == null) return;
-      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), names: c.names || [], topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").trim(), kind: String(c.kind || "").trim(), group: String(c.group || "").trim(), ind, first: i === 0 });
+      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), cid: c.id, names: c.names || [], cols: c.cols || [], sibs: cs.filter((o) => o !== c && o.id).map((o) => ({ id: o.id, unit: String(o.unit).trim() })), mode: (c.names && c.names.length) ? pcNmMode(c) : "num", topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").trim(), kind: String(c.kind || "").trim(), group: String(c.group || "").trim(), ind, first: i === 0 });
     });
   });
   return rows;
@@ -11204,18 +11224,47 @@ function pcIndHtml(item, x) {
   const sel = (fld, opts, ph) => { const v = x[fld] || "", all = v && opts.indexOf(v) === -1 ? [...opts, v] : opts; return `<select class="input" style="flex:1;min-width:140px" ${bindAttrs("programs", item.id, fld, "counts", x.id)}><option value="">${ph}</option>${all.map((o) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`; };
   return `<div class="pc-ind"><label class="field-label" style="font-size:12px">المؤشر (ماذا نقيس؟)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${sel("kind", IND_KINDS, "نوع القياس: عدد / نسبة …")}${sel("group", TARGET_GROUPS_BASE, "الفئة المرتبطة بالمؤشر")}</div><input class="input" list="${id}" ${bindAttrs("programs", item.id, "ind", "counts", x.id)} value="${esc(x.ind || "")}" placeholder="اختاري مؤشرًا أو اكتبي، مثال: عدد الحافظات في المراكز" /><datalist id="${id}">${pcIndNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
 }
+const PC_PAL6 = ["#7a1f3d", "#c9708f", "#e8a87c", "#5b7fa6", "#6aa77f", "#9b8bb4"];
+function pcNamesRowsHtml(r, head, st) {
+  const { th, td } = st, names = r.names || [], yn = r.mode === "yn";
+  const val = (n, e) => { const v = (n.v || {})[e.key]; return v == null || v === "" ? null : v; };
+  const ex = [...(r.sibs || []).map((q) => ({ key: "u:" + q.id, name: q.unit, kind: "عدد", total: "مجموع" })), ...(r.cols || []).map((c) => ({ key: "c:" + c.id, name: c.name, kind: c.kind || "عدد", total: c.total || (c.kind === "نسبة" ? "متوسط" : "مجموع") }))].filter((e) => e.key.indexOf("c:") === 0 || names.some((n) => val(n, e) != null));
+  const fmt = (v, e) => (v == null ? "—" : e.kind === "نعم/لا" ? (v === "نعم" ? "✓" : "✕") : e.kind === "نسبة" ? indFmtV(stNum(v)) + "٪" : indFmtV(stNum(v)));
+  const tot = (e) => {
+    if (e.total === "بلا إجمالي") return "";
+    if (e.kind === "نعم/لا") return names.filter((n) => val(n, e) === "نعم").length + " من " + names.length;
+    const ns = names.map((n) => stNum(val(n, e))).filter((v) => v != null); if (!ns.length) return "—";
+    const sm = ns.reduce((a, v) => a + v, 0); return (e.total === "متوسط" ? indFmtV(sm / ns.length) : indFmtV(sm)) + (e.kind === "نسبة" ? "٪" : "");
+  };
+  const hd = `<tr><th style="${th};width:22%">${esc(r.unit || "الاسم")}</th>${yn ? `<th style="${th}">الحالة</th>` : `<th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">النسبة</th>`}${ex.map((e) => `<th style="${th}">${esc(e.name)}</th>`).join("")}</tr>`;
+  const P = st.P, A = st.A;
+  const body = names.map((n) => `<tr><td style="${td};font-weight:700;text-align:right;background:#fdf8f5">${esc(n.name)}</td>${yn ? (pcNameD(n) >= 1 ? `<td style="${td};color:#1f8a5b;font-weight:800">✓ منجزة</td>` : `<td style="${td};color:#c0392b;font-weight:800">✕ لم تُنجز</td>`) : `<td style="${td}">${A(pcNameT(n))}</td><td style="${td};font-weight:800">${A(pcNameD(n))}</td><td style="${td}">${P(progPct(pcNameD(n), pcNameT(n)))}</td>`}${ex.map((e) => `<td style="${td}">${esc(fmt(val(n, e), e))}</td>`).join("")}</tr>`).join("");
+  const tr = `<tr style="background:#6b2337;color:#fff"><td style="${td};background:#6b2337;color:#fff;font-weight:800;text-align:right">الإجمالي</td>${yn ? `<td style="${td};background:#6b2337;color:#fff;font-weight:800">${r.d == null ? "—" : indFmtV(r.d)} من ${r.t == null ? "—" : indFmtV(r.t)}${r.pct != null ? " (" + r.pct + "٪)" : ""}</td>` : `<td style="${td};background:#6b2337;color:#fff;font-weight:800">${A(r.t)}</td><td style="${td};background:#6b2337;color:#fff;font-weight:800">${A(r.d)}</td><td style="${td};background:#6b2337;color:#fff;font-weight:800">${r.pct == null ? "—" : r.pct + "٪"}</td>`}${ex.map((e) => `<td style="${td};background:#6b2337;color:#fff;font-weight:800">${esc(tot(e))}</td>`).join("")}</tr>`;
+  const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center">${hd}${body}${tr}</table></div>`;
+  const cnt = ex.filter((e) => e.kind === "عدد"), ser = (cnt.length ? cnt : ex.filter((e) => e.kind === "نسبة")).slice(0, 6), nm = names.map((n) => String(n.name));
+  let chart = "";
+  if (ser.length && nm.length) {
+    const cols = ser.map((e) => { const m = {}; names.forEach((n) => { const v = stNum(val(n, e)); m[String(n.name)] = { v: v == null ? null : v }; }); return { label: e.name, map: m }; });
+    chart = `<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:11px;margin:6px 0 2px">${ser.map((e, j) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PC_PAL6[j]};margin-inline-end:4px"></i>${esc(e.name)}</span>`).join("")}</div>${stBarsSvg(nm, cols, PC_PAL6)}`;
+  } else if (!yn) {
+    const T = {}, D = {}; names.forEach((n) => { T[String(n.name)] = { v: pcNameT(n) }; D[String(n.name)] = { v: pcNameD(n) }; });
+    chart = stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }]);
+  }
+  return `<div class="prs-avoid-break">${head}${tbl}${chart}</div>`;
+}
 function pcStatsTableHtml(progs, report) {
   const rows = pcStatsRows(progs, report); if (!rows.length) return "";
   const col = (p) => (p == null ? "#8a7279" : p >= 100 ? "#1f8a5b" : p >= 75 ? "#c9831a" : "#c0392b");
   const A = (v) => (v == null ? "—" : indFmtV(v));
   const P = (p) => `<b style="color:${col(p)}">${p == null ? "—" : p + "٪"}</b>`;
   const th = "background:#f4d6de;border:1px solid #e7c3cc;padding:6px;font-size:11px", td = "border:1px solid #eadfdb;padding:6px;font-size:11.5px", lb = td + ";font-weight:700;background:#fdf8f5;text-align:right";
-  return rows.map((r) => {
+  const one = (r) => {
     const names = r.names || [], hasN = names.length > 0;
     const cols = hasN ? names.map((q) => ({ n: q.name, t: pcNameT(q), d: pcNameD(q) })) : [];
     const topic = r.indName || (r.ind && r.ind.name) || "", lead = [r.kind, r.group].filter(Boolean).join(" ");
     let ip = null; if (r.indName && report) { try { const row = dashIndRows(report).find((x) => String(x.name).trim() === r.indName); if (row) ip = dashIndPct(row); } catch (e) {} } else if (r.ind) ip = r.ind.p;
     const head = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r.work)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}${ip != null ? ` <span style="color:${col(ip)}">(${ip}٪)</span>` : ""} <span style="font-weight:500;color:#8a7279">· ${esc(r.unit || "")}</span></div>` : `<div style="margin-bottom:6px;font-size:12px;color:#8a7279">${esc(r.unit || "")}</div>`}`;
+    if (hasN && (r.mode === "yn" || (r.cols || []).length)) return pcNamesRowsHtml(r, head, { th, td, col, A, P });
     const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center"><tr><th style="${th};width:18%"></th>${cols.map((c) => `<th style="${th}">${esc(c.n)}</th>`).join("")}<th style="${th};background:#ecc2cc">${hasN ? "الإجمالي" : esc(r.unit || "الإجمالي")}</th></tr>
       <tr><td style="${lb}">المستهدف</td>${cols.map((c) => `<td style="${td}">${A(c.t)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.t)}</td></tr>
       <tr><td style="${lb}">المنجز</td>${cols.map((c) => `<td style="${td};font-weight:800">${A(c.d)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.d)}</td></tr>
@@ -11224,6 +11273,35 @@ function pcStatsTableHtml(progs, report) {
     if (hasN) cols.forEach((c) => { T[c.n] = { v: c.t }; D[c.n] = { v: c.d }; }); else { T[nm[0]] = { v: r.t || 0 }; D[nm[0]] = { v: r.d || 0 }; }
     const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#c9708f;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#7a1f3d;margin-inline-end:4px"></i>المنجز</span></div>`;
     return `<div class="prs-avoid-break">${head}${tbl}${lg}${stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }])}</div>`;
+  };
+  // b171: برنامج واحد = بطاقة واحدة تضم وحداته
+  const order = [], by = {};
+  rows.forEach((r) => { if (!by[r.work]) { by[r.work] = []; order.push(r.work); } by[r.work].push(r); });
+  const mergedHtml = (g) => {
+    const r0 = g[0], topic = r0.indName || (r0.ind && r0.ind.name) || "", lead = [r0.kind, r0.group].filter(Boolean).join(" ");
+    const hd = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r0.work)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}</div>` : ""}`;
+    const body = g.map((r) => `<tr><td style="${lb}">${esc(r.unit || "—")}</td><td style="${td}">${A(r.t)}</td><td style="${td};font-weight:800">${A(r.d)}</td><td style="${td}"><span style="display:inline-block;width:46%;height:7px;background:#f0e6e2;border-radius:4px;vertical-align:middle;margin-inline-end:6px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(0, Math.min(100, r.pct || 0))}%;background:${col(r.pct)};border-radius:4px"></i></span>${P(r.pct)}</td></tr>`).join("");
+    const ps = g.map((r) => r.pct).filter((v) => v != null), avg = ps.length ? Math.round(ps.reduce((a, v) => a + Math.min(100, v), 0) / ps.length) : null;
+    const tr = `<tr><td style="${td};background:#6b2337;color:#fff;font-weight:800;text-align:right">إنجاز العمل</td><td style="${td};background:#6b2337;color:#fff">—</td><td style="${td};background:#6b2337;color:#fff">—</td><td style="${td};background:#6b2337;color:#fff;font-weight:800">${avg == null ? "—" : avg + "٪"}</td></tr>`;
+    const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center"><tr><th style="${th};width:28%">ماذا نعدّ؟</th><th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">الإنجاز</th></tr>${body}${tr}</table></div>`;
+    const T = {}, D = {}, nm = g.map((r) => r.unit || r.work);
+    g.forEach((r) => { const k = r.unit || r.work; T[k] = { v: r.t || 0 }; D[k] = { v: r.d || 0 }; });
+    const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#c9708f;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#7a1f3d;margin-inline-end:4px"></i>المنجز</span></div>`;
+    return `<div class="prs-avoid-break">${hd}${tbl}${lg}${stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }])}</div>`;
+  };
+  return order.map((w) => {
+    let g = by[w];
+    const main = g.find((r) => (r.names || []).length && (r.mode === "yn" || (r.cols || []).length));
+    let out = "";
+    if (main) {
+      const cov = (main.sibs || []).filter((q) => (main.names || []).some((n) => (n.v || {})["u:" + q.id] != null && (n.v || {})["u:" + q.id] !== "")).map((q) => q.id);
+      g = g.filter((r) => r === main || cov.indexOf(r.cid) === -1);
+      out += one(main); g = g.filter((r) => r !== main);
+    }
+    const plain = g.filter((r) => !(r.names || []).length), named = g.filter((r) => (r.names || []).length);
+    if (plain.length >= 2) out += mergedHtml(plain); else plain.forEach((r) => { out += one(r); });
+    named.forEach((r) => { out += one(r); });
+    return out;
   }).join("");
 }
 function pcStatsFormHtml(d, progs) {
@@ -16271,7 +16349,7 @@ function reviewSectionHtml(d, report) {
 
 /* ===== قسم «الإحصاءات والرسوم»: جداول بمؤشر (١–٣) ووحدة عد قابلة للتعديل، السابق والحالي، ورسوم ===== */
 const ST_FIELDS = [["p1", "c1"], ["p2", "c2"], ["p3", "c3"]];
-function stNum(v) { if (v == null || v === "") return null; const s = String(v).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٬,\s]/g, "").replace("٫", ".").replace("٪", "").replace("%", ""); const n = parseFloat(s); return isNaN(n) ? null : n; }
+function stNum(v) { if (v == null || v === "") return null; const s = String(v).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/\s/g, "").replace(/,(\d{1,2})$/, ".$1").replace(/[٬,]/g, "").replace("٫", ".").replace("٪", "").replace("%", ""); const n = parseFloat(s); return isNaN(n) ? null : n; }
 function stInds(t) { return [t.n1, t.n2, t.n3].map((n, i) => ({ i, name: String(n || "").trim() })).filter((x, i) => x.name || (i === 0 && (t.rows || []).length)); }
 function stIndOptionsHtml() { return `<datalist id="st-dl">${pcIndNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`; }
 function stAvgInd(t, x) { const m = t.totalMode; if (m === "متوسط") return true; if (m === "مجموع") return false; return /نسبة|معدل|متوسط|٪|%/.test(String((x && x.name) || "")); }
@@ -16382,7 +16460,7 @@ function stPaste(t) {
   const lines = String(t.pasteText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean); let added = 0;
   t.rows = t.rows || [];
   lines.forEach((l) => {
-    const c = l.split(/\t|,|،|;|\s{2,}/).map((x) => x.trim());
+    const c = (l.indexOf("\t") !== -1 ? l.split("\t") : l.split(/،|;|,(?!\d{3}(?!\d))|\s{2,}/)).map((x) => x.trim());
     if (!c[0]) return;
     const r = { id: uid("sr"), name: c[0], group: "" }; let a = 1;
     if (mode === "الاسم ← الحالي") { ST_FIELDS.slice(0, k).forEach(([p, cu], i) => { const v = stNum(c[1 + i]); r[cu] = v == null ? "" : String(v); }); }
@@ -16412,8 +16490,8 @@ function statsReportHtml(d) {
       gs.forEach((o) => { body += `<tr><td colspan="${1 + k * sub}" style="${td};background:#f3edef;font-weight:800;text-align:right">${esc(o.g)}</td></tr>` + o.rs.map(rowHtml).join("") + (t.totalMode === "بلا إجمالي" ? "" : `<tr style="background:#faf6f7"><td style="${td};text-align:right;font-weight:800">${inds.some((x) => stAvgInd(t, x)) ? "متوسط" : "مجموع"} ${esc(o.g)}</td>${cells(o.rs)}</tr>`); });
     } else body = rows.map(rowHtml).join("");
     if (t.totalMode !== "بلا إجمالي") body += `<tr style="background:#f3edef"><td style="${td};text-align:right;font-weight:800">${inds.some((x) => stAvgInd(t, x)) ? "الإجمالي (متوسط للنسب)" : "الإجمالي"}</td>${cells(rows)}</tr>`;
-    const names = rows.map((r) => String(r.name)), charts = inds.map((x) => {
-      const [p, c] = ST_FIELDS[x.i], P = {}, C = {}; rows.forEach((r) => { P[String(r.name)] = { v: stNum(r[p]) || 0 }; C[String(r.name)] = { v: stNum(r[c]) || 0 }; });
+    const names = rows.map((r) => String(r.name) + (hasG && String(r.group || "").trim() ? " (" + String(r.group).trim() + ")" : "")), charts = inds.map((x) => {
+      const [p, c] = ST_FIELDS[x.i], P = {}, C = {}; rows.forEach((r) => { const k_ = String(r.name) + (hasG && String(r.group || "").trim() ? " (" + String(r.group).trim() + ")" : ""); P[k_] = { v: stNum(r[p]) || 0 }; C[k_] = { v: stNum(r[c]) || 0 }; });
       const hasPrev = rows.some((r) => stNum(r[p]) != null);
       const cols = hasPrev ? [{ label: PL, map: P }, { label: CL, map: C }] : [{ label: CL, map: C }];
       const lg = hasPrev ? `<div style="display:flex;gap:12px;justify-content:center;font-size:11px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#c9708f;margin-inline-end:4px"></i>${esc(PL)}</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#7a1f3d;margin-inline-end:4px"></i>${esc(CL)}</span></div>` : "";
@@ -17756,11 +17834,11 @@ function stProgsOf(r) {
   try { rptProgramList(r).forEach((p) => { const nm = String(p.name || "").trim(); if (!nm) return; const v = numOrNull(p.actualBeneficiaries); out[nm] = { v: v == null ? 0 : v, t: numOrNull(p.targetCount), type: p.workType || "" }; }); } catch (e) {}
   return out;
 }
-function stBarsSvg(names, cols) {
+function stBarsSvg(names, cols, palx) {
   const W = 900, H = 300, pl = 36, pr = 8, pt = 26, pb = 70, gw = (W - pl - pr) / Math.max(2, names.length);
   const mx = Math.max(1, ...cols.map((c) => Math.max(0, ...names.map((n) => (c.map[n] || {}).v || 0))));
   const Y = (v) => pt + (H - pt - pb) * (1 - v / mx);
-  const pal = ["#e3b6c5", "#c9708f", "#7a1f3d"], colr = (j, n) => (n === 1 ? pal[2] : j === n - 1 ? pal[2] : j === 0 && n > 2 ? pal[0] : pal[1]);
+  const pal = ["#e3b6c5", "#c9708f", "#7a1f3d"], colr = (j, n) => (palx ? palx[j % palx.length] : n === 1 ? pal[2] : j === n - 1 ? pal[2] : j === 0 && n > 2 ? pal[0] : pal[1]);
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr;font-family:inherit;display:block">`;
   [0, 0.5, 1].forEach((f) => { const v = Math.round(mx * f); s += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ecdfe3"/><text x="${pl - 6}" y="${Y(v) + 4}" font-size="10" text-anchor="end" fill="#8a7279">${v}</text>`; });
   names.forEach((nm, i) => {
@@ -17897,8 +17975,9 @@ function rptJourneyParts(report) {
   const cmp = (an.comparisons || []).filter(rptHasValue), anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
   const hasAn = cmp.length || (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim());
   const evBody = (() => { try { return rgEvidenceChapterHtml(report) + rptEvByEntityHtml(report); } catch (e) { return ""; } })();
+  let ach = ""; try { ach = pcStatsTableHtml(progs, report); } catch (e) {}
   let stats = "", statsRaw = null; try { stats = rptStatsPageHtml(report); statsRaw = rptStatsRaw(report); } catch (e) {}
-  return { progN: progs.length, toolN: tools.length, pcts, rates, cards, gt: gt.map((t) => toolRow(t) + toolDetail(t)), stats, statsRaw,
+  return { progN: progs.length, toolN: tools.length, pcts, rates, cards, gt: gt.map((t) => toolRow(t) + toolDetail(t)), stats, statsRaw, ach,
     anHtml: hasAn ? ((anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim()) ? anTxt : "") + (cmp.length ? `<div class="rpt-pc-s">المقارنة بالفترة السابقة</div>${rptSchemaItemsHtml("analysis", cmp)}` : "") : "", evBody };
 }
 function rptEvMerge(list) {
@@ -17913,12 +17992,14 @@ function rptJourneyCompose(list) {
   const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`, ap = avg(pcts), ar = avg(rates);
   const tiles = progN || toolN ? `<div class="rg-scope"><div class="rg-rk">${multi ? kt(list.length, "عدد الوحدات", "") : ""}${kt(progN, "أعمال وبرامج", "")}${kt(toolN, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}${ap != null ? kt(ap + "٪", "متوسط الإنجاز", "ok") : ""}</div></div>` : "";
   const cards = list.map((x) => x.p.cards.split("<!--UT-->").join(tg(x.name))).join("");
+  const ach = list.map((x) => (x.p.ach ? (multi ? `<div style="margin:10px 0 0">${tg(x.name)}</div>` : "") + x.p.ach : "")).join("");
   const gtN = list.reduce((a, x) => a + x.p.gt.length, 0), gt = list.map((x) => (x.p.gt.length ? (multi ? `<div style="margin:6px 0 2px">${tg(x.name)}</div>` : "") + x.p.gt.join("") : "")).join("");
   const stats = multi ? (() => { try { return rptStatsMulti(list); } catch (e) { return ""; } })() : list.map((x) => x.p.stats || "").join("");
   const an = list.map((x) => (x.p.anHtml ? (multi ? `<div style="margin:8px 0 2px">${tg(x.name)}</div>` : "") + x.p.anHtml : "")).join("");
   const ev = multi ? rptEvMerge(list.map((x) => ({ name: x.name, html: x.p.evBody }))) : (list[0] && list[0].p.evBody) || "";
   return tiles
     + (cards ? `<div class="rpt-subheading">رحلة كل عمل: من التنفيذ إلى القياس والشواهد</div>${cards}` : "")
+    + (ach.trim() ? `<div class="rpt-subheading">إحصائية الإنجاز (ماذا نعدّ؟)</div>${ach}` : "")
     + (gtN ? `<div class="rpt-subheading">أدوات قياس غير مرتبطة بعمل (${gtN})</div><div style="border:1px dashed var(--rpt-line,#ecdfe3);border-radius:16px;padding:8px 14px;background:var(--rpt-t0,#fcf8f9)">${gt}</div>` : "")
     + stats
     + (an.trim() ? `<div class="rpt-subheading">تحليل النتائج العام</div>${an}` : "")
@@ -21024,8 +21105,24 @@ function handleReportEditorAction(action, ds) {
       const c = (it.counts || []).find((x) => x.id === ds.cid); if (!c) return true;
       c.names = Array.isArray(c.names) ? c.names : [];
       if (action === "pc-name-add") { const el = document.getElementById("pc-nn-" + ds.cid), v = String((el && el.value) || "").trim(); if (!v) return true; if (!c.names.some((n) => n.name === v)) c.names.push({ id: uid("pn"), name: v, t: "", d: "" }); }
-      else { const i = c.names.findIndex((n) => n.id === ds.nid); if (i >= 0) { if (action === "pc-name-toggle") c.names[i].ok = !c.names[i].ok; else c.names.splice(i, 1); } }
-      pcNamesSync(c);
+      else { const i = c.names.findIndex((n) => n.id === ds.nid); if (i >= 0) { if (action === "pc-name-toggle") { const o = c.names[i], cd = pcNameD(o) >= 1; o.t = 1; o.d = cd ? 0 : 1; delete o.ok; } else c.names.splice(i, 1); } }
+      pcNamesSync(c, it);
+      if (typeof autoSaveSchedule === "function") autoSaveSchedule();
+      render(); return true;
+    }
+    case "pc-mode": case "pc-col-open": case "pc-col-add": case "pc-col-del": {
+      const it = findById(getItemList("programs"), ds.id); if (!it) return true;
+      const c = (it.counts || []).find((x) => x.id === ds.cid); if (!c) return true;
+      if (action === "pc-mode") { c.nmMode = ds.v === "num" ? "num" : "yn"; if (c.nmMode === "yn") (c.names || []).forEach((n) => { if (n.t === "" || n.t == null) n.t = 1; }); pcNamesSync(c, it); }
+      else if (action === "pc-col-open") { S.ui.pcColOpen = S.ui.pcColOpen === c.id ? null : c.id; }
+      else if (action === "pc-col-add") {
+        const g = (id) => { const e = document.getElementById(id + c.id); return e ? String(e.value || "").trim() : ""; };
+        const nm = g("pc-cn-"); if (!nm) return true; const kind = g("pc-ck-") || "عدد", tot = g("pc-ct-") || "تلقائي";
+        c.cols = Array.isArray(c.cols) ? c.cols : [];
+        if (c.cols.length >= 8) { return true; }
+        c.cols.push({ id: uid("pcc"), name: nm, kind, total: tot === "تلقائي" ? (kind === "نسبة" ? "متوسط" : "مجموع") : tot });
+        S.ui.pcColOpen = null;
+      } else { const id = ds.colid; c.cols = (c.cols || []).filter((q) => q.id !== id); (c.names || []).forEach((n) => { if (n.v) delete n.v["c:" + id]; }); }
       if (typeof autoSaveSchedule === "function") autoSaveSchedule();
       render(); return true;
     }
