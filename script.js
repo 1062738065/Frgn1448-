@@ -4010,14 +4010,14 @@ function dashSecShapesPickHtml(kid) {
 /* ===== b139: رسوم وجداول التقارير (كل الأشكال، اختيار لكل قسم) ===== */
 const RPX_SEC_IDS = ["challenges", "recommendations", "strengths", "improvement", "initiatives", "impact", "nextplan", "programs", "tools", "analysis", "evidence"];
 const RPX_SCHEMA = { analysis: "analysisComparisons" };
-const RPX_KEEP = ["analysis", "programs"];
+const RPX_KEEP = ["analysis"];
 const RPX_PAL = ["var(--rpt-burgundy,#6b2337)", "#c9a45c", "var(--rpt-c3,#a3405e)", "var(--rpt-burgundy-dark,#4a1626)", "var(--rpt-c2,#c98fa0)", "#8a7279"]; // b151: تتبع اللون الأساسي للتقرير
 const RPX_LV = { hi: ["عالية", "#b3354f", "var(--rpt-t1,#fbe6ea)"], md: ["متوسطة", "#a9822f", "#f8efd9"], lo: ["منخفضة", "#2f7a52", "#e3f2ea"] };
 const RPX_CATLBL = { challenges: "المجال", recommendations: "الجهة المسؤولة", strengths: "المجال", improvement: "سهولة التنفيذ", initiatives: "المرحلة", impact: "نوع الأثر", nextplan: "الشهر", programs: "حالة التنفيذ", tools: "نوع الأداة", analysis: "الحكم", evidence: "نوع الشاهد" };
 const RPX_NAMES = { challenges: "الصعوبات والتحديات", recommendations: "التوصيات", strengths: "نقاط القوة", improvement: "فرص التحسين", initiatives: "المبادرات والممارسات النوعية", impact: "الأثر والإنجازات", nextplan: "خطة الفترة القادمة", programs: "الأعمال والبرامج", tools: "أدوات القياس", analysis: "تحليل النتائج", evidence: "الشواهد والمرفقات" };
 const rpxH = (s) => esc(String(s == null ? "" : s));
 function rpxCfg() { try { return (dashConfig() || {})._rpx || {}; } catch (e) { return {}; } }
-function rpxOn(sid) { const c = rpxCfg()[sid]; return !!(c && (c.chart || c.table)); }
+function rpxOn(sid) { if (svMergeOn() && (sid === "programs" || SV_MERGED_IDS.indexOf(sid) !== -1)) return false; const c = rpxCfg()[sid]; return !!(c && (c.chart || c.table)); }
 function rpxCat(sid, it) { if (it._cat != null) return String(it._cat).trim() || "غير محدد"; const c = it.chips || []; let v = ""; if (sid === "challenges") v = it.sub; else if (sid === "recommendations") v = it.owner; else if (sid === "strengths" || sid === "impact") v = (c[0] || [])[1]; else if (sid === "improvement") v = (c[2] || [])[1] || it.lvl; else if (sid === "initiatives") v = it.stageLbl; else if (sid === "nextplan") v = it.month; return String(v || "").trim() || "غير محدد"; }
 function rpxDetails(sid, x) {
   const out = []; try {
@@ -4206,6 +4206,7 @@ function rpxCardHtml0() {
   let body = "";
   if (open) {
     body = RPX_SEC_IDS.map((sid) => {
+      if (svMergeOn() && (sid === "programs" || SV_MERGED_IDS.indexOf(sid) !== -1)) return sid === "programs" ? `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>الأعمال والبرامج وقياسها وتحليلها والشواهد</b><div class="rm-hint" style="margin-top:4px">هذه الأقسام الأربعة مدمجة في فصل واحد بتصميم «رحلة العمل» ولها تنسيق ثابت، فلا تحتاج اختيار رسم أو جدول. اللون والخط من «إعدادات الموقع ← خيارات التقرير».</div></div>` : "";
       const its = rpxItems(sid, ents), c = cfg[sid] || {};
       const cl = its.length ? rpxChartList(sid, its) : [], tl = its.length ? rpxTableList(sid, its) : [];
       const opt = (arr, cur) => `<option value="">— كما هو الآن —</option>${arr.map(([v, l]) => `<option value="${v}"${cur === v ? " selected" : ""}>${rpxH(l)}</option>`).join("")}`;
@@ -4223,7 +4224,7 @@ function rpxCardHtml0() {
   let allBox = "";
   if (open) { const sid0 = RPX_SEC_IDS.find((x) => rpxItems(x, ents).length), its0 = sid0 ? rpxItems(sid0, ents) : [], cA = (S.ui.rpxAll || {}).chart || "", tA = (S.ui.rpxAll || {}).table || "";
     allBox = `<div style="border:1px dashed var(--rpt-line,#eadde2);border-radius:14px;padding:10px 12px;margin:8px 0;background:var(--rpt-t0,#fcf8f9)"><div style="font-weight:800;font-size:13px;margin-bottom:6px">🎛️ نمط موحّد لكل الأقسام</div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><label style="flex:1;min-width:200px;font-size:12px;font-weight:700">الرسم<select class="input" data-rpx-all="chart" style="width:100%;margin-top:3px"><option value="">— بلا تغيير —</option>${(its0.length ? rpxChartList(sid0, its0).filter((x) => x[0].indexOf("old:") !== 0) : []).map(([v, l]) => `<option value="${v}"${cA === v ? " selected" : ""}>${rpxH(l)}</option>`).join("")}</select></label><label style="flex:1;min-width:200px;font-size:12px;font-weight:700">الجدول<select class="input" data-rpx-all="table" style="width:100%;margin-top:3px"><option value="">— بلا تغيير —</option>${Object.keys(RPX_TB).map((k) => `<option value="${k}"${tA === k ? " selected" : ""}>${rpxH(RPX_TB[k][0])}</option>`).join("")}</select></label><button type="button" class="pill-btn" data-action="rpx-all">تطبيق على كل الأقسام</button></div><div class="rm-hint" style="margin-top:6px">القسم الذي لا يناسبه الرسم يأخذ أقرب رسم مناسب، والذي لا يناسبه الجدول يأخذ «جدول التقرير القياسي». ويمكن تغيير أي قسم بعدها منفردًا.</div></div>`; }
-  return `<div class="card" style="margin-bottom:12px;padding:12px 14px;"><div data-action="rpx-card" style="cursor:pointer;font-weight:800;font-size:calc(var(--rpt-table-fs,12px)*1.167);">📊 رسوم وجداول التقارير لكل قسم — اختاري الشكل وشاهديه ببياناتك <span style="font-weight:600;color:#8a7c80;font-size:calc(var(--rpt-table-fs,12px)*1.0);">(${n} من ${RPX_SEC_IDS.length} مضبوط)</span></div>${open ? allBox + `<div class="rm-hint" style="margin:8px 0;">في التقرير النهائي يجمع الرسم والجدول كل الوحدات (الجدول يعرض كل البنود)، وفي تقارير الوحدات يعرض بنود الوحدة. القسم الذي تتركينه «كما هو الآن» لا يتغيّر.</div>${body}` : ""}</div>`;
+  return `<div class="card" style="margin-bottom:12px;padding:12px 14px;"><button type="button" data-action="rpx-card" aria-expanded="${open ? "true" : "false"}" style="all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:10px;cursor:pointer;padding:8px 0;font-weight:800;font-size:calc(var(--rpt-table-fs,12px)*1.167);-webkit-tap-highlight-color:transparent;"><span data-action="rpx-card" style="flex:1;">📊 رسوم وجداول التقارير لكل قسم — اختاري الشكل وشاهديه ببياناتك <span data-action="rpx-card" style="font-weight:600;color:#8a7c80;font-size:calc(var(--rpt-table-fs,12px)*1.0);">(${n} من ${RPX_SEC_IDS.length} مضبوط)</span></span><span data-action="rpx-card" style="flex:none;width:34px;height:34px;border-radius:50%;background:var(--rpt-t1,#f1e3e8);color:var(--rpt-burgundy,#7a1f3d);display:flex;align-items:center;justify-content:center;font-size:16px;transition:transform .2s;transform:rotate(${open ? "180" : "0"}deg)">▼</span></button>${open ? allBox + `<div class="rm-hint" style="margin:8px 0;">في التقرير النهائي يجمع الرسم والجدول كل الوحدات (الجدول يعرض كل البنود)، وفي تقارير الوحدات يعرض بنود الوحدة. القسم الذي تتركينه «كما هو الآن» لا يتغيّر.</div>${body}` : ""}</div>`;
 }
 /* ===== b144: مكتبة رسوم التقارير — ما لا تُبقيه مديرة النظام يُخفى من كل القوائم ===== */
 function libHide() { return ((dashConfig() || {})._lib || {}).hide || {}; }
@@ -9415,6 +9416,12 @@ function aggUnitStylePages0(data) {
     if (c.key === "goals" && !c.group) {
       const gb = aggGoalsOnePageBody(ents);
       if (gb) { const h = rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: ents[0].unit.id }, () => reportChapterHtml(rptIcon(c.icon), rptChapterTitle(c, us), secs, ents[0].report, "")); const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (b) { b.innerHTML = gb; out.push(root.innerHTML); } }
+      return;
+    }
+    if (secs.length === 1 && secs[0] === "programs" && !c.group && svMergeOn()) {
+      const list = [];
+      ents.forEach(({ unit, report }) => { if (!sectionHasData(report, "programs")) return; try { const p = rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: unit.id }, () => rptJourneyParts(report)); list.push({ name: unit.name, p }); } catch (e) {} });
+      if (list.length) out.push(execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), rptJourneyCompose(list)));
       return;
     }
     ents.forEach(({ unit, report }) => {
@@ -17759,6 +17766,32 @@ function stBarsSvg(names, cols) {
   });
   return s + "</svg>";
 }
+function rptStatsRaw(report) {
+  const unitId = reportUnitIdOf(report), unit = { id: unitId }, curMap = stProgsOf(report);
+  if (!Object.keys(curMap).length) return null;
+  let per = cmpPeriodsOf(unit, report, "terms", 3);
+  if (per.cols.length < 2) per = cmpPeriodsOf(unit, report, "years", 3);
+  return { curMap, cols: per.cols.map((c) => ({ label: c.label, map: c.r === report || c.r.id === report.id ? curMap : stProgsOf(c.r) })) };
+}
+function rptStatsMulti(list) {
+  const raws = list.map((x) => ({ name: x.name, r: x.p.statsRaw })).filter((x) => x.r);
+  if (!raws.length) return "";
+  const nc = Math.max(...raws.map((x) => x.r.cols.length)), cur = {}, cols = [];
+  for (let j = 0; j < nc; j++) cols.push({ label: "", map: {} });
+  const rows = [];
+  raws.forEach(({ name, r }) => {
+    Object.keys(r.curMap).forEach((n) => { cur[name + " — " + n] = r.curMap[n]; rows.push({ u: name, n, x: r.curMap[n] }); });
+    const off = nc - r.cols.length;
+    r.cols.forEach((c, k) => { const j = k + off; if (!cols[j].label) cols[j].label = c.label; Object.keys(c.map).forEach((n) => { cols[j].map[name + " — " + n] = c.map[n]; }); });
+  });
+  if (!cols.length) cols.push({ label: "الحالي", map: cur });
+  const allNames = [...new Set([...Object.keys(cur), ...cols.flatMap((c) => Object.keys(c.map))])];
+  const tb = rows.map((o, i) => `<tr><td>${i + 1}</td><td>${esc(o.u)}</td><td style="font-weight:700;text-align:right">${esc(o.n)}</td><td>${esc(o.x.type || "—")}</td><td>${o.x.t != null ? indFmtV(o.x.t) : "—"}</td><td style="font-weight:800">${indFmtV(o.x.v)}</td></tr>`).join("");
+  const tot = rows.reduce((a, o) => a + (Number(o.x.v) || 0), 0);
+  const table = `<div class="rg-tw"><table class="rg-rtb ind2"><colgroup><col style="width:5%"><col style="width:21%"><col style="width:33%"><col style="width:15%"><col style="width:13%"><col style="width:13%"></colgroup><tr><th>م</th><th>الوحدة</th><th>العمل / البرنامج</th><th>النوع</th><th>المستهدف</th><th>المستفيدات (الحالي)</th></tr>${tb}<tr style="background:#faf3f1;font-weight:800"><td colspan="5">الإجمالي (كل الوحدات)</td><td>${indFmtV(tot)}</td></tr></table></div>`;
+  const legend = cols.length > 1 ? `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:4px 0">${cols.map((c, j) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${j === cols.length - 1 ? "#7a1f3d" : j === 0 && cols.length > 2 ? "#e3b6c5" : "#c9708f"};margin-inline-end:4px"></i>${esc(c.label)}</span>`).join("")}</div>` : "";
+  return `<div class="rpt-stats"><h3>إحصاءات الأعمال والبرامج — كل الوحدات</h3>${table}<div class="rpt-subheading">عدد المستفيدات لكل برنامج${cols.length > 1 ? " (السابق والحالي)" : ""}</div>${legend}${stBarsSvg(allNames, cols)}</div>`;
+}
 function rptStatsPageHtml(report) {
   const unitId = reportUnitIdOf(report), unit = { id: unitId };
   const curMap = stProgsOf(report), names = Object.keys(curMap);
@@ -17820,7 +17853,7 @@ function rptEvByEntityHtml(report) {
     return `<div class="rg-scope">${indCards}${progCards}${genCard}</div>`;
   } catch (e) { return ""; }
 }
-function rptJourneyHtml(report) {
+function rptJourneyParts(report) {
   const sec = report.sections || {}, g = (id) => (sec[id] && sec[id].data) || {}, pre = rptAggPre();
   const progs = (g("programs").programs || []).filter((p) => (p.name || "").trim());
   const inds = (g("kpi").indicators || []).filter((r) => r.name && (r.relatedProgram || (r.programIds && r.programIds.length)));
@@ -17833,7 +17866,8 @@ function rptJourneyHtml(report) {
   const node = (n, c) => `<div style="width:26px;height:26px;border-radius:50%;background:${c};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex:none;box-shadow:0 0 0 4px #fff">${n}</div>`;
   const step = (n, c, ttl, inner, last) => `<div style="display:flex;gap:12px"><div style="display:flex;flex-direction:column;align-items:center">${node(n, c)}${last ? "" : `<div style="flex:1;width:2px;background:repeating-linear-gradient(var(--rpt-line,#ecdfe3) 0 4px,transparent 4px 8px);margin:2px 0"></div>`}</div><div style="flex:1;min-width:0;padding-bottom:${last ? 0 : 12}px"><div style="font-weight:800;font-size:12px;color:${c};margin-bottom:4px">${ttl}</div>${inner}</div></div>`;
   const bar = (v) => `<div style="flex:1;height:7px;border-radius:5px;background:var(--rpt-t1,#f1e3e8);overflow:hidden;min-width:40px"><i style="display:block;width:${Math.max(0, Math.min(100, v))}%;height:100%;background:var(--rpt-burgundy,#7a1f3d)"></i></div>`;
-  const toolRow = (t) => { const rr = num(svResponseRate(t)), q = t.resultQuality || ""; return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11.5px;flex-wrap:wrap"><b style="min-width:120px;flex:1 1 140px">${esc(t.name || t.toolType || "أداة")}</b>${rr != null ? bar(rr) : ""}<span style="color:#6f6168">${t.respondentsCount ? esc(String(t.respondentsCount)) + " مستجيبة · " : ""}${rr != null ? rr + "٪" : ""}</span>${q ? chip(q, "var(--rpt-t1,#f1e3e8)", "var(--rpt-burgundy,#7a1f3d)") : ""}</div>`; };
+  const lk = (u, l) => (/^https?:\/\//i.test(String(u || "").trim()) ? `<a href="${esc(String(u).trim())}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:700;color:var(--rpt-burgundy,#7a1f3d);background:var(--rpt-t1,#f1e3e8);border-radius:99px;padding:2px 10px;text-decoration:none">${l} ↗</a>` : "");
+  const toolRow = (t) => { const rr = num(svResponseRate(t)), q = t.resultQuality || ""; return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11.5px;flex-wrap:wrap"><b style="min-width:120px;flex:1 1 140px">${esc(t.name || t.toolType || "أداة")}</b>${rr != null ? bar(rr) : ""}<span style="color:#6f6168">${t.respondentsCount ? esc(String(t.respondentsCount)) + " مستجيبة · " : ""}${rr != null ? rr + "٪" : ""}</span>${q ? chip(q, "var(--rpt-t1,#f1e3e8)", "var(--rpt-burgundy,#7a1f3d)") : ""}${lk(t.toolLink, "نسخة الأداة")}${lk(t.resultsLink, "النتائج")}</div>`; };
   const toolDetail = (t) => { try { return rptMeasureToolHtml(t).replace(/^<div class="rpt-pc-row">[\s\S]*?<\/div>/, ""); } catch (e) { return ""; } };
   const pcts = [], rates = [];
   const cards = progs.map((p, i) => {
@@ -17846,7 +17880,7 @@ function rptJourneyHtml(report) {
     const meas = (indHtml || pt.length) ? indHtml + pt.map((t) => toolRow(t) + toolDetail(t)).join("") : `<div style="font-size:11.5px;color:#a0929a">لا توجد أداة قياس أو مؤشر مرتبط بهذا العمل</div>`;
     const evH = pe.length ? `<div>${rptEvJump(pre + "rpt-evp-" + (i + 1), `الشواهد والمرفقات (${pe.length}) ↓`, "rpt-ecode")}${pe.slice(0, 4).map((it) => `<span style="font-size:11.5px;margin-inline-start:6px">${esc(it.name || it.evidenceType || "شاهد")}</span>`).join("")}</div>` : `<div style="font-size:11.5px;color:#a0929a">لا توجد شواهد مرتبطة بهذا العمل</div>`;
     return `<div class="rpt-jc" id="${pre}rpt-prog-${i + 1}" style="background:#fff;border-radius:22px;box-shadow:0 2px 4px rgba(107,35,55,.04),0 12px 28px rgba(107,35,55,.09);margin:14px 0;overflow:hidden;break-inside:avoid">
-      <div style="display:flex;align-items:center;gap:14px;padding:14px 18px;background:linear-gradient(120deg,var(--rpt-t1,#f1e3e8),#fff);flex-wrap:wrap">${pc != null ? ring(pc) : ""}<div style="flex:1;min-width:160px"><div style="font-weight:900;font-size:15px;color:var(--rpt-burgundy-dark,#4a1626)">${esc(nm)}</div><div style="margin-top:5px">${p.workType ? chip(p.workType, "var(--rpt-burgundy,#7a1f3d)", "#fff") : ""}${p.targetGroup ? chip(p.targetGroup, "var(--rpt-t1,#f1e3e8)", "var(--rpt-burgundy,#7a1f3d)") : ""}${st ? chip(st, done ? "#e3f2ea" : "#f8efd9", done ? "#2f7a52" : "#a9822f") : ""}</div></div>${tg != null || ac != null ? `<div style="text-align:center"><div style="font-size:22px;font-weight:900;color:var(--rpt-burgundy,#7a1f3d)">${ac != null ? esc(String(ac)) : "—"}${tg != null ? `<span style="font-size:12px;color:#8a7279"> / ${esc(String(tg))}</span>` : ""}</div><div style="font-size:10.5px;color:#8a7279">المتحقق / المستهدف</div></div>` : ""}</div>
+      <div style="display:flex;align-items:center;gap:14px;padding:14px 18px;background:linear-gradient(120deg,var(--rpt-t1,#f1e3e8),#fff);flex-wrap:wrap">${pc != null ? ring(pc) : ""}<div style="flex:1;min-width:160px"><div style="font-weight:900;font-size:15px;color:var(--rpt-burgundy-dark,#4a1626)"><!--UT-->${esc(nm)}</div><div style="margin-top:5px">${p.workType ? chip(p.workType, "var(--rpt-burgundy,#7a1f3d)", "#fff") : ""}${p.targetGroup ? chip(p.targetGroup, "var(--rpt-t1,#f1e3e8)", "var(--rpt-burgundy,#7a1f3d)") : ""}${st ? chip(st, done ? "#e3f2ea" : "#f8efd9", done ? "#2f7a52" : "#a9822f") : ""}</div></div>${tg != null || ac != null ? `<div style="text-align:center"><div style="font-size:22px;font-weight:900;color:var(--rpt-burgundy,#7a1f3d)">${ac != null ? esc(String(ac)) : "—"}${tg != null ? `<span style="font-size:12px;color:#8a7279"> / ${esc(String(tg))}</span>` : ""}</div><div style="font-size:10.5px;color:#8a7279">المتحقق / المستهدف</div></div>` : ""}</div>
       <div style="padding:14px 20px 16px">${step("١", "var(--rpt-burgundy,#7a1f3d)", "القياس", meas, false)}${step("٢", "#2f7a52", "الشواهد والمرفقات", evH, true)}${p.highlightResult ? `<div style="margin-top:10px;background:#f8efd9;border-radius:12px;padding:8px 10px;font-size:11.5px"><b style="color:#a9822f">أبرز نتيجة</b><br>${esc(p.highlightResult)}</div>` : ""}</div></div>`;
   }).join("");
   const gt = tools.filter((t) => !progs.some((p) => toolIsOf(t, p)));
@@ -17858,14 +17892,34 @@ function rptJourneyHtml(report) {
   const cmp = (an.comparisons || []).filter(rptHasValue), anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
   const hasAn = cmp.length || (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim());
   const evBody = (() => { try { return rgEvidenceChapterHtml(report) + rptEvByEntityHtml(report); } catch (e) { return ""; } })();
-  let stats = ""; try { stats = rptStatsPageHtml(report); } catch (e) {}
+  let stats = "", statsRaw = null; try { stats = rptStatsPageHtml(report); statsRaw = rptStatsRaw(report); } catch (e) {}
+  return { progN: progs.length, toolN: tools.length, pcts, rates, cards, gt: gt.map((t) => toolRow(t) + toolDetail(t)), stats, statsRaw,
+    anHtml: hasAn ? ((anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim()) ? anTxt : "") + (cmp.length ? `<div class="rpt-pc-s">المقارنة بالفترة السابقة</div>${rptSchemaItemsHtml("analysis", cmp)}` : "") : "", evBody };
+}
+function rptEvMerge(list) {
+  const bk = [[], [], [], []];
+  list.forEach((x) => { const r = document.createElement("div"); r.innerHTML = x.html || ""; r.querySelectorAll(".rg-eg").forEach((cd) => { const n = ((cd.querySelector(".rg-eg-n") || {}).textContent || "").trim(), k = n === "عام" ? 3 : /^ع/.test(n) ? 2 : /^م/.test(n) ? 1 : 0, t = cd.querySelector(".rg-eg-t"); if (t && x.name) { const tg = document.createElement("span"); tg.className = "agg-un"; tg.textContent = x.name; t.insertBefore(tg, t.firstChild); } bk[k].push(cd.outerHTML); }); });
+  return bk.some((l) => l.length) ? `<div class="rg-scope">${bk.map((l) => l.join("")).join("")}</div>` : "";
+}
+function rptJourneyCompose(list) {
+  const multi = list.length > 1, tg = (n) => (multi && n ? `<span class="agg-un">${esc(n)}</span>` : "");
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
+  const progN = list.reduce((a, x) => a + x.p.progN, 0), toolN = list.reduce((a, x) => a + x.p.toolN, 0), pcts = list.flatMap((x) => x.p.pcts), rates = list.flatMap((x) => x.p.rates);
+  const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`, ap = avg(pcts), ar = avg(rates);
+  const tiles = progN || toolN ? `<div class="rg-scope"><div class="rg-rk">${multi ? kt(list.length, "عدد الوحدات", "") : ""}${kt(progN, "أعمال وبرامج", "")}${kt(toolN, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}${ap != null ? kt(ap + "٪", "متوسط الإنجاز", "ok") : ""}</div></div>` : "";
+  const cards = list.map((x) => x.p.cards.split("<!--UT-->").join(tg(x.name))).join("");
+  const gtN = list.reduce((a, x) => a + x.p.gt.length, 0), gt = list.map((x) => (x.p.gt.length ? (multi ? `<div style="margin:6px 0 2px">${tg(x.name)}</div>` : "") + x.p.gt.join("") : "")).join("");
+  const stats = multi ? (() => { try { return rptStatsMulti(list); } catch (e) { return ""; } })() : list.map((x) => x.p.stats || "").join("");
+  const an = list.map((x) => (x.p.anHtml ? (multi ? `<div style="margin:8px 0 2px">${tg(x.name)}</div>` : "") + x.p.anHtml : "")).join("");
+  const ev = multi ? rptEvMerge(list.map((x) => ({ name: x.name, html: x.p.evBody }))) : (list[0] && list[0].p.evBody) || "";
   return tiles
     + (cards ? `<div class="rpt-subheading">رحلة كل عمل: من التنفيذ إلى القياس والشواهد</div>${cards}` : "")
-    + (gt.length ? `<div class="rpt-subheading">أدوات قياس غير مرتبطة بعمل (${gt.length})</div><div style="border:1px dashed var(--rpt-line,#ecdfe3);border-radius:16px;padding:8px 14px;background:var(--rpt-t0,#fcf8f9)">${gt.map((t) => toolRow(t) + toolDetail(t)).join("")}</div>` : "")
+    + (gtN ? `<div class="rpt-subheading">أدوات قياس غير مرتبطة بعمل (${gtN})</div><div style="border:1px dashed var(--rpt-line,#ecdfe3);border-radius:16px;padding:8px 14px;background:var(--rpt-t0,#fcf8f9)">${gt}</div>` : "")
     + stats
-    + (hasAn ? `<div class="rpt-subheading">تحليل النتائج العام</div>${(anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim()) ? anTxt : ""}${cmp.length ? `<div class="rpt-pc-s">المقارنة بالفترة السابقة</div>${rptSchemaItemsHtml("analysis", cmp)}` : ""}` : "")
-    + (evBody ? `<div class="rpt-subheading">الشواهد والمرفقات</div>${evBody}` : "");
+    + (an.trim() ? `<div class="rpt-subheading">تحليل النتائج العام</div>${an}` : "")
+    + (ev ? `<div class="rpt-subheading">الشواهد والمرفقات</div>${ev}` : "");
 }
+function rptJourneyHtml(report) { return rptJourneyCompose([{ name: "", p: rptJourneyParts(report) }]); }
 function rptMeasureHtml(report) {
   const sec = report.sections || {};
   const g = (id) => (sec[id] && sec[id].data) || {};
@@ -17969,6 +18023,8 @@ function sectionBodyOnly(section, saved, report) {
       body = rptGoalsAnalysisHtml(report, flat) || emptyHint("لا توجد أهداف مُدخلة.");
     }
 
+  } else if (section.id === "programs" && svMergeOn()) {
+    body = "";
   } else if (section.id === "programs") {
     const rows = d.programs || [];
     if (rows.length) {
@@ -18080,6 +18136,7 @@ function sectionBodyOnly(section, saved, report) {
   }
   if (d.notes) body += textBlock("ملاحظات", d.notes);
   if (section.id === "programs" && report) body += (svMergeOn() ? rptJourneyHtml(report) : rptProgramCardsHtml(report));
+  if (section.id === "programs" && svMergeOn()) return body;
   if (d.shapeBlocks && d.shapeBlocks.length) body += rptShapeBlocksHtml(d.shapeBlocks, report, section.id, d);
   else if (shapeAutoFor(section.id)) body += shapeRender(shapeAutoFor(section.id), { auto: true }, { report, unitId: report ? reportUnitIdOf(report) : "", sectionId: section.id, data: d });
   return body;
