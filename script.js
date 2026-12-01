@@ -253,6 +253,12 @@ const PROGRAM_ATTEND_FIELDS = [
 const PROGRAM_COSTDIFF_FIELDS = [
   { id: "costDiff", type: "computed", compute: "costDiff", label: "الفرق بين التكلفتين" },
 ];
+// حقول إعداد المقارنة (تُرسم داخل خانة الموضوع، لكنها مسجّلة هنا لتديرها مديرة النظام من إدارة الحقول: إخفاء/تسمية)
+const CMP_EXTRA_FIELDS = [
+  { id: "cmpMode", type: "select", label: "المقارنة بين", options: ["فصول", "أعوام"], cmpInline: true },
+  { id: "cmpCount", type: "select", label: "عدد الفترات", options: ["٢", "٣", "٤", "٥", "٦"], cmpInline: true },
+  { id: "valKind", type: "select", label: "القيمة المقارنة", options: ["نسبة التحقق", "الرقم المتحقق"], cmpInline: true },
+];
 const SECTION_FIELD_SCHEMAS = {
   recommendations: {
     arrayKey: "recommendations",
@@ -463,6 +469,7 @@ const SECTION_FIELD_SCHEMAS = {
       { id: "resultValue", type: "text", label: "نتيجة المقارنة بالرقم أو النسبة", placeholder: "مثال: ارتفعت من 70٪ إلى 85٪" },
       { id: "judgment", type: "select", label: "الحكم", options: COMPARISON_JUDGMENTS },
       { id: "changeReason", type: "expandableSelect", label: "سبب التغير", baseOptions: CHANGE_REASONS, customKey: "customChangeReasons", otherLabel: "سبب آخر", placeholder: "اختاري سبب التغير" },
+      ...CMP_EXTRA_FIELDS,
     ],
   },
   // "مؤشرات الأداء" فيها حقلان مرتبطان بحسابات فعلية (name يربط بتعريف المؤشر
@@ -743,6 +750,7 @@ function renderSchemaFieldsHtml(fields, arrKey, itemId, item, d, subArrKey, subI
       /* انتقلت إحصائية الإنجاز إلى آخر قسم الأعمال والبرامج (pcStatsFormHtml) */
       i += 1; continue;
     }
+    if (arrKey === "comparisons" && !subArrKey && f.cmpInline) { i += 1; continue; }
     if (arrKey === "comparisons" && !subArrKey && f.id === "topic") {
       html += subhead + cmpPickBlockHtml(item) + renderSchemaFieldHtml(f, arrKey, itemId, item[f.id], undefined, item, subArrKey, subItemId);
       i += 1; continue;
@@ -3066,6 +3074,10 @@ function applyFieldSchemaOverrides(map) {
   Object.keys(map || {}).forEach((sectionId) => {
     let fields = map[sectionId];
     if (!Array.isArray(fields) || !fields.length) return;
+    if (sectionId === "analysisComparisons") {
+      const miss = CMP_EXTRA_FIELDS.filter((nf) => !fields.some((f) => f.id === nf.id));
+      if (miss.length) fields = [...fields, ...miss];
+    }
     if (sectionId === "programs") {
       const injectAfter = (arr, anchorId, add) => { const miss = add.filter((nf) => !arr.some((f) => f.id === nf.id)); if (!miss.length) return arr; const at = arr.findIndex((f) => f.id === anchorId); return at === -1 ? [...arr, ...miss] : [...arr.slice(0, at + 1), ...miss, ...arr.slice(at + 1)]; };
       fields = injectAfter(fields, "attendeesCount", PROGRAM_ATTEND_FIELDS);
@@ -4370,6 +4382,7 @@ const DASH_STD_BLOCKS = [
   { key: "followUp", label: "يحتاج متابعة" },
   { key: "highlights", label: "أبرز ما يُعرض" },
   { key: "programs", label: "جدول الأعمال والبرامج" },
+  { key: "statsCmp", label: "الإحصاءات والمقارنات (جداول ورسوم)" },
   { key: "routed", label: "المرفوع إليّ (صعوبات وتوصيات وغيرها)", not: ["unit"] },
   { key: "sharedInd", label: "المؤشرات المشتركة بين وحدات" },
   { key: "exKpis", label: "بطاقات الأرقام مع خط التطور" },
@@ -4416,6 +4429,7 @@ const DASH_EX_BLOCKS = [
   { key: "exStats", label: "بطاقات الأرقام الأربع" },
   { key: "exCompletion", label: "نسبة إنجاز التقارير إجمالًا" },
   { key: "programs", label: "جدول الأعمال والبرامج" },
+  { key: "statsCmp", label: "الإحصاءات والمقارنات (جداول ورسوم)" },
   { key: "achieve", label: "إحصائية الإنجاز" },
   { key: "yearCompare", label: "مقارنة آخر 3 سنوات (المستهدف والمتحقق)" },
   { key: "exDeptPerf", label: "ملخص أداء الأقسام" },
@@ -6537,6 +6551,7 @@ function renderDashboardBody(activeUnits, opts) {
       ${statIconCardHtml("عدد الوحدات", activeUnits.length, iconBuilding(ROSE, 18), BLUE_BG)}
     </div>`)}
     ${dashB(dkind, "yearCompare", yearCompareCardHtml(activeUnits))}
+    ${dashB(dkind, "statsCmp", statsCmpCardHtml(activeUnits))}
 
     ${dashRecentGrid(dkind, `
       <div class="card">
@@ -6719,7 +6734,7 @@ function renderUnitDashboard() {
     ${unit ? exExtraHtml("unit", [unit]) : ""}
     ${unit ? dashPeriodBlocksHtml("unit", series) : ""}
     ${unit ? dashFieldBlocksHtml("unit", [unit]) : ""}
-    ${unit ? dashB("unit", "yearCompare", yearCompareCardHtml([unit])) + dashB("unit", "programs", programsCardHtml([unit], "unit")) : ""}
+    ${unit ? dashB("unit", "yearCompare", yearCompareCardHtml([unit])) + dashB("unit", "programs", programsCardHtml([unit], "unit")) + dashB("unit", "statsCmp", statsCmpCardHtml([unit])) : ""}
   </div></div>`;
 }
 
@@ -8538,7 +8553,7 @@ const DASH_GROUPS = [
   ["البانر والفلاتر", ["banner", "periodFilter"]],
   ["الأرقام والبطاقات", ["stats", "exKpis", "opsCounts", "opsKpis", "achieve", "yearCompare", "recent"]],
   ["الرسوم والخرائط", ["bars", "trend", "exHeat", "exHeatGoal", "unitsCmp", "opsDeptCompliance"]],
-  ["الجداول والإدارة", ["indBoard", "goals", "goalMatrix", "programs", "sharedInd", "opsSections", "opsAggReports", "opsRecent", "opsRoles"]],
+  ["الجداول والإدارة", ["indBoard", "goals", "goalMatrix", "programs", "statsCmp", "sharedInd", "opsSections", "opsAggReports", "opsRecent", "opsRoles"]],
   ["التحليل والمتابعة", ["*"]],
 ];
 function dashGroupOf(key) {
@@ -11078,6 +11093,23 @@ function svgYearGroupedBars(summary) {
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:100%;height:auto;">${grid}${bars}</svg>${legend}`;
 }
 
+function statsCmpCardHtml(units) {
+  const list = (units || []).slice(0, 20); let out = "", n = 0;
+  list.forEach((u) => {
+    let r = null; try { r = latestReportForUnit(u.id); } catch (e) {}
+    if (!r || !r.sections) return;
+    let h = "";
+    try { const d = (r.sections.stats || {}).data; if (d) h += statsReportHtml(d); } catch (e) {}
+    try {
+      const cm = (((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => { let se = []; try { se = cmpSeriesOf(u, r, it); } catch (e) {} return { ...it, series: se }; });
+      h += cmpSeriesHtml(cm);
+    } catch (e) {}
+    if (!h) return; n++;
+    out += `<details ${list.length === 1 || n === 1 ? "open" : ""} style="margin:0 0 10px;border:1px solid ${BORDER};border-radius:14px;padding:6px 12px;background:#fff"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 0">${esc(u.name || "")}</summary><div class="rpt-wrap" style="padding:4px 0 8px">${h}</div></details>`;
+  });
+  if (!n) return "";
+  return `<div class="card" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:10px">الإحصاءات والمقارنات</div>${out}</div>`;
+}
 function yearCompareCardHtml(units) {
   const data = yearlyComparisonData(units);
   const yrs = data.years;
@@ -11708,9 +11740,58 @@ function cmpRefNames(report, kind) {
   if (kind === "أداة قياس") return ((((report.sections || {}).tools || {}).data || {}).tools || []).map((t) => nm(t.name));
   return [];
 }
+function cmpCntOf(c) { const m = { "٢": 2, "٣": 3, "٤": 4, "٥": 5, "٦": 6 }; return m[c.cmpCount] || 3; }
+const CMP_VALK = ["نسبة التحقق", "الرقم المتحقق"];
+// سلسلة الفترات: من التقارير المحفوظة (إن اختيرت عنصر) + فترات سابقة يدوية/ملصوقة
+function cmpSeriesOf(unit, entry, item) {
+  const num = item.valKind === "الرقم المتحقق", cnt = cmpCntOf(item), out = [];
+  const pv = (Array.isArray(item.pv) ? item.pv : []).filter((x) => x && String(x.label || "").trim());
+  let sys = [];
+  if (item.topicRef && unit && entry) { try { const res = cmpCompute(unit, entry, item); sys = ((res && res.vals) || []).map((x) => ({ label: x.label, v: x.v ? (num ? x.v.ac : x.v.p) : null, src: "من التقرير" })); } catch (e) {} }
+  const sl = sys.map((x) => x.label);
+  pv.filter((x) => sl.indexOf(String(x.label).trim()) === -1).forEach((x) => out.push({ id: x.id, label: String(x.label).trim(), v: stNum(x.v), src: "يدوي" }));
+  sys.forEach((x) => out.push(x));
+  return out.slice(-cnt);
+}
+function cmpSeriesHtml(items) {
+  let out = "";
+  (items || []).forEach((it) => {
+    const se = (Array.isArray(it.series) ? it.series : []).filter((x) => x && x.v != null && isFinite(x.v));
+    if (se.length < 2) return;
+    const pc = it.valKind === "الرقم المتحقق" ? "" : "٪", f = (v) => indFmtV(v) + pc;
+    const th = "background:#f4d6de;border:1px solid #e7c3cc;padding:6px;font-size:11px", td = "border:1px solid #eadfdb;padding:6px;font-size:11.5px;text-align:center";
+    const chg = se.map((x, i) => { if (!i) return "—"; const a = se[i - 1].v, b = x.v, dd = Math.round((b - a) * 100) / 100, pp = a ? Math.round((b - a) / Math.abs(a) * 100) : null; return dd === 0 ? `<span style="color:#8a7279">= ثبات</span>` : `<b style="color:${dd > 0 ? "#1f8a5b" : "#c0392b"}">${dd > 0 ? "▲" : "▼"} ${indFmtV(Math.abs(dd))}${pc}${pp != null ? ` (${Math.abs(pp)}٪)` : ""}</b>`; });
+    const tbl = `<div class="rg-tw"><table class="pc-st" style="width:100%;border-collapse:collapse;text-align:center"><tr><th style="${th};width:20%"></th>${se.map((x) => `<th style="${th}">${esc(x.label)}</th>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">${it.valKind === "الرقم المتحقق" ? "الرقم" : "النسبة"}</td>${se.map((x, i) => `<td style="${td};font-weight:800${i === se.length - 1 ? ";background:#f9ecf0" : ""}">${f(x.v)}</td>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">التغير عن السابق</td>${chg.map((c) => `<td style="${td}">${c}</td>`).join("")}</tr></table></div>`;
+    const nm = se.map((x) => String(x.label)), m = {}; se.forEach((x) => { m[String(x.label)] = { v: x.v }; });
+    out += `<div class="prs-avoid-break" style="margin:10px 0"><div style="font-weight:800;font-size:13px;color:#6b2337;margin-bottom:4px">${esc(it.topic || it.topicRef || "مقارنة")}</div>${tbl}${stBarsSvg(nm, [{ label: it.topic || "", map: m }])}</div>`;
+  });
+  return out;
+}
+function cmpSummary2(se, it) {
+  const v = se.filter((x) => x.v != null && isFinite(x.v));
+  if (v.length < 2) return null;
+  const pc = it.valKind === "الرقم المتحقق" ? "" : "٪", a = v[0], b = v[v.length - 1], d = Math.round((b.v - a.v) * 100) / 100, pp = a.v ? Math.round(Math.abs(d) / Math.abs(a.v) * 100) : null;
+  const seq = v.map((x) => x.label + ": " + indFmtV(x.v) + pc).join(" ← ");
+  return { text: (it.valKind === "الرقم المتحقق" ? "" : "نسبة التحقق ") + seq + (d > 0 ? " (ارتفاع " + indFmtV(d) + (pc ? " نقطة" : "") + (pp != null ? "، " + pp + "٪" : "") + ")" : d < 0 ? " (انخفاض " + indFmtV(Math.abs(d)) + (pc ? " نقطة" : "") + (pp != null ? "، " + pp + "٪" : "") + ")" : " (ثبات)"), judgment: d > 0 ? "تحسن" : d < 0 ? "تراجع" : "ثابت" };
+}
+function cmpPvParse(txt) {
+  const rows = []; String(txt || "").split(/\r?\n/).forEach((l) => { l = l.trim(); if (!l) return; const c = (l.indexOf("\t") !== -1 ? l.split("\t") : l.split(/،|;|,(?!\d{3}(?!\d))|\s{2,}|\s(?=[٠-٩0-9.,٬٫%٪-]+$)/)).map((x) => x.trim()).filter((x) => x !== ""); if (c.length < 2) return; const v = stNum(c[c.length - 1]); if (v == null) return; rows.push({ id: uid("pv"), label: c.slice(0, -1).join(" "), v: String(v) }); });
+  return rows;
+}
+function cmpPvPeriodsHtml(item, se) {
+  const ds = `data-id="${esc(item.id)}"`, pc = item.valKind === "الرقم المتحقق" ? "" : "٪";
+  const pv = Array.isArray(item.pv) ? item.pv : [];
+  const sys = se.filter((x) => x.src === "من التقرير");
+  const rows = [...pv.map((x) => `<div class="pc-nr" style="grid-template-columns:1.2fr 1fr 28px"><input class="input" ${bindAttrs("comparisons", item.id, "label", "pv", x.id)} value="${esc(x.label || "")}" placeholder="اسم الفترة، مثال: ١٤٤٦ ف١" /><input class="input" type="number" inputmode="decimal" ${bindAttrs("comparisons", item.id, "v", "pv", x.id)} value="${esc(x.v ?? "")}" placeholder="القيمة" /><button type="button" class="pc-x" data-action="cmp-pv-del" ${ds} data-pid="${esc(x.id)}">×</button></div>`),
+    ...sys.map((x) => `<div class="pc-nr" style="grid-template-columns:1.2fr 1fr 28px"><div class="pc-nn">${esc(x.label)} <span class="pc-src">من التقرير</span></div><div class="pc-nn" style="text-align:center">${x.v == null ? "—" : esc(indFmtV(x.v) + pc)}</div><div></div></div>`)].join("");
+  const op = S.ui && S.ui.cmpPaste === item.id;
+  return `<div class="subhead" style="margin-top:12px">قيم الفترات (حتى ${cmpCntOf(item)})</div><div class="pc-nsc"><div>${rows || `<div class="hint">لا توجد فترات بعد. أضيفي فترة سابقة أو الصقي أو ارفعي ملفًا.</div>`}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button type="button" class="pill-btn pill-ghost" data-action="cmp-pv-add" ${ds}>＋ فترة سابقة</button><button type="button" class="pill-btn pill-ghost" data-action="cmp-pv-open" ${ds}>لصق</button><label class="pill-btn pill-ghost" style="cursor:pointer">رفع ملف<input type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.docx,.pdf" data-cmp-file="${esc(item.id)}" style="display:none" /></label></div>
+    ${op ? `<textarea class="input" id="cmp-pt-${esc(item.id)}" style="min-height:80px" placeholder="الصقي من Excel: سطر لكل فترة، مثال:&#10;١٤٤٦ ف١   250&#10;١٤٤٦ ف٢   262"></textarea><div style="margin-top:6px"><button type="button" class="pill-btn" data-action="cmp-pv-paste" ${ds}>إضافة الملصوق</button></div>` : ""}${S.ui && S.ui.cmpMsg && S.ui.cmpMsg.id === item.id ? `<div class="hint">${esc(S.ui.cmpMsg.t)}</div>` : ""}`;
+}
 function cmpCompute(unit, report, c) {
   const k = CMP_KEY[c.topicKind]; if (!k || !c.topicRef) return null;
-  const mo = c.cmpMode === "فصول" ? "terms" : c.cmpMode === "أعوام" ? "years" : null, cnt = c.cmpCount === "٢" ? 2 : 3;
+  const mo = c.cmpMode === "فصول" ? "terms" : c.cmpMode === "أعوام" ? "years" : null, cnt = cmpCntOf(c);
   const pr = cmpPeriodsOf(unit, report, mo, cnt);
   const vals = pr.cols.map((col) => ({ label: col.label, v: (cmpItemsOf(unit, col.r)[k] || {})[c.topicRef] || null }));
   return { mode: pr.mode, vals };
@@ -11727,18 +11808,20 @@ function cmpPickBlockHtml(item) {
   const unit = (S.units || []).find((u) => u.id === S.currentUnitId) || (entry ? (S.units || []).find((u) => u.id === entry.unitId) : null);
   const kind = item.topicKind || "نص حر", names = [...new Set(cmpRefNames(entry, kind))].filter(Boolean);
   let h = `<div class="field"><label class="field-label">نوع الموضوع</label>${sel("comparisons", item.id, "topicKind", kind, CMP_KINDS, "نص حر")}</div>`;
-  if (kind === "نص حر") return h + `<div class="hint" style="margin:-6px 0 12px">اكتبي الموضوع بحرية، أو اختاري نوعًا ليُحسب من الفترات السابقة تلقائيًا.</div>`;
-  h += `<div class="field"><label class="field-label">${kind === "مؤشر" ? "المؤشر" : kind === "هدف" ? "الهدف التشغيلي" : kind === "برنامج" ? "البرنامج" : "أداة القياس"}</label>${sel("comparisons", item.id, "topicRef", item.topicRef || "", names, "اختاري من المسجّل")}</div>`;
-  h += `<div class="row-flex"><div class="field"><label class="field-label">المقارنة بين</label>${sel("comparisons", item.id, "cmpMode", item.cmpMode || "", ["فصول", "أعوام"], "حسب إعداد الوحدة")}</div><div class="field"><label class="field-label">عدد الفترات</label>${sel("comparisons", item.id, "cmpCount", item.cmpCount || "", ["٢", "٣"], "٣")}</div></div>`;
-  if (item.topicRef && unit && entry) {
-    let res = null; try { res = cmpCompute(unit, entry, item); } catch (e) {}
-    const sm = cmpSummary(res);
-    if (res && res.vals.length) {
-      const cell = (v) => (v && v.p != null ? v.p + "٪" : "—");
-      h += `<div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:8px 12px;margin:0 0 10px"><b>${esc(IND_CMP_LBL[res.mode])}:</b> ${res.vals.map((x) => esc(x.label) + " ← " + cell(x.v)).join(" · ")}</div>`;
-      if (sm && sm.text) h += `<button type="button" class="pill-btn pill-ghost" data-action="cmp-fill" data-id="${esc(item.id)}">تعبئة النتيجة والحكم تلقائيًا</button>`;
-    } else h += `<div class="hint">لا توجد بيانات لهذا العنصر في الفترات المختارة.</div>`;
-  }
+  if (kind !== "نص حر") {
+    h += `<div class="field"><label class="field-label">${kind === "مؤشر" ? "المؤشر" : kind === "هدف" ? "الهدف التشغيلي" : kind === "برنامج" ? "البرنامج" : "أداة القياس"}</label>${sel("comparisons", item.id, "topicRef", item.topicRef || "", names, "اختاري من المسجّل")}</div>`;
+  } else h += `<div class="hint" style="margin:-6px 0 12px">اكتبي الموضوع بحرية وأضيفي فتراتك بنفسك، أو اختاري نوعًا ليُسحب من التقارير تلقائيًا.</div>`;
+  const sch = ((SECTION_FIELD_SCHEMAS.analysisComparisons || {}).fields || []), fd = (id) => sch.find((f) => f.id === id);
+  const fm = fd("cmpMode"), fc = fd("cmpCount"), fv = fd("valKind");
+  if (fm || fc) h += `<div class="row-flex">${fm ? `<div class="field"><label class="field-label">${esc(fm.label)}</label>${sel("comparisons", item.id, "cmpMode", item.cmpMode || "", fm.options || ["فصول", "أعوام"], "حسب إعداد الوحدة")}</div>` : ""}${fc ? `<div class="field"><label class="field-label">${esc(fc.label)}</label>${sel("comparisons", item.id, "cmpCount", item.cmpCount || "٣", fc.options || ["٢", "٣", "٤", "٥", "٦"], "٣")}</div>` : ""}</div>`;
+  if (kind !== "نص حر" && fv) h += `<div class="field"><label class="field-label">${esc(fv.label)}</label>${sel("comparisons", item.id, "valKind", item.valKind || "نسبة التحقق", fv.options || CMP_VALK, "نسبة التحقق")}</div>`;
+  let se = []; try { se = cmpSeriesOf(unit, entry, item); } catch (e) {}
+  item.series = se.map((x) => ({ label: x.label, v: x.v, src: x.src }));
+  h += cmpPvPeriodsHtml(item, se);
+  const sm = cmpSummary2(se, item);
+  if (sm) {
+    h += `<div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:8px 12px;margin:0 0 10px">${esc(sm.text)}</div><button type="button" class="pill-btn pill-ghost" data-action="cmp-fill" data-id="${esc(item.id)}">تعبئة النتيجة والحكم تلقائيًا</button>`;
+  } else if (kind !== "نص حر" && item.topicRef) h += `<div class="hint">لا توجد بيانات كافية لهذا العنصر في الفترات المختارة. أضيفي فترة سابقة أعلاه.</div>`;
   return h;
 }
 function cmpChapterBody(units) {
@@ -11825,6 +11908,7 @@ function renderExecutiveDashboard(scopeUnits, scopeDepartments, opts) {
       ${progressBarHtml(completionPct, ROSE)}
     </div>`)}
     ${dashB(xk, "programs", programsCardHtml(units, xk))}
+    ${dashB(xk, "statsCmp", statsCmpCardHtml(units))}
     ${dashFieldBlocksHtml(xk, units)}
     ${dashB(xk, "yearCompare", yearCompareCardHtml(units))}
     ${dashExGrid(xk, `<div class="card"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:12px;">ملخص أداء الأقسام</div>
@@ -14232,7 +14316,7 @@ function setFieldFromEl(el) {
       const sublist = item[ds.subarr] || (item[ds.subarr] = []);
       const subitem = findById(sublist, ds.subid);
       if (!subitem) return;
-      subitem[ds.field] = value;
+      if (String(ds.field).indexOf("pv:") === 0) { subitem.pv = subitem.pv || {}; subitem.pv[ds.field.slice(3)] = value; } else subitem[ds.field] = value;
     } else {
       item[ds.field] = value;
     }
@@ -16364,6 +16448,17 @@ function stPrevFill(t) {
     const pts = (((r.sections || {}).stats || {}).data || {}).statTables || [];
     const pt = pts.find((x) => (norm(t.title) && norm(x.title) === norm(t.title)) || (norm(t.n1) && norm(x.n1) === norm(t.n1)));
     if (!pt) continue;
+    if (stIsMulti(t)) {
+      let lbl0 = ""; try { lbl0 = reportTermInfo(r).label; } catch (e) {}
+      const src = stIsMulti(pt) ? pt.pers.map((q) => ({ label: String(q.label || "").trim(), get: (x) => (x.pv || {})[q.id] })) : [{ label: String(pt.prevLabel || "").trim() || (lbl0 ? lbl0 + " (سابق)" : "سابق"), get: (x) => x.p1 }, { label: String(pt.curLabel || "").trim() || lbl0 || "تقرير سابق", get: (x) => x.c1 }];
+      let n2 = 0; const have = (t.pers || []).map((q) => String(q.label || "").trim());
+      src.forEach((sp) => {
+        if (!sp.label || have.indexOf(sp.label) !== -1 || (t.pers || []).length >= 6) return;
+        const np = { id: uid("pr"), label: sp.label }; t.pers.unshift(np); have.push(sp.label);
+        (t.rows || []).forEach((row) => { const pr = (pt.rows || []).find((x) => norm(x.name) === norm(row.name)); if (!pr) return; const v = sp.get(pr); if (v !== "" && v != null) { row.pv = row.pv || {}; row.pv[np.id] = v; n2++; } });
+      });
+      return { ok: n2 > 0, msg: n2 > 0 ? "جُلبت " + n2 + " قيمة من التقرير السابق كفترات جديدة." : "وُجد جدول سابق لكن لا فترات جديدة أو لا تتطابق الأسماء." };
+    }
     let n = 0;
     (t.rows || []).forEach((row) => { const pr = (pt.rows || []).find((x) => norm(x.name) === norm(row.name) && norm(x.group) === norm(row.group)) || (pt.rows || []).find((x) => norm(x.name) === norm(row.name)); if (!pr) return; ST_FIELDS.forEach(([p, c]) => { if (pr[c] !== "" && pr[c] != null) { row[p] = pr[c]; n++; } }); });
     let lbl = ""; try { lbl = reportTermInfo(r).label; } catch (e) {}
@@ -16372,6 +16467,59 @@ function stPrevFill(t) {
     return { ok: n > 0, msg: n > 0 ? "جُلبت " + n + " قيمة من التقرير السابق." : "وُجد جدول سابق لكن لا تتطابق أسماء الصفوف." };
   }
   return { ok: false, msg: "لا يوجد جدول بنفس العنوان أو المؤشر في تقرير سابق." };
+}
+/* ===== جدول فترات متعددة (حتى ٦ فترات) ===== */
+function stIsMulti(t) { return Array.isArray(t.pers) && t.pers.length > 0; }
+function stPerVal(r, pid) { const v = (r.pv || {})[pid]; return stNum(v); }
+function stToMulti(t) {
+  const L1 = String(t.prevLabel || "").trim() || "السابق", L2 = String(t.curLabel || "").trim() || "الحالي";
+  const a = { id: uid("pr"), label: L1 }, b = { id: uid("pr"), label: L2 };
+  t.pers = [a, b];
+  (t.rows || []).forEach((r) => { r.pv = r.pv || {}; if (r.p1 != null && r.p1 !== "") r.pv[a.id] = r.p1; if (r.c1 != null && r.c1 !== "") r.pv[b.id] = r.c1; });
+}
+function stPvPaste(t) {
+  const pers = t.pers || [], lines = String(t.pasteText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean); let added = 0;
+  const hasG = (t.pasteMode || "").indexOf("المجموعة") !== -1; t.rows = t.rows || [];
+  lines.forEach((l) => {
+    const c = (l.indexOf("\t") !== -1 ? l.split("\t") : l.split(/،|;|,(?!\d{3}(?!\d))|\s{2,}/)).map((x) => x.trim());
+    if (!c[0]) return;
+    const r = { id: uid("sr"), name: c[0], group: hasG ? (c[1] || "") : "", pv: {} }, a = hasG ? 2 : 1; let any = false;
+    pers.forEach((pr, i) => { const v = stNum(c[a + i]); if (v != null) { r.pv[pr.id] = String(v); any = true; } });
+    if (any) { t.rows.push(r); added++; }
+  });
+  t.pasteText = ""; return added;
+}
+function stMultiFormHtml(t) {
+  const pers = t.pers || [], rows = t.rows || [], n = pers.length, gc = `1.4fr 1fr ${"1fr ".repeat(n)}26px`;
+  const ph = pers.map((pr) => `<div style="display:flex;gap:2px;align-items:center"><input class="input" ${bindAttrs("statTables", t.id, "label", "pers", pr.id)} value="${esc(pr.label || "")}" placeholder="اسم الفترة" style="min-width:0;padding:4px 6px;font-size:12px" /><button type="button" class="pc-x" data-action="st-per-del" data-id="${esc(t.id)}" data-pid="${esc(pr.id)}" title="حذف الفترة">×</button></div>`).join("");
+  const rh = `<div class="st-r st-rh" style="grid-template-columns:${gc}"><div>${esc(t.unit || "الاسم")}</div><div>المجموعة</div>${ph}<div></div></div>`;
+  const rr = rows.map((r) => `<div class="st-r" style="grid-template-columns:${gc}"><div class="st-rn">${inpSub("statTables", t.id, "rows", r.id, "name", r.name, "الاسم")}</div>${inpSub("statTables", t.id, "rows", r.id, "group", r.group, "المجموعة")}${pers.map((pr) => `<input class="input" type="number" inputmode="decimal" data-field="pv:${esc(pr.id)}" data-subarr="rows" data-arr="statTables" data-id="${esc(t.id)}" data-subid="${esc(r.id)}" value="${esc((r.pv || {})[pr.id] ?? "")}" />`).join("")}<button type="button" class="pc-x" data-action="st-row-del" data-id="${esc(t.id)}" data-rid="${esc(r.id)}">×</button></div>`).join("");
+  return `<div class="hint" style="margin:0 0 8px">جدول فترات: كل عمود فترة (فصل أو عام أو أي اسم). أضيفي حتى ٦ فترات، وأدخلي القيم يدويًا أو بلصق/ملف أو سحب من التقرير.</div>
+    <div class="st-rows" style="overflow-x:auto"><div style="min-width:${300 + n * 90}px">${rows.length ? rh : ph ? rh : ""}${rr}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${n < 6 ? `<button type="button" class="pill-btn pill-ghost" data-action="st-per-add" data-id="${esc(t.id)}">＋ فترة</button>` : ""}<button type="button" class="pill-btn pill-ghost" data-action="st-pull" data-id="${esc(t.id)}">⇦ سحب الأسماء من أعمال التقرير</button><button type="button" class="pill-btn pill-ghost" data-action="st-prev" data-id="${esc(t.id)}">⇦ جلب فترة سابقة من التقرير السابق</button></div>
+    ${S.ui.stPrevMsg && S.ui.stPrevMsg.id === t.id ? `<div class="hint">${esc(S.ui.stPrevMsg.msg)}</div>` : ""}
+    <div class="pc-add"><input class="input" id="st-nn-${esc(t.id)}" placeholder="اسم جديد، مثال: مقر ١" /><button type="button" class="pill-btn pill-ghost" data-action="st-row-add" data-id="${esc(t.id)}">＋ إضافة</button></div>`;
+}
+function statsMultiHtml(t) {
+  const pers = (t.pers || []).filter((x) => String(x.label || "").trim()), rows = t.rows || [];
+  if (!pers.length || !rows.length) return "";
+  const n = pers.length, hasG = rows.some((r) => String(r.group || "").trim()), showC = t.showChg !== "لا" && n >= 2, avg = stAvgInd(t, { name: t.n1 });
+  const f = (v) => (v == null ? "—" : indFmtV(v));
+  const chg = (a, b) => { if (a == null || b == null) return "—"; const x = Math.round((b - a) * 100) / 100; if (x === 0) return `<span style="color:#8a7279">=</span>`; const pp = a ? Math.round(Math.abs(x) / Math.abs(a) * 100) : null; return `<b style="color:${x > 0 ? "#1f8a5b" : "#c0392b"}">${x > 0 ? "▲" : "▼"} ${indFmtV(Math.abs(x))}${pp != null ? ` (${pp}٪)` : ""}</b>`; };
+  const cells = (rs) => pers.map((pr, i) => { const vs = rs.map((r) => stPerVal(r, pr.id)).filter((v) => v != null); const v = vs.length ? vs.reduce((a, b) => a + b, 0) / (avg ? vs.length : 1) : null; return v; });
+  const rowTd = (vals) => vals.map((v, i) => `<td style="text-align:center${i === n - 1 ? ";font-weight:800" : ""}">${f(v)}</td>`).join("") + (showC ? `<td style="text-align:center">${chg(vals[n - 2], vals[n - 1])}</td>` : "");
+  const colsN = 1 + (hasG ? 1 : 0) + n + (showC ? 1 : 0);
+  let body = "";
+  if (hasG) {
+    const gs = []; rows.forEach((r) => { const g = String(r.group || "").trim() || "—"; let o = gs.find((x) => x.g === g); if (!o) { o = { g, rs: [] }; gs.push(o); } o.rs.push(r); });
+    gs.forEach((o) => { o.rs.forEach((r, i) => { body += `<tr>${i === 0 ? `<td rowspan="${o.rs.length}" style="text-align:center;font-weight:800;background:#f3edef;min-width:64px">${esc(o.g)}</td>` : ""}<td style="text-align:right;font-weight:700">${esc(r.name)}</td>${rowTd(pers.map((pr) => stPerVal(r, pr.id)))}</tr>`; }); });
+  } else body = rows.map((r) => `<tr><td style="text-align:right;font-weight:700">${esc(r.name)}</td>${rowTd(pers.map((pr) => stPerVal(r, pr.id)))}</tr>`).join("");
+  if (t.totalMode !== "بلا إجمالي") body += `<tr style="background:#f3edef"><td colspan="${hasG ? 2 : 1}" style="text-align:right;font-weight:800">${avg ? "المتوسط" : "الإجمالي"}</td>${rowTd(cells(rows))}</tr>`;
+  const hd = `<tr>${hasG ? `<th style="min-width:64px">المجموعة</th>` : ""}<th style="text-align:right">${esc(t.unit || "الاسم")}</th>${pers.map((pr) => `<th>${esc(pr.label)}</th>`).join("")}${showC ? `<th>التغير (آخر فترتين)</th>` : ""}</tr>`;
+  const names = rows.map((r) => String(r.name)), cols = pers.map((pr) => { const m = {}; rows.forEach((r) => { const v = stPerVal(r, pr.id); if (v != null) m[String(r.name)] = { v }; }); return { label: pr.label, map: m }; });
+  const lg = `<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:11px">${pers.map((pr, i) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PC_PAL6[i % 6]};margin-inline-end:4px"></i>${esc(pr.label)}</span>`).join("")}</div>`;
+  let ch = ""; for (let q = 0; q < names.length; q += 10) ch += stBarsSvg(names.slice(q, q + 10), cols, PC_PAL6);
+  return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || t.n1 || "الإحصاءات")}</h3>${t.n1 ? `<div style="font-size:12px;color:#8a7279;margin-bottom:4px">${esc(t.n1)}</div>` : ""}<div class="rg-tw"><table class="rg-rtb ind2" style="width:100%">${`<thead>${hd}</thead>`}<tbody>${body}</tbody></table></div>${n >= 1 ? lg + ch : ""}</div>`;
 }
 function statsSectionHtml(d) {
   const tabs = d.statTables || [];
@@ -16384,7 +16532,20 @@ function statsSectionHtml(d) {
     const indIn = [["n1", "المؤشر الأول (ماذا نقيس؟)"], ["n2", "مؤشر ثانٍ (اختياري)"], ["n3", "مؤشر ثالث (اختياري)"]].map(([f, l]) => fieldWrap(l, `<input class="input" list="st-dl" ${bindAttrs("statTables", t.id, f)} value="${esc(t[f] || "")}" placeholder="اختاري أو اكتبي، مثال: عدد الدارسات" />`)).join("");
     const rowsHtml = rows.map((r) => `<div class="st-r" style="grid-template-columns:1.5fr 1fr ${"1fr 1fr ".repeat(k)}26px"><div class="st-rn">${inpSub("statTables", t.id, "rows", r.id, "name", r.name, "الاسم")}</div>${inpSub("statTables", t.id, "rows", r.id, "group", r.group, "المجموعة")}${ST_FIELDS.slice(0, k).map(([p, c]) => inpSub("statTables", t.id, "rows", r.id, p, r[p], "السابق", "number") + inpSub("statTables", t.id, "rows", r.id, c, r[c], "الحالي", "number")).join("")}<button type="button" class="pc-x" data-action="st-row-del" data-id="${esc(t.id)}" data-rid="${esc(r.id)}">×</button></div>`).join("");
     const rh = `<div class="st-r st-rh" style="grid-template-columns:1.5fr 1fr ${"1fr 1fr ".repeat(k)}26px"><div>${esc(t.unit || "الاسم")}</div><div>المجموعة (اختياري)</div>${inds.slice(0, k).map((x) => `<div style="grid-column:span 2"><div>${esc(x.name || "المؤشر")}</div><div style="display:flex;justify-content:space-around;font-size:10px;font-weight:600;color:#8a7279;margin-top:2px"><span>${esc(String(t.prevLabel || "").trim() || "السابق")}</span><span>${esc(String(t.curLabel || "").trim() || "الحالي")}</span></div></div>`).join("")}<div></div></div>`;
+    if (stIsMulti(t)) return `<div class="repeat-item">${head}
+      ${fieldWrap("عنوان الجدول", inp("statTables", t.id, "title", t.title, "مثال: عدد الخاتمات"))}
+      ${fieldWrap("ماذا نقيس؟ (المؤشر)", `<input class="input" list="st-dl" ${bindAttrs("statTables", t.id, "n1")} value="${esc(t.n1 || "")}" placeholder="اختاري أو اكتبي" />`)}
+      ${fieldWrap("وحدة العد", inp("statTables", t.id, "unit", t.unit, "مثال: المقر، المعلمة، الحلقة"))}
+      <div class="row-flex">${fieldWrap("الإجمالي أسفل الجدول", sel("statTables", t.id, "totalMode", t.totalMode, ["تلقائي", "مجموع", "متوسط", "بلا إجمالي"], "تلقائي"))}${fieldWrap("عمود «التغير»", sel("statTables", t.id, "showChg", t.showChg, ["نعم", "لا"], "نعم"))}</div>
+      ${stMultiFormHtml(t)}
+      <div class="subhead">رفع ملف أو لصق جدول</div>
+      ${fieldWrap("ملف Excel أو CSV أو Word أو PDF", `<input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt,.docx,.pdf" data-st-file="${esc(t.id)}" />${S.ui.stMsg && S.ui.stMsg.id === t.id ? `<div class="hint" style="margin-top:6px">${esc(S.ui.stMsg.t)}</div>` : ""}`)}
+      ${fieldWrap("ترتيب الأعمدة الملصوقة", sel("statTables", t.id, "pasteMode", t.pasteMode, ["الاسم ← قيم الفترات", "الاسم ← المجموعة ← قيم الفترات"], "الاسم ← قيم الفترات"))}
+      <textarea class="input" style="min-height:90px" ${bindAttrs("statTables", t.id, "pasteText")} placeholder="الصقي الصفوف: الاسم ثم قيمة كل فترة بنفس ترتيب أعمدة الفترات أعلاه.">${esc(t.pasteText || "")}</textarea>
+      <div style="margin-top:6px"><button type="button" class="pill-btn pill-ghost" data-action="st-paste" data-id="${esc(t.id)}">إضافة الصفوف الملصوقة</button></div>
+    </div>`;
     return `<div class="repeat-item">${head}
+      <div style="margin:0 0 10px"><button type="button" class="pill-btn" data-action="st-multi" data-id="${esc(t.id)}">⇄ تحويل إلى جدول فترات متعددة (حتى ٦)</button></div>
       ${fieldWrap("عنوان الجدول", inp("statTables", t.id, "title", t.title, "مثال: تقرير الحلقات الصيفية"))}
       ${indIn}
       ${fieldWrap("وحدة العد", inp("statTables", t.id, "unit", t.unit, "مثال: المقر، المعلمة، الحلقة"))}
@@ -16404,7 +16565,7 @@ function statsSectionHtml(d) {
       <div style="margin-top:6px"><button type="button" class="pill-btn pill-ghost" data-action="st-paste" data-id="${esc(t.id)}">إضافة الصفوف الملصوقة</button></div>
     </div>`;
   }).join("");
-  return `${hint}${stIndOptionsHtml()}${cards}${pillBtn("إضافة جدول إحصائي", { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: "statTables" } })}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
+  return `${hint}${stIndOptionsHtml()}${cards}${pillBtn("إضافة جدول إحصائي", { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: "statTables" } })}<button type="button" class="pill-btn pill-ghost" style="margin-inline-start:6px" data-action="st-new-multi">＋ جدول فترات متعددة</button><div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
 }
 /* ===== رفع ملف Excel / CSV / Word / PDF إلى خانة اللصق ===== */
 function stLoadScript(src, test) {
@@ -16474,6 +16635,7 @@ function statsReportHtml(d) {
   const tabs = (d.statTables || []).filter((t) => (t.rows || []).length);
   if (!tabs.length) return "";
   return tabs.map((t) => {
+    if (stIsMulti(t)) return statsMultiHtml(t);
     const rows = t.rows || [], inds = stInds(t).slice(0, 3), k = inds.length || 1, showP = t.showPrev === "نعم", showC = t.showChg === "نعم", PL = String(t.prevLabel || "").trim() || "السابق", CL = String(t.curLabel || "").trim() || "الحالي";
     const hasG = rows.some((r) => String(r.group || "").trim());
     const th = "", td = "text-align:center";
@@ -16737,6 +16899,7 @@ function rptSchemaItemsHtml(sid, items, emptyText) {
   items.forEach((it, i) => long.forEach((f) => { const t = schemaFieldText(it[f.id]); if (t) lng += textBlock(`${f.label || f.id}${items.length > 1 || !short.length ? " — " + titleOf(it, i) : ""}`, t); }));
   if (lng) html += `<div class="rpt-tbs">${lng}</div>`;
   html += rptNewExtrasHtml(sid, items, fields.map((f) => f.id));
+  if (sid === "analysis") { try { html += cmpSeriesHtml(items); } catch (e) {} }
   if (sid === "programs") { let _pc = ""; try { _pc = pcStatsTableHtml(items, null); } catch (e) {} if (_pc) html += `<div class="rpt-subheading">إحصائية الإنجاز</div>${_pc}`; }
   return html;
 }
@@ -19108,6 +19271,7 @@ function attachFormListeners() {
     if (el.id === "imp-file" && el.files && el.files[0]) { impReadFile(el.files[0]); return; }
     if (el.dataset && el.dataset.impMap) { const st = impState(); st.map[el.dataset.impMap] = el.value === "" ? undefined : +el.value; render(); return; }
     if (el.dataset && (el.dataset.sbK === "t" || el.dataset.sbK === "req")) { sbInput(el, true); return; }
+    if (el.dataset && el.dataset.cmpFile && el.files && el.files[0]) { const cid = el.dataset.cmpFile, f = el.files[0]; el.value = ""; stFileToText(f).then((txt) => { const it = findById(getItemList("comparisons"), cid); if (!it) return; const rs = cmpPvParse(txt); it.pv = (Array.isArray(it.pv) ? it.pv : []).concat(rs); S.ui.cmpMsg = { id: cid, t: rs.length ? "قُرئ الملف وأُضيفت " + rs.length + " فترة. راجعيها." : "لم أجد صفوفًا مفهومة في الملف." }; if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); }).catch((e) => { S.ui.cmpMsg = { id: cid, t: (e && e.message) || "تعذّرت قراءة الملف." }; render(); }); return; }
     if (el.dataset && el.dataset.stFile && el.files && el.files[0]) { stReadFile(el.dataset.stFile, el.files[0]); el.value = ""; return; }
     if (el.dataset && el.dataset.paFile && el.files && el.files[0]) { paRun(el.dataset.paFile, "file", el.files[0]); el.value = ""; return; }
     if (el.dataset && el.dataset.paIdcol) { const st = paState(el.dataset.paIdcol); if (st.pend) { st.pend.idCol = +el.value; st.msg = null; render(); } return; }
@@ -21069,11 +21233,33 @@ function handleReportEditorAction(action, ds) {
     case "cmp-fill": {
       const it = findById(getItemList("comparisons"), ds.id); if (!it) return true;
       const entry = getCurrentReportEntry(), unit = (S.units || []).find((u) => u.id === S.currentUnitId) || (entry ? (S.units || []).find((u) => u.id === entry.unitId) : null);
-      let sm = null; try { sm = cmpSummary(cmpCompute(unit, entry, it)); } catch (e) {}
+      let sm = null; try { sm = cmpSummary2(cmpSeriesOf(unit, entry, it), it); } catch (e) {}
       if (sm && sm.text) { it.resultValue = sm.text; it.judgment = sm.judgment; if (!String(it.topic || "").trim()) it.topic = it.topicRef; if (typeof autoSaveSchedule === "function") autoSaveSchedule(); }
       render(); return true;
     }
+    case "cmp-pv-add": case "cmp-pv-del": case "cmp-pv-open": case "cmp-pv-paste": {
+      const it = findById(getItemList("comparisons"), ds.id); if (!it) return true;
+      it.pv = Array.isArray(it.pv) ? it.pv : [];
+      if (action === "cmp-pv-add") it.pv.push({ id: uid("pv"), label: "", v: "" });
+      else if (action === "cmp-pv-del") it.pv = it.pv.filter((x) => x.id !== ds.pid);
+      else if (action === "cmp-pv-open") S.ui.cmpPaste = S.ui.cmpPaste === it.id ? null : it.id;
+      else { const el = document.getElementById("cmp-pt-" + it.id), rs = cmpPvParse(el ? el.value : ""); rs.forEach((r) => it.pv.push(r)); S.ui.cmpPaste = null; S.ui.cmpMsg = { id: it.id, t: rs.length ? "أُضيفت " + rs.length + " فترة." : "لم أجد صفوفًا مفهومة. اكتبي اسم الفترة ثم الرقم في كل سطر." }; }
+      if (typeof autoSaveSchedule === "function") autoSaveSchedule();
+      render(); return true;
+    }
     case "tool-resp-manual": { const t = svFindTool(ds.id); if (t) { t.respManual = true; if (typeof autoSaveSchedule === "function") autoSaveSchedule(); } render(); return true; }
+    case "st-multi": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; stToMulti(t); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
+    case "st-new-multi": { const l = getItemList("statTables"); const t = EMPTY_ITEM_FACTORY.statTables(); t.pers = [{ id: uid("pr"), label: "" }, { id: uid("pr"), label: "" }]; t.showChg = "نعم"; l.push(t); S.ui.stOpen = t.id; if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
+    case "st-per-add": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; t.pers = t.pers || []; if (t.pers.length < 6) t.pers.push({ id: uid("pr"), label: "" }); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
+    case "st-per-del": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; if ((t.pers || []).length <= 1) return true; t.pers = t.pers.filter((x) => x.id !== ds.pid); (t.rows || []).forEach((r) => { if (r.pv) delete r.pv[ds.pid]; }); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
+    case "st-pull": {
+      const t = findById(getItemList("statTables"), ds.id); if (!t) return true; const cur = getCurrentReportEntry(); let rs = [];
+      try { const pg = ((((cur || {}).sections || {}).programs || {}).data || {}).programs || []; rs = pcStatsRows(pg, cur); } catch (e) {}
+      const last = (t.pers || [])[(t.pers || []).length - 1]; let n = 0; t.rows = t.rows || [];
+      rs.forEach((r) => { const nm = String(r.unit || "").trim() + (rs.filter((q) => q.unit === r.unit).length > 1 ? " — " + r.work : ""); if (!nm || r.d == null) return; let row = t.rows.find((x) => String(x.name).trim() === nm); if (!row) { row = { id: uid("sr"), name: nm, group: r.work, pv: {} }; t.rows.push(row); } row.pv = row.pv || {}; if (last) row.pv[last.id] = String(r.d); n++; });
+      S.ui.stPrevMsg = { id: t.id, msg: n ? "سُحب " + n + " صفًا إلى عمود «" + ((last && last.label) || "الأخيرة") + "». سمّي الفترة وعدّلي الأسماء إن لزم." : "لم أجد أعمالًا بأعداد منجزة في التقرير الحالي." };
+      if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true;
+    }
     case "st-toggle": { S.ui.stOpen = S.ui.stOpen === ds.id ? null : ds.id; render(); return true; }
     case "st-row-add": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; const el = document.getElementById("st-nn-" + ds.id), v = String((el && el.value) || "").trim(); if (!v) return true; t.rows = t.rows || []; t.rows.push({ id: uid("sr"), name: v, group: "" }); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
     case "st-row-del": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; t.rows = (t.rows || []).filter((r) => r.id !== ds.rid); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
@@ -21094,7 +21280,7 @@ function handleReportEditorAction(action, ds) {
       render(); return true;
     }
     case "st-prev": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; const r = stPrevFill(t); S.ui.stPrevMsg = { id: ds.id, msg: r.msg }; if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
-    case "st-paste": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; stPaste(t); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
+    case "st-paste": { const t = findById(getItemList("statTables"), ds.id); if (!t) return true; if (stIsMulti(t)) stPvPaste(t); else stPaste(t); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render(); return true; }
     case "agg-open": { saveSiteTheme((th) => ({ finalShowAll: !th.finalShowAll })); render(); return true; }
     case "agg-pv": { S.ui.aggAsMgmt = !S.ui.aggAsMgmt; render(); return true; }
     case "pb-all": { S.ui.pbAll = !S.ui.pbAll; render(); return true; }
