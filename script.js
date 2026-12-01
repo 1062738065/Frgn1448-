@@ -6082,7 +6082,7 @@ function dashGoalsBoardHtml(kind, series) {
   }
   { const __gb = dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`);
     let __yc = ""; try { __yc = yearCompareCardHtml(series.units || []); } catch (e) {}
-    return __gb + (__yc ? `<details open style="margin:-6px 0 18px"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 4px">مقارنة المستهدف والمتحقق بالفترات السابقة</summary>${__yc}</details>` : ""); }
+    return `<div class="gb-wrap">` + __gb + (__yc ? `<details open style="margin:0 0 18px"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 4px">مقارنة المستهدف والمتحقق بالفترات السابقة</summary>${__yc}</details>` : "") + `</div>`; }
 }
 // الأجزاء المشتركة الجديدة بالترتيب (لوحة الوحدة/القسم/المكتب)
 function dashPeriodBlocksHtml(kind, series) {
@@ -8704,6 +8704,7 @@ const AGG_CHAPTERS = [
   { key: "indicators", title: "المؤشرات والأرقام", icon: "gauge" },
   { key: "goalsChapter", title: "الأهداف والمستهدفات — المستهدف والمتحقق والأدلة", icon: "check" },
   { key: "yearCompare", title: "مقارنة الأهداف والبرامج والأدوات بالفترات السابقة", icon: "gauge" },
+  { key: "statsAll", title: "الإحصاءات الشاملة والمقارنات", icon: "layers" },
   { key: "programs", title: "الأعمال والبرامج وإحصائية الإنجاز", icon: "layers" },
   { key: "achievements", title: "أعلى الإنجازات ذات الأثر", icon: "sparkles" },
   { key: "strengths", title: "نقاط القوة المشتركة", icon: "check" },
@@ -8911,7 +8912,7 @@ function rptOrdered(defs, s) {
   const ord = (s.order || []).filter((k) => keys.includes(k));
   keys.forEach((k) => { if (!ord.includes(k)) { const ci = k === "challengesChart" ? ord.indexOf("closing") : -1; if (ci >= 0) ord.splice(ci, 0, k); else if (k === "evidenceReg" && ord.includes("impact")) ord.splice(ord.indexOf("impact") + 1, 0, k); else if (k === "evidenceReg" && ord.includes("approval")) ord.splice(ord.indexOf("approval"), 0, k); else ord.push(k); } });
   let out = ord.map((k) => defs.find((d) => d.key === k));
-  { const tail = ["stats", "yearCompare"], isEnd = (d) => d && (d.key === "closing" || d.key === "approval"); // b143: الإحصاءات والمقارنة بالفترات السابقة في آخر التقرير قبل الاعتماد
+  { const tail = ["stats", "yearCompare", "statsAll"], isEnd = (d) => d && (d.key === "closing" || d.key === "approval"); // b143: الإحصاءات والمقارنة بالفترات السابقة في آخر التقرير قبل الاعتماد
     const mv = out.filter((d) => d && tail.indexOf(d.key) !== -1).sort((a, b) => tail.indexOf(a.key) - tail.indexOf(b.key));
     if (mv.length && out.some(isEnd)) { out = out.filter((d) => !(d && tail.indexOf(d.key) !== -1)); const at = out.findIndex(isEnd); out.splice(at, 0, ...mv); } }
   return out;
@@ -9127,6 +9128,7 @@ function aggReportData(s) {
     nextTasks: nextTasks.slice(0, lim * 2),
     goalsHtml: () => aggGoalsChapterBody(flat), hasGoals: () => aggGoalsRows(flat).length > 0,
     yearCompareHtml: () => cmpChapterBody(finalUnits),
+    statsAllHtml: () => statsCmpCardHtml(finalUnits, "admin", true) || emptyHint("لا توجد إحصاءات أو مقارنات مُدخلة بعد."),
     programsHtml: () => programsReportChapterBody(finalUnits, year, !pv),
     hasYearCompare: () => finalUnits.some((u) => { const r = latestReportForUnit(u.id); return !!(r && (AGG_PV || r.status === "approved" || r.status === "completed") && reportHasContent(r) && cmpUnitBlock(u, r)); }),
     hasPrograms: () => collectProgramsForUnits(finalUnits, year, !pv).length > 0,
@@ -9216,6 +9218,7 @@ function aggChapterBody(key, data, s) {
   if (key === "indicators") return data.indicators.length ? reportTable(["الوحدة", "المؤشر", "المستهدف", "خط الأساس", "المتحقق"], data.indicators.map((r) => { let def = null, rs = r, bs = null; try { def = findIndicatorDef(r.name); rs = resolveIndicatorRow(r, def); const pb = r.unitId && r._rep ? indicatorPrevBaseline(r.unitId, r._rep, r.name) : null; bs = pb ? pb.value : (r.baseline !== "" && r.baseline != null ? r.baseline : null); } catch (e) {} return [esc(r.unitName), esc(r.name) + indMetaSpan(rs, indExtra(r, rs, (() => { try { return computeIndicatorStatus(rs); } catch (e) { return null; } })())), esc(def && def.target !== "" && def.target != null ? def.target : "—"), esc(bs != null ? bs : "—"), esc(r.actual !== "" && r.actual != null ? r.actual : "—")]; }), { mergeFirst: true }) : emptyHint("لا توجد مؤشرات مُدخلة بعد.");
   if (key === "goalsChapter") return data.goalsHtml ? data.goalsHtml() : "";
   if (key === "yearCompare") return data.yearCompareHtml();
+  if (key === "statsAll") return data.statsAllHtml ? data.statsAllHtml() : "";
   if (key === "challengesChart") { const tw = challTowersHtml((data.challenges || []).map((c) => ({ name: c.name, area: c.area, severity: c.severity }))); return tw || emptyHint("لا توجد صعوبات قائمة موجهة للإدارة."); }
   if (key === "programs") return data.programsHtml();
   if (key === "achievements") return data.achievements.length ? reportTable(["الوحدة", "العمل", "الأثر"], data.achievements.map((a) => [esc(a.unitName), esc(a.name || "—"), esc(a.highlightResult)])) : emptyHint("لا توجد إنجازات بارزة مُدخلة بعد.");
@@ -11100,9 +11103,9 @@ function svgYearGroupedBars(summary) {
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:100%;height:auto;">${grid}${bars}</svg>${legend}`;
 }
 
-function statsCmpCardHtml(units, kind) {
+function statsCmpCardHtml(units, kind, bare) {
   try { sdEnsureCss(); } catch (e) {}
-  const list = (units || []).slice(0, 20); let out = "", n = 0;
+  const list = (units || []).slice(0, 20); let out = "", n = 0, nT = 0, nC = 0, pMax = 0;
   list.forEach((u) => {
     let r = null; try { r = latestReportForUnit(u.id); } catch (e) {}
     if (!r || !r.sections) return;
@@ -11113,14 +11116,18 @@ function statsCmpCardHtml(units, kind) {
       h += cmpSeriesHtml(cm);
     } catch (e) {}
     if (!h) return; n++;
+    try { const sd0 = (r.sections.stats || {}).data; ((sd0 && sd0.statTables) || []).forEach((tb) => { nT++; pMax = Math.max(pMax, (tb.pers || []).length || 2); }); nC += (((r.sections.analysis || {}).data || {}).comparisons || []).length; } catch (e) {}
     out += `<details ${list.length === 1 || n === 1 ? "open" : ""} style="margin:0 0 10px;border:1px solid ${BORDER};border-radius:14px;padding:6px 12px;background:#fff"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 0">${esc(u.name || "")}</summary><div class="rpt-wrap" style="padding:4px 0 8px">${h}</div></details>`;
   });
   let cmH = ""; try { cmH = dashFieldShapeHtml(kind || "admin", "analysisComparisons", units) || dashFieldBlockHtml(kind || "admin", "analysisComparisons", units) || ""; } catch (e) {}
   if (!n && !cmH) return "";
   const scv = (S.ui && S.ui.scView) || "all";
+  const tile = (v, l) => `<div style="flex:1;min-width:90px;background:#fff;border:1px solid ${BORDER};border-radius:14px;padding:10px;text-align:center"><div style="font-size:21px;font-weight:800;color:${ROSE}">${v}</div><div style="font-size:11px;color:${SUBTLE}">${l}</div></div>`;
+  const tiles = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px">${tile(arabicDigits(nT), "جدول إحصائي")}${tile(arabicDigits(n), "وحدات")}${tile(arabicDigits(pMax), "فترات للمقارنة")}${tile(arabicDigits(nC), "مقارنة بتنفيذات سابقة")}</div>`;
+  if (bare) return tiles + out + (cmH ? `<div class="subhead" style="margin:12px 0 6px">مقارنات بالتنفيذات السابقة</div>${cmH}` : "");
   const scSel = `<div class="sd-top"><div class="sd-sw"><select data-sc-view="1"><option value="all"${scv === "all" ? " selected" : ""}>جدول ورسم</option><option value="table"${scv === "table" ? " selected" : ""}>جدول</option><option value="chart"${scv === "chart" ? " selected" : ""}>رسم</option></select></div></div>`;
   const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
-  return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div>${scSel}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${out}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
+  return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${out}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
 function yearCompareCardHtml(units) {
   const data = yearlyComparisonData(units);
