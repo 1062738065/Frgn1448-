@@ -5840,7 +5840,7 @@ function gbBarHtml(r) {
   return `<div style="position:relative;height:14px;background:#f1e9eb;border-radius:8px;overflow:visible;"><div style="width:${a}%;height:100%;background:${GB_GRAD[r.group]};border-radius:8px;"></div>${r.target != null ? `<div title="المستهدف ${r.target}٪" style="position:absolute;top:-3px;bottom:-3px;inset-inline-start:${Math.min(100, r.target)}%;width:2px;background:#2c2c2a;"></div>` : ""}</div>`;
 }
 const GB_SER = ["#f3dde4", "#e3b6c5", "#c9708f", "#a73a5c", "#7a1f3d"];
-const GB_CMP = [["none", "بدون مقارنة"], ["periods", "الفترات المحددة (فترتان أو أكثر)"], ["units", "الوحدات (الهدف المشترك)"]];
+const GB_CMP = [["none", "بدون مقارنة"], ["tva", "المستهدف مقابل المتحقق"], ["periods", "الفترات المحددة (فترتان أو أكثر)"], ["units", "الوحدات (الهدف المشترك)"]];
 const GB_ORD = ["الأولى", "الثانية", "الثالثة", "الرابعة"];
 const gbCmpMode = (gs) => (gs.cmp === "cols" ? gs.pm || "years" : gs.cmp);
 // أعمدة المقارنة الزمنية: كل عمود {label, keys[]}؛ العام الكامل = متوسط فصوله المتوفرة
@@ -5901,6 +5901,13 @@ function gbCmpBuild(series, rows, tog) {
     const uni = us.filter((u) => withData.some((r) => r.units.some((x) => x.unit.id === u.id && x.pct != null)));
     const groups = withData.map((r) => ({ name: r.name, bars: uni.map((u, i) => { const x = r.units.find((y) => y.unit.id === u.id); return { label: u.name, pct: x ? x.pct : null, target: x ? x.target : null, c: gbSerCol(i, uni.length) }; }) }));
     return { controls: "", html: `<div class="hint" style="margin:12px 0 6px;">مقارنة الوحدات: مستهدف ومتحقق كل وحدة بصورة مستقلة (دون دمج)</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">${stat(withData.length, "هدف مشترك")}${stat(uni.length, "وحدة")}</div><div class="table-wrap" style="overflow-x:auto;"><table class="prs-table" style="min-width:520px;"><thead><tr><th>الهدف</th>${us.map((u) => `<th style="text-align:center">${esc(u.name)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`, grouped: { groups, legend: uni.map((u) => u.name) } };
+  }
+  if (gs.cmp === "tva") {
+    const rs = rows.filter((x) => x.target != null || x.avg != null);
+    if (!rs.length) return { controls: "", html: none("لا توجد بيانات مستهدف ومتحقق للمقارنة."), grouped: null };
+    const bar = (v, c) => `<div style="height:10px;border-radius:9px;background:#f3e9ed;overflow:hidden"><i style="display:block;height:100%;width:${v == null ? 0 : Math.max(0, Math.min(100, v))}%;background:${c}"></i></div>`;
+    const bodyT = rs.map((x) => { const d = x.target != null && x.avg != null ? x.avg - x.target : null; return `<tr><td style="font-weight:700">${esc(x.name)}</td><td style="text-align:center">${x.target != null ? x.target + "٪" : "—"}</td><td style="text-align:center;font-weight:800;color:${ROSE}">${x.avg != null ? x.avg + "٪" : "—"}</td><td style="text-align:center;font-weight:800;color:${d == null ? SUBTLE : d >= 0 ? "#2d7a50" : "#a3213c"}">${d == null ? "—" : (d >= 0 ? "▲ +" : "▼ ") + Math.abs(d) + "٪"}</td><td style="width:32%;min-width:140px"><div style="display:flex;flex-direction:column;gap:4px">${bar(x.target, "#c9b6bd")}${bar(x.avg, ROSE)}</div></td></tr>`; }).join("");
+    return { controls: "", html: `<div class="hint" style="margin:12px 0 6px;">مقارنة المستهدف بالمتحقق لكل هدف (الشريط الرمادي = المستهدف، الداكن = المتحقق)</div><div class="table-wrap" style="overflow-x:auto;"><table class="prs-table" style="min-width:560px;"><thead><tr><th>الهدف</th><th style="text-align:center">المستهدف</th><th style="text-align:center">المتحقق</th><th style="text-align:center">الفرق</th><th style="width:32%"></th></tr></thead><tbody>${bodyT}</tbody></table></div>`, grouped: null };
   }
   const sa = gbCmpAll(series), cc = gbCmpCols(sa, gs), { cols, yrs, terms } = cc, pm = gbCmpMode(gs);
   const yrBtn = (y) => { const on = !gs.yrs || !gs.yrs.length || gs.yrs.indexOf(String(y)) !== -1; return `<button type="button" class="pill-btn ${on ? "pill-primary" : "pill-ghost"}" style="padding:4px 12px;font-size:11.5px;" data-action="gb-yr" data-v="${y}">${y}هـ</button>`; };
@@ -6082,7 +6089,7 @@ function dashGoalsBoardHtml(kind, series) {
   }
   { const __gb = dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`);
     let __yc = ""; try { __yc = yearCompareCardHtml(series.units || []); } catch (e) {}
-    return `<div class="gb-wrap">` + __gb + (__yc ? `<details open style="margin:0 0 18px"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 4px">مقارنة المستهدف والمتحقق بالفترات السابقة</summary>${__yc}</details>` : "") + `</div>`; }
+    return __gb; }
 }
 // الأجزاء المشتركة الجديدة بالترتيب (لوحة الوحدة/القسم/المكتب)
 function dashPeriodBlocksHtml(kind, series) {
