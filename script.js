@@ -761,6 +761,7 @@ function renderSchemaFieldsHtml(fields, arrKey, itemId, item, d, subArrKey, subI
       i += 1;
     }
   }
+  if (arrKey === "programs" && !subArrKey) html += pcItemStatsHtml(item, d);
   return html;
 }
 // عنصر واحد بس يبقى "مفتوح" بالمرة داخل قوائم الأقسام المبنية على المحرك العام —
@@ -795,7 +796,7 @@ function renderSchemaRepeaterHtml(schema, d) {
   const belowMin = schema.minItems != null && items.length > 0 && items.length < schema.minItems;
   const minWarningHtml = belowMin ? `<div class="hint bad">أضيفي ${schema.minItems - items.length} ${schema.itemLabelPlural || schema.itemLabel} إضافية على الأقل لاستيفاء الحد الأدنى (${schema.minItems}).</div>` : "";
   const addBtn = pillBtn(addLabel, { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: schema.arrayKey }, disabled: atMax });
-  if (schema.arrayKey === "programs") return `${hintHtml}<div class="bk-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">${addBtn}</div>${xlPanelHtml()}${rows}${minWarningHtml}${pcStatsFormHtml(d, d.programs || [])}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
+  if (schema.arrayKey === "programs") return `${hintHtml}<div class="bk-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">${addBtn}</div>${xlPanelHtml()}${rows}${minWarningHtml}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
   return `${hintHtml}<div style="margin-bottom:14px;">${addBtn}</div>${rows}${minWarningHtml}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
   return `${hintHtml}${rows}${addBtn}${minWarningHtml}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
 }
@@ -3515,7 +3516,7 @@ const SD_DESIGNS = {
   dist: ["شريط توزيع وأشرطة", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); return `<div class="sd-bar">${lv.map((k) => `<i style="flex:${cnt[k] || 0.0001};background:${SD_C[k][0]}"></i>`).join("")}</div><div class="sd-lg">${lv.map((k) => `<span><i style="background:${SD_C[k][0]}"></i>${{ hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k]} (${cnt[k]})</span>`).join("")}</div>` + its.map((it) => { const k = sdLv(it); return `<div class="sd-hb"><span class="l">${esc(it.t)}</span><span class="tr"><i style="width:${sdPct(k)}%;background:linear-gradient(90deg,${SD_C[k][0]},${SD_C[k][1]})"></i></span></div>`; }).join(""); }],
   table: ["جدول مختصر", (its) => `<table class="sd-tbl"><tr><th>البند</th><th>المستوى</th><th>التفصيل</th></tr>${its.map((it) => `<tr><td><b>${esc(it.t)}</b></td><td>${it.lvl ? sdChip("", it.lvl, sdLv(it)) : "—"}</td><td>${esc(it.sub || "—")}</td></tr>`).join("")}</table>`],
   kanban: ["أعمدة حسب المستوى", (its) => `<div class="sd-kb">${["hi", "md", "lo"].map((k) => { const l = its.filter((x) => sdLv(x) === k); const nm = (l[0] && l[0].lvl) || { hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k]; return `<div class="sd-kc"><div class="sd-kh" style="background:${SD_C[k][2]};color:${SD_C[k][0]}"><span>${esc(nm)}</span><span>${l.length}</span></div>${l.map((it) => `<div class="sd-ki">${esc(it.t)}${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>`).join("")}</div>`; }).join("")}</div>`],
-  donut: ["دونات توزيع", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; let off = 25; const arcs = lv.map((k) => { const v = cnt[k] / tot * 100; const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${SD_C[k][0]}" stroke-width="6" stroke-dasharray="${v} ${100 - v}" stroke-dashoffset="${off}"/>`; off -= v; return s; }).join(""); return `<div class="sd-dn"><svg width="130" height="130" viewBox="0 0 42 42">${arcs}<text x="21" y="23.5" text-anchor="middle" font-size="9" font-weight="800" fill="#6b2337">${its.length}</text></svg><div class="sd-dl">${lv.map((k) => `<div><i class="sd-dot" style="background:${SD_C[k][0]}"></i>${{ hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k]}<b>${cnt[k]}</b></div>`).join("")}</div></div>`; }],
+  donut: ["دونات توزيع", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; let off = 25; const arcs = lv.map((k) => { const v = cnt[k] / tot * 100; const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${SD_C[k][0]}" stroke-width="6" stroke-dasharray="${v} ${100 - v}" stroke-dashoffset="${off}"/>`; off -= v; return s; }).join(""); return `<div class="sd-dn"><div class="sd-dw" style="width:130px;height:130px"><svg width="130" height="130" viewBox="0 0 42 42">${arcs}</svg><div class="sd-dc"><b>${its.length}</b><span>إجمالي</span></div></div><div class="sd-dl">${lv.map((k) => `<div><i class="sd-dot" style="background:${SD_C[k][0]}"></i>${{ hi: "عالية", md: "متوسطة", lo: "منخفضة" }[k]}<b>${cnt[k]}</b></div>`).join("")}</div></div>`; }],
   ranked: ["ترتيب مرقّم", (its) => its.map((it, i) => `<div class="sd-rk"><span class="sd-rn">${i + 1}</span><div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div>`).join("")],
   timeline: ["خط زمني", (its) => `<div class="sd-tl">${its.map((it, i) => `<div class="sd-ti"><span class="d" style="background:${SD_C[sdLv(it)][0]}">${i + 1}</span><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}<div style="margin-top:5px;display:flex;gap:6px;flex-wrap:wrap">${sdChips(it)}${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div></div>`).join("")}</div>`],
   tags: ["وسوم ملوّنة", (its) => `<div class="sd-tg">${its.map((it) => { const k = sdLv(it); return `<span style="color:${SD_C[k][0]};border-color:${SD_C[k][0]}">${esc(it.t)}</span>`; }).join("")}</div>`],
@@ -3592,7 +3593,7 @@ Object.assign(SD_DESIGNS, {
   icons: ["بطاقات بأيقونة", (its) => `<div class="sd-g sd-g3">${its.map((it) => `<div class="sd-sx2"><div class="sd-orb">${sdI("star", "#fff", 26)}</div><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}<div style="margin-top:8px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">${sdChips(it)}</div></div>`).join("")}</div>`],
   medals: ["ترتيب بميداليات", (its) => its.map((it, i) => { const m = [["#b8893a", "#f0d58a"], ["#7d8791", "#d6dbe0"], ["#9a5f33", "#e0a878"]][i] || ["#6b2337", "#a3405e"]; return `<div class="sd-md2"><span class="sd-medal" style="--c1:${m[0]};--c2:${m[1]};--sh:${m[0]}66">${i + 1}</span><div class="sd-grow"><div class="sd-ttl">${esc(it.t)}</div>${it.sub ? `<div class="sd-sub">${esc(it.sub)}</div>` : ""}</div>${sdChips(it)}</div>`; }).join("")],
   tags: ["وسوم ملوّنة", (its) => `<div class="sd-tg">${its.map((it) => { const c = SD_C[sdLv(it)]; return `<span class="sd-tag2" style="--c1:${c[0]};--c2:${c[1]};--sh:${c[0]}55"><i></i>${esc(it.t)}</span>`; }).join("")}</div>`],
-  donut: ["دونات توزيع", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; let off = 25; const arcs = lv.map((k) => { const v = cnt[k] / tot * 100; const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${SD_C[k][0]}" stroke-width="5.5" stroke-dasharray="${Math.max(0, v - 1.2)} ${100 - Math.max(0, v - 1.2)}" stroke-dashoffset="${off}" stroke-linecap="round"/>`; off -= v; return s; }).join(""); return `<div class="sd-dn2"><svg width="150" height="150" viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#f3e9ed" stroke-width="5.5"/>${arcs}<text x="21" y="22" text-anchor="middle" font-size="9" font-weight="800" fill="#4a1626">${its.length}</text><text x="21" y="27" text-anchor="middle" font-size="2.6" fill="#8a7279">إجمالي</text></svg><div class="sd-lgc">${lv.map((k) => `<div style="--bg:${SD_C[k][2]};--c:${SD_C[k][0]}"><span class="sd-dot" style="background:${SD_C[k][0]};width:12px;height:12px;border-radius:50%;box-shadow:none"></span><span style="font-weight:800">${SD_NM[k]}</span><span class="p">${Math.round(cnt[k] / tot * 100)}٪</span><b>${cnt[k]}</b></div>`).join("")}</div></div>`; }],
+  donut: ["دونات توزيع", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; let off = 25; const arcs = lv.map((k) => { const v = cnt[k] / tot * 100; const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${SD_C[k][0]}" stroke-width="5.5" stroke-dasharray="${Math.max(0, v - 1.2)} ${100 - Math.max(0, v - 1.2)}" stroke-dashoffset="${off}" stroke-linecap="round"/>`; off -= v; return s; }).join(""); return `<div class="sd-dn2"><div class="sd-dw"><svg width="150" height="150" viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#f3e9ed" stroke-width="5.5"/>${arcs}</svg><div class="sd-dc"><b>${its.length}</b><span>إجمالي</span></div></div><div class="sd-lgc">${lv.map((k) => `<div style="--bg:${SD_C[k][2]};--c:${SD_C[k][0]}"><span class="sd-dot" style="background:${SD_C[k][0]};width:12px;height:12px;border-radius:50%;box-shadow:none"></span><span style="font-weight:800">${SD_NM[k]}</span><span class="p">${Math.round(cnt[k] / tot * 100)}٪</span><b>${cnt[k]}</b></div>`).join("")}</div></div>`; }],
   dist: ["شريط توزيع وأشرطة", (its) => { const lv = ["hi", "md", "lo"], cnt = {}; lv.forEach((k) => { cnt[k] = its.filter((x) => sdLv(x) === k).length; }); const tot = its.length || 1; return `<div class="sd-seg">${lv.filter((k) => cnt[k]).map((k) => `<i style="flex:${cnt[k]};background:linear-gradient(135deg,${SD_C[k][0]},${SD_C[k][1]})">${Math.round(cnt[k] / tot * 100)}٪</i>`).join("")}</div><div class="sd-lg">${lv.map((k) => `<span><i style="background:${SD_C[k][0]}"></i>${SD_NM[k]} (${cnt[k]})</span>`).join("")}</div><div class="sd-ds">${its.map((it) => { const k = sdLv(it); return `<div class="rw" style="--c:${SD_C[k][0]}"><span class="nm">${esc(it.t)}</span><span class="tr"><i style="width:${sdPct(k)}%;background:linear-gradient(90deg,${SD_C[k][0]},${SD_C[k][1]})"></i></span><span class="pc">${SD_NM[k] || ""}</span></div>`; }).join("")}</div>`; }],
   cards: ["بطاقات تفصيلية", (its) => its.map((it) => { const c = SD_C[sdLv(it)]; return `<div class="sd-cd" style="--bg:${c[2]};--c:${c[0]}"><div class="h"><span class="bar"></span><span class="sd-ttl" style="flex:1">${esc(it.t)}</span>${it.lvl ? sdChip("", it.lvl, sdLv(it)) : ""}</div><div class="g">${(it.rows || []).map((r) => `<div><b>${esc(r[0])}</b>${esc(r[1])}</div>`).join("")}</div></div>`; }).join("")],
 });
@@ -4012,7 +4013,7 @@ function sdDashHtml(kind, sid, units, sel) {
   if (!body) return "";
   const more = needMore ? `<div class="sd-mt"><button type="button" data-action="sd-act" data-key="${esc(key)}" data-k="all" data-v="${st.all ? "" : "1"}">${st.all ? "عرض أقل" : "عرض الباقي (" + sdAr(items.length - 5) + ")"}</button></div>` : "";
   sdEnsureCss();
-  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd">${filt}${sw}${body}${more}</div>`);
+  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd"><div class="sd-top">${filt}${sw}</div>${body}${more}</div>`);
 }
 function dashSecShapesPickHtml(kid) {
   const lab = (sid) => dashFieldSecLabel(sid);
@@ -11112,7 +11113,8 @@ function statsCmpCardHtml(units) {
     out += `<details ${list.length === 1 || n === 1 ? "open" : ""} style="margin:0 0 10px;border:1px solid ${BORDER};border-radius:14px;padding:6px 12px;background:#fff"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 0">${esc(u.name || "")}</summary><div class="rpt-wrap" style="padding:4px 0 8px">${h}</div></details>`;
   });
   if (!n) return "";
-  return `<div class="card" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:10px">الإحصاءات والمقارنات</div>${out}</div>`;
+  const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
+  return `<div class="card" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div><div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${out}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
 function yearCompareCardHtml(units) {
   const data = yearlyComparisonData(units);
@@ -11362,6 +11364,15 @@ function pcStatsAggHtml(list) {
   const chart = nm.length > 1 ? `<div style="font-weight:800;font-size:12.5px;color:#6b2337;margin:8px 0 2px">متوسط الإنجاز لكل وحدة (٪)</div>${stBarsSvg(nm, [{ label: "الإنجاز", map: m }])}` : "";
   return `<div class="prs-avoid-break">${tbl}${chart}</div>`;
 }
+function pcItemStatsHtml(item, d) {
+  const cs = (Array.isArray(item.counts) ? item.counts : []).filter((x) => x && String(x.unit || "").trim());
+  const sec = (S.ui.pcSec = S.ui.pcSec || {}), open = Object.prototype.hasOwnProperty.call(sec, item.id) ? !!sec[item.id] : !cs.length;
+  const pcts = cs.map((x) => progPct(x.done, x.target)).filter((v) => v != null);
+  const chips = cs.slice(0, 5).map((x) => { const r = progPct(x.done, x.target); return `<span class="pc-sc">${esc(String(x.unit).trim())}${r != null ? ` <b style="color:${r >= 100 ? "#1f8a5b" : r >= 75 ? "#c9831a" : "#c0392b"}">${r}٪</b>` : ""}</span>`; }).join("");
+  let entry = null; try { entry = getCurrentReportEntry(); } catch (e) {}
+  let prev = ""; if (open && cs.length) { try { prev = pcStatsTableHtml([item], entry); } catch (e) {} }
+  return `<div class="pc-sec"><button type="button" class="pc-sech" data-action="pc-sec" data-id="${esc(item.id)}"><span class="pc-sect">إحصائية الإنجاز (ماذا نعدّ؟)</span><span class="pc-scs">${chips || '<span class="hint" style="margin:0">لم تُحدّد وحدات بعد</span>'}</span><span class="pc-sch">${open ? "▴" : "▾"}</span></button>${open ? `<div class="pc-secb"><div class="hint" style="margin:0 0 8px;line-height:1.8">اختاري «ماذا نعدّ؟»، ثم المستهدف والمنجز، والنسبة تُحسب تلقائيًا. مثال: زيارة إشرافية ← مركز: المستهدف ٤٥ والمنجز ٣٨ = ٨٤٪. وتقدرين تضيفين الأسماء وتعلّمين المنجز منها.</div>${pcCountBlockHtml(item, d)}${prev ? `<div class="pc-prev"><div class="subhead" style="margin-top:12px">كيف تظهر في التقرير</div><div class="rpt-wrap">${prev}</div></div>` : ""}</div>` : ""}</div>`;
+}
 function pcStatsFormHtml(d, progs) {
   if (!(progs || []).length) return "";
   const blocks = progs.map((p, i) => `<div class="repeat-item pc-it"><div class="repeat-item-head"><span class="repeat-item-title">${esc(String(p.name || "").trim() || "العمل / البرنامج " + (i + 1))}</span></div>${pcCountBlockHtml(p, d)}</div>`).join("");
@@ -11559,7 +11570,7 @@ function progBoardHtml(units, kind) {
   const avgA = avg(items.map((it) => it.pct)), avgM = avg(items.map((it) => it.mp).concat(genTools.map((g) => toolPct(g.t))));
   const benef = items.reduce((q, it) => q + (numOrNull(it.x.p.actualBeneficiaries) || 0), 0);
   if (genTools.length) { const ms = genTools.map((g) => toolPct(g.t)).filter((v) => v != null); items.push({ x: { p: { name: "أدوات قياس عامة", counts: [] }, report: genTools[0].x.report, unit: genTools[0].x.unit }, i: "g", nm: "قياس عام", pct: null, tools: genTools.map((g) => g.t), mp: ms.length ? Math.round(ms.reduce((q, v) => q + v, 0) / ms.length) : null, general: true }); }
-  const sel = items.find((it) => it.i === (S.ui && S.ui.pbSel)) || items[0];
+  const sel = items.find((it) => it.i === (S.ui && S.ui.pbSel)) || null;
   const pcol = (S.ui && S.ui.pbCol) === "b" ? "b" : "a";
   const cap = (v, cls, none, it, c) => { const on = it && it === sel && pcol === c ? " pbq-on" : "", at = it ? ` data-action="pb-sel" data-i="${it.i}" data-c="${c}"` : ""; return v == null ? (none ? `<div class="pbq-t${on}"${at}><div class="pbq-f pbq-n" style="height:15%">لا أداة</div></div>` : `<div class="pbq-t${on}"${at}></div>`) : `<div class="pbq-t${on}"${at}><div class="pbq-f ${cls}" style="height:${Math.max(Math.min(v, 100), 11)}%">${v}٪</div></div>`; };
   const cnt = (p) => { const cs = (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null); if (!cs.length) return ""; return "منجز " + fmtNum(cs.reduce((a, c) => a + (numOrNull(c.done) || 0), 0)) + " من " + fmtNum(cs.reduce((a, c) => a + (numOrNull(c.target) || 0), 0)); };
@@ -17601,6 +17612,7 @@ function shapeAutoFor(sectionId) { const id = shapeDefaultFor(sectionId); return
 function shapeDefaultFor(sectionId) { return ""; } // الشكل المقترح القديم مُعطّل: الاختيار صار من «شكل كل قسم»
 function shapeBlocksEditorHtml(d, sectionId) {
   if (sectionId === "goals" || S.activeSectionId === "goals") return "";
+  if (!(d.shapeBlocks || []).length) return ""; // b181: «الأشكال والرسوم» محذوفة من أقسام التحرير (تظهر فقط إن وُجدت أشكال قديمة لتحذف)
   const defId = (!(d.shapeBlocks || []).length && sectionId) ? shapeDefaultFor(sectionId) : "";
   if (defId && shapeAutoFor(sectionId)) return shapeBlocksEditorInner(d, sectionId) + `<div class="hint no-print" style="margin-top:8px;">يظهر تلقائيًا في التقرير: <b>${esc(SHAPES_LIB[defId].name)}</b></div><div class="rpt-v5 no-print">${shapeRender(defId, { auto: true }, { editor: true, report: getCurrentReportEntry(), unitId: S.currentUnitId, sectionId, data: d })}</div>`;
   const sug = defId ? `<div class="hint" style="margin-top:8px;">الشكل المقترح لهذا القسم: <b>${esc(SHAPES_LIB[defId].name)}</b> ${pillBtn("إضافته", { variant: "ghost", action: "shp-add", data: { shape: defId } })}</div>` : "";
@@ -21311,7 +21323,7 @@ function handleReportEditorAction(action, ds) {
     case "agg-open": { saveSiteTheme((th) => ({ finalShowAll: !th.finalShowAll })); render(); return true; }
     case "agg-pv": { S.ui.aggAsMgmt = !S.ui.aggAsMgmt; render(); return true; }
     case "pb-all": { S.ui.pbAll = !S.ui.pbAll; render(); return true; }
-    case "pb-sel": { S.ui.pbSel = ds.i; S.ui.pbCol = ds.c === "b" ? "b" : "a"; render(); return true; }
+    case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
     case "pc-names": { const key = ds.id + "|" + ds.cid; S.ui.pcNamesOpen = S.ui.pcNamesOpen === key ? null : key; render(); return true; }
     case "pc-name-add": case "pc-name-toggle": case "pc-name-del": {
       const it = findById(getItemList("programs"), ds.id); if (!it) return true;
@@ -21339,6 +21351,7 @@ function handleReportEditorAction(action, ds) {
       if (typeof autoSaveSchedule === "function") autoSaveSchedule();
       render(); return true;
     }
+    case "pc-sec": { const m = (S.ui.pcSec = S.ui.pcSec || {}); const cs = ((findById(getItemList("programs"), ds.id) || {}).counts || []).filter((x) => x && String(x.unit || "").trim()); const cur = Object.prototype.hasOwnProperty.call(m, ds.id) ? !!m[ds.id] : !cs.length; m[ds.id] = !cur; render(); return true; }
     case "pc-menu": { S.ui.pcOpen = S.ui.pcOpen === ds.id ? null : ds.id; render(); return true; }
     case "pc-toggle": case "pc-add-custom": {
       const it = findById(getItemList("programs"), ds.id); if (!it) return true;
