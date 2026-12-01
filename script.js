@@ -11301,6 +11301,7 @@ function pcStatsTableHtml(progs, report) {
     let ip = null; if (r.indName && report) { try { const row = dashIndRows(report).find((x) => String(x.name).trim() === r.indName); if (row) ip = dashIndPct(row); } catch (e) {} } else if (r.ind) ip = r.ind.p;
     const head = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r.work)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}${ip != null ? ` <span style="color:${col(ip)}">(${ip}٪)</span>` : ""} <span style="font-weight:500;color:#8a7279">· ${esc(r.unit || "")}</span></div>` : `<div style="margin-bottom:6px;font-size:12px;color:#8a7279">${esc(r.unit || "")}</div>`}`;
     if (hasN && (r.mode === "yn" || (r.cols || []).length)) return pcNamesRowsHtml(r, head, { th, td, col, A, P });
+    if (!hasN) return mergedHtml([r]);
     const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="${th};width:18%"></th>${cols.map((c) => `<th style="${th}">${esc(c.n)}</th>`).join("")}<th style="${th}">${hasN ? "الإجمالي" : esc(r.unit || "الإجمالي")}</th></tr>
       <tr><td style="${lb}">المستهدف</td>${cols.map((c) => `<td style="${td}">${A(c.t)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.t)}</td></tr>
       <tr><td style="${lb}">المنجز</td>${cols.map((c) => `<td style="${td};font-weight:800">${A(c.d)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.d)}</td></tr>
@@ -11313,18 +11314,18 @@ function pcStatsTableHtml(progs, report) {
   // b171: برنامج واحد = بطاقة واحدة تضم وحداته
   const order = [], by = {};
   rows.forEach((r) => { if (!by[r.work]) { by[r.work] = []; order.push(r.work); } by[r.work].push(r); });
-  const mergedHtml = (g) => {
+  function mergedHtml(g) {
     const r0 = g[0], topic = r0.indName || (r0.ind && r0.ind.name) || "", lead = [r0.kind, r0.group].filter(Boolean).join(" ");
     const hd = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(r0.work)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}</div>` : ""}`;
     const body = g.map((r) => `<tr><td style="${lb}">${esc(r.unit || "—")}</td><td style="${td}">${A(r.t)}</td><td style="${td};font-weight:800">${A(r.d)}</td><td style="${td}"><span style="display:inline-block;width:46%;height:7px;background:#f0e6e2;border-radius:4px;vertical-align:middle;margin-inline-end:6px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(0, Math.min(100, r.pct || 0))}%;background:${col(r.pct)};border-radius:4px"></i></span>${P(r.pct)}</td></tr>`).join("");
     const ps = g.map((r) => r.pct).filter((v) => v != null), avg = ps.length ? Math.round(ps.reduce((a, v) => a + Math.min(100, v), 0) / ps.length) : null;
     const tr = `<tr><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800;text-align:right">إنجاز العمل</td><td style="${td};background:#efe3e7;color:#6b2337">—</td><td style="${td};background:#efe3e7;color:#6b2337">—</td><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${avg == null ? "—" : avg + "٪"}</td></tr>`;
-    const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="${th};width:28%">ماذا نعدّ؟</th><th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">الإنجاز</th></tr>${body}${tr}</table></div>`;
+    const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="${th};width:28%">ماذا نعدّ؟</th><th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">الإنجاز</th></tr>${body}</table></div>`;
     const T = {}, D = {}, nm = g.map((r) => r.unit || r.work);
     g.forEach((r) => { const k = r.unit || r.work; T[k] = { v: r.t || 0 }; D[k] = { v: r.d || 0 }; });
     const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6b2337;margin-inline-end:4px"></i>المنجز</span></div>`;
     return `<div class="prs-avoid-break">${hd}${tbl}${lg}${stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }])}</div>`;
-  };
+  }
   return order.map((w) => {
     let g = by[w];
     const main = g.find((r) => (r.names || []).length && (r.mode === "yn" || (r.cols || []).length));
@@ -11339,6 +11340,27 @@ function pcStatsTableHtml(progs, report) {
     named.forEach((r) => { out += one(r); });
     return out;
   }).join("");
+}
+function pcStatsAggHtml(list) {
+  const col = (p) => (p == null ? "#8a7279" : p >= 100 ? "#1f8a5b" : p >= 75 ? "#c9831a" : "#c0392b");
+  const A = (v) => (v == null ? "—" : indFmtV(v));
+  const units = list.map((x) => ({ name: x.name, rows: (x.rows || []).filter((r) => r && (r.t != null || r.d != null)) })).filter((u) => u.rows.length);
+  if (!units.length) return "";
+  let body = "", all = [];
+  units.forEach((u) => {
+    u.rows.forEach((r, i) => {
+      if (r.pct != null) all.push(Math.min(100, r.pct));
+      body += `<tr>${i === 0 ? `<td rowspan="${u.rows.length + 1}" style="font-weight:800;background:#fdf8f5;min-width:70px">${esc(u.name || "")}</td>` : ""}<td style="text-align:right;font-weight:700">${esc(r.work)}</td><td>${esc(r.unit || "—")}</td><td>${A(r.t)}</td><td style="font-weight:800">${A(r.d)}</td><td style="white-space:nowrap"><span style="display:inline-block;width:42%;height:7px;background:#f0e6e2;border-radius:4px;vertical-align:middle;margin-inline-end:6px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(0, Math.min(100, r.pct || 0))}%;background:${col(r.pct)};border-radius:4px"></i></span><b style="color:${col(r.pct)}">${r.pct == null ? "—" : r.pct + "٪"}</b></td></tr>`;
+    });
+    const ps = u.rows.map((r) => r.pct).filter((v) => v != null); u.avg = ps.length ? Math.round(ps.reduce((a, v) => a + Math.min(100, v), 0) / ps.length) : null;
+    body += `<tr style="background:#efe3e7"><td colspan="4" style="text-align:right;font-weight:800;color:#6b2337">متوسط إنجاز ${esc(u.name || "الوحدة")}</td><td style="font-weight:800;color:#6b2337">${u.avg == null ? "—" : u.avg + "٪"}</td></tr>`;
+  });
+  const tot = all.length ? Math.round(all.reduce((a, v) => a + v, 0) / all.length) : null;
+  const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><colgroup><col style="width:15%"><col style="width:27%"><col style="width:12%"><col style="width:11%"><col style="width:11%"><col style="width:24%"></colgroup><thead><tr><th>الوحدة</th><th>العمل / البرنامج</th><th>ماذا نعدّ؟</th><th>المستهدف</th><th>المنجز</th><th>الإنجاز</th></tr></thead><tbody>${body}<tr style="background:#efe3e7"><td colspan="5" style="text-align:right;font-weight:900;color:#6b2337">متوسط إنجاز كل الوحدات</td><td style="font-weight:900;color:#6b2337">${tot == null ? "—" : tot + "٪"}</td></tr></tbody></table></div>`;
+  const nm = units.filter((u) => u.avg != null).map((u) => String(u.name || ""));
+  const m = {}; units.forEach((u) => { if (u.avg != null) m[String(u.name || "")] = { v: u.avg }; });
+  const chart = nm.length > 1 ? `<div style="font-weight:800;font-size:12.5px;color:#6b2337;margin:8px 0 2px">متوسط الإنجاز لكل وحدة (٪)</div>${stBarsSvg(nm, [{ label: "الإنجاز", map: m }])}` : "";
+  return `<div class="prs-avoid-break">${tbl}${chart}</div>`;
 }
 function pcStatsFormHtml(d, progs) {
   if (!(progs || []).length) return "";
@@ -16524,7 +16546,7 @@ function statsMultiHtml(t) {
   const names = rows.map((r) => String(r.name)), cols = pers.map((pr) => { const m = {}; rows.forEach((r) => { const v = stPerVal(r, pr.id); if (v != null) m[String(r.name)] = { v }; }); return { label: pr.label, map: m }; });
   const lg = `<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:11px">${pers.map((pr, i) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PC_PAL6[i % 6]};margin-inline-end:4px"></i>${esc(pr.label)}</span>`).join("")}</div>`;
   let ch = ""; for (let q = 0; q < names.length; q += 10) ch += stBarsSvg(names.slice(q, q + 10), cols, PC_PAL6);
-  return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || t.n1 || "الإحصاءات")}</h3>${t.n1 ? `<div style="font-size:12px;color:#8a7279;margin-bottom:4px">${esc(t.n1)}</div>` : ""}<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${`<thead>${hd}</thead>`}<tbody>${body}</tbody></table></div>${n >= 1 ? lg + ch : ""}</div>`;
+  return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || t.n1 || "الإحصاءات")}</h3>${t.n1 ? `<div style="font-size:12px;color:#8a7279;margin-bottom:4px">${esc(t.n1)}</div>` : ""}<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${(() => { const w1 = hasG ? 15 : 0, w2 = 20, rest = (100 - w1 - w2) / (n + (showC ? 1 : 0)); return `<colgroup>${hasG ? `<col style="width:${w1}%">` : ""}<col style="width:${w2}%">${Array(n + (showC ? 1 : 0)).fill(`<col style="width:${rest.toFixed(2)}%">`).join("")}</colgroup>`; })()}${`<thead>${hd}</thead>`}<tbody>${body}</tbody></table></div>${n >= 1 ? lg + ch : ""}</div>`;
 }
 function statsSectionHtml(d) {
   const tabs = d.statTables || [];
@@ -18139,13 +18161,13 @@ function rptJourneyParts(report) {
   const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
   const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`;
   const ap = avg(pcts), ar = avg(rates);
-  const tiles = progs.length || tools.length ? `<div class="rg-scope"><div class="rg-rk">${kt(progs.length, "أعمال وبرامج", "")}${kt(tools.length, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}${ap != null ? kt(ap + "٪", "متوسط الإنجاز", "ok") : ""}</div></div>` : "";
+  const tiles = progs.length || tools.length ? `<div class="rg-scope"><div class="rg-rk">${kt(progs.length, "أعمال وبرامج", "")}${kt(tools.length, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}</div></div>` : "";
   const cmp = (an.comparisons || []).filter(rptHasValue), anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
   const hasAn = cmp.length || (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim());
   const evBody = (() => { try { return rgEvidenceChapterHtml(report) + rptEvByEntityHtml(report); } catch (e) { return ""; } })();
-  let ach = ""; try { ach = pcStatsTableHtml(progs, report); } catch (e) {}
+  let ach = "", achRows = []; try { ach = pcStatsTableHtml(progs, report); achRows = pcStatsRows(progs, report); } catch (e) {}
   let stats = "", statsRaw = null; try { stats = rptStatsPageHtml(report); statsRaw = rptStatsRaw(report); } catch (e) {}
-  return { progN: progs.length, toolN: tools.length, pcts, rates, cards, gt: gt.map((t) => toolRow(t) + toolDetail(t)), stats, statsRaw, ach,
+  return { achRows, progN: progs.length, toolN: tools.length, pcts, rates, cards, gt: gt.map((t) => toolRow(t) + toolDetail(t)), stats, statsRaw, ach,
     anHtml: hasAn ? ((anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim()) ? anTxt : "") + (cmp.length ? `<div class="rpt-pc-s">المقارنة بالفترة السابقة</div>${rptSchemaItemsHtml("analysis", cmp)}` : "") : "", evBody };
 }
 function rptEvMerge(list) {
@@ -18158,9 +18180,9 @@ function rptJourneyCompose(list) {
   const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
   const progN = list.reduce((a, x) => a + x.p.progN, 0), toolN = list.reduce((a, x) => a + x.p.toolN, 0), pcts = list.flatMap((x) => x.p.pcts), rates = list.flatMap((x) => x.p.rates);
   const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`, ap = avg(pcts), ar = avg(rates);
-  const tiles = progN || toolN ? `<div class="rg-scope"><div class="rg-rk">${multi ? kt(list.length, "عدد الوحدات", "") : ""}${kt(progN, "أعمال وبرامج", "")}${kt(toolN, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}${ap != null ? kt(ap + "٪", "متوسط الإنجاز", "ok") : ""}</div></div>` : "";
+  const tiles = progN || toolN ? `<div class="rg-scope"><div class="rg-rk">${multi ? kt(list.length, "عدد الوحدات", "") : ""}${kt(progN, "أعمال وبرامج", "")}${kt(toolN, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}</div></div>` : "";
   const cards = list.map((x) => x.p.cards.split("<!--UT-->").join(tg(x.name))).join("");
-  const ach = list.map((x) => (x.p.ach ? (multi ? `<div style="margin:10px 0 0">${tg(x.name)}</div>` : "") + x.p.ach : "")).join("");
+  const ach = multi ? (() => { const bl = list.filter((x) => x.p.ach).map((x) => `<div class="pc-sbs-c"><div style="margin:0 0 4px">${tg(x.name)}</div>${x.p.ach}</div>`); return bl.length ? `<div class="pc-sbs">${bl.join("")}</div>` : ""; })() : list.map((x) => (x.p.ach ? (multi ? `<div style="margin:10px 0 0">${tg(x.name)}</div>` : "") + x.p.ach : "")).join("");
   const gtN = list.reduce((a, x) => a + x.p.gt.length, 0), gt = list.map((x) => (x.p.gt.length ? (multi ? `<div style="margin:6px 0 2px">${tg(x.name)}</div>` : "") + x.p.gt.join("") : "")).join("");
   const stats = multi ? (() => { try { return rptStatsMulti(list); } catch (e) { return ""; } })() : list.map((x) => x.p.stats || "").join("");
   const an = list.map((x) => (x.p.anHtml ? (multi ? `<div style="margin:8px 0 2px">${tg(x.name)}</div>` : "") + x.p.anHtml : "")).join("");
