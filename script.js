@@ -4002,9 +4002,7 @@ function sdDashHtml(kind, sid, units, sel) {
   const cur = many && mode === "tabs" ? (sel.indexOf(st.des) !== -1 ? st.des : sel[0]) : null;
   const show = many ? (mode === "tabs" ? [cur] : sel) : [sel[0]];
   const filt = (units2.length > 1 || hasLv) ? `<div class="sd-ft">${units2.length > 1 ? `<select data-sd-sel="unit" data-key="${esc(key)}"><option value="">كل الوحدات (${sdAr(units2.length)})</option>${units2.map((u) => `<option value="${esc(u)}"${st.unit === u ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>` : ""}${hasLv ? `<select data-sd-sel="lvl" data-key="${esc(key)}"><option value="">كل المستويات</option>${[["hi", "عالية"], ["md", "متوسطة"], ["lo", "منخفضة"]].map(([v, l]) => `<option value="${v}"${st.lvl === v ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}</div>` : "";
-  const sdOp = !!(S.ui && S.ui.sdOpen === key);
-  const sw = many && mode === "tabs" ? `<div class="sd-sw"><button type="button" class="sd-gear${sdOp ? " on" : ""}" data-action="sd-des-open" data-key="${esc(key)}" aria-label="تغيير شكل العرض" aria-expanded="${sdOp}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${sdOp ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"/></svg></button></div>` : "";
-  const sdOpts = many && mode === "tabs" && sdOp ? `<div class="sd-opts">${sel.map((id) => `<button type="button" class="pill-btn ${id === cur ? "pill-primary" : "pill-ghost"}" data-action="sd-des-pick" data-key="${esc(key)}" data-id="${esc(id)}">${esc(sdName(id))}</button>`).join("")}</div>` : "";
+  const hdH = many && mode === "tabs" ? ddHd(key, sel.map((id) => [id, sdName(id)]), cur, "sd-des-pick") : "";
   let needMore = false;
   const body = show.map((id) => {
     const d = SD_DESIGNS[id]; if (!d) return "";
@@ -4015,7 +4013,7 @@ function sdDashHtml(kind, sid, units, sel) {
   if (!body) return "";
   const more = needMore ? `<div class="sd-mt"><button type="button" data-action="sd-act" data-key="${esc(key)}" data-k="all" data-v="${st.all ? "" : "1"}">${st.all ? "عرض أقل" : "عرض الباقي (" + sdAr(items.length - 5) + ")"}</button></div>` : "";
   sdEnsureCss();
-  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd"><div class="sd-top">${filt}${sw}</div>${sdOpts}${body}${more}</div>`);
+  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd"><div class="sd-top">${filt}</div>${body}${more}</div>`, "", hdH);
 }
 function dashSecShapesPickHtml(kid) {
   const lab = (sid) => dashFieldSecLabel(sid);
@@ -5624,8 +5622,12 @@ function dashTrend(vals) {
   const a = v[v.length - 2], b = v[v.length - 1];
   return b > a ? `<b style="color:${GREEN};white-space:nowrap">▲ تحسن</b>` : b < a ? `<b style="color:${DANGER};white-space:nowrap">▼ تراجع</b>` : `<b style="color:${SUBTLE}">= ثابت</b>`;
 }
-function dashCard(title, sub, body, extra) {
-  return `<div class="card" style="margin-bottom:18px;${extra || ""}"><div class="prs-title" style="font-size:14px;font-weight:800;">${esc(title)}</div>${sub ? `<div class="hint" style="margin:2px 0 12px;">${esc(sub)}</div>` : `<div style="height:10px"></div>`}${body}</div>`;
+function ddHd(key, opts, curId, pickAction) {
+  const op = !!(S.ui && S.ui.sdOpen === key);
+  return `<span class="sd-hd"><button type="button" class="sd-gear${op ? " on" : ""}" data-action="sd-des-open" data-key="${esc(key)}" aria-label="تغيير شكل العرض" aria-expanded="${op}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${op ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"/></svg></button>${op ? `<div class="sd-menu" role="menu">${opts.map(([id, l]) => `<button type="button" role="menuitem" class="${String(id) === String(curId) ? "on" : ""}" data-action="${pickAction}" data-key="${esc(key)}" data-id="${esc(id)}">${esc(l)}</button>`).join("")}</div>` : ""}</span>`;
+}
+function dashCard(title, sub, body, extra, hd) {
+  return `<div class="card" style="margin-bottom:18px;${extra || ""}"><div class="prs-title" style="font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;">${esc(title)}${hd || ""}</div>${sub ? `<div class="hint" style="margin:2px 0 12px;">${esc(sub)}</div>` : `<div style="height:10px"></div>`}${body}</div>`;
 }
 
 /* ---- فلاتر اللوحة ---- */
@@ -6059,7 +6061,7 @@ function dashGoalsBoardHtml(kind, series) {
   const gvAllowed = GOAL_VIEWS.filter((x) => dashGoalAllowed(kind || "admin").indexOf(x[0]) !== -1);
   let gvCur = gs.view === "chart" ? "chart:" + (gs.dir === "bar" ? "bar" : "col") : gs.view;
   if (gvAllowed.length && !gvAllowed.some((x) => x[0] === gvCur)) { gvCur = gvAllowed[0][0]; const pp = gvCur.split(":"); gs.view = pp[0]; gs.dir = pp[1] || "col"; }
-  const viewChips = gvAllowed.length > 1 ? sel("vd", gvAllowed, gvCur) : "";
+  const viewChips = "", gbHd = gvAllowed.length > 1 ? ddHd("gb", gvAllowed, gvCur, "gb-vd-pick") : "";
   const cmpChips = "";
   const cmpPills = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${GB_CMP.map(([v, l]) => `<button type="button" class="pill-btn ${gbCmpMode(gs) === v ? "pill-primary" : "pill-ghost"}" style="padding:5px 14px;font-size:12px;" data-action="gb-sel-cmp" data-v="${v}">${l}</button>`).join("")}</div>`;
   const unitSel = `<select class="input" style="width:auto;padding:4px 10px;font-size:12px;" data-action="gb-sel" data-k="unit"><option value="">كل الوحدات</option>${(series.units || []).map((u) => `<option value="${esc(u.id)}" ${gs.unit === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>`;
@@ -6087,7 +6089,7 @@ function dashGoalsBoardHtml(kind, series) {
   } else {
     body = `<div style="display:flex;flex-direction:column;gap:12px;">${rows.map((r) => `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:pointer;margin-bottom:4px;" ${tog(r)}><span style="font-size:12.5px;font-weight:700;">${esc(r.name)}${r.shared ? ` <span class="hint" style="margin:0;">(مشترك · ${r.units.length})</span>` : ""}</span><span style="white-space:nowrap;">${badgeHtml(GOAL_GROUP_LABEL[r.group], GB_COLOR[r.group], "#f6f2f3")} <span style="font-size:11.5px;color:${SUBTLE};">${r.avg != null ? r.avg + "٪" : "—"} / ${r.target != null ? r.target + "٪" : "—"}</span></span></div>${gbBarHtml(r)}${open[r.name] ? gbUnitsDetailHtml(r) : ""}</div>`).join("")}</div><div class="hint" style="margin-top:8px;">الخط الأسود = المستهدف · اضغطي على الهدف لتفاصيل الوحدات وأدلتها.</div>`;
   }
-  { const __gb = dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`);
+  { const __gb = dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cmpPills}${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${body}${cb.html}</div>`, "", gbHd);
     let __yc = ""; try { __yc = yearCompareCardHtml(series.units || []); } catch (e) {}
     return __gb; }
 }
@@ -11141,9 +11143,9 @@ function statsCmpCardHtml(units, kind, bare) {
   const chipsH = entF.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">${entF.map((e) => `<button type="button" class="pill-btn ${scI === e.k ? "pill-primary" : "pill-ghost"}" data-action="sc-item" data-k="${esc(e.k)}">${esc(e.t)}${scU ? "" : (uIds.length > 1 ? " · " + esc(e.un) : "")}</button>`).join("")}</div>` : "";
   const openE = entF.find((e) => e.k === scI);
   const bodyH = chipsH + (openE ? `<div style="margin-top:4px">${openE.h}</div>` : (entF.length ? `<div class="hint">اضغطي على اسم الجدول أو المقارنة لعرض تفاصيله.</div>` : ""));
-  const scSel = `<div class="sd-top"><div class="sd-sw"><select data-sc-view="1"><option value="all"${scv === "all" ? " selected" : ""}>جدول ورسم</option><option value="table"${scv === "table" ? " selected" : ""}>جدول</option><option value="chart"${scv === "chart" ? " selected" : ""}>رسم</option></select></div>${unitSelH}</div>`;
+  const scSel = `<div class="sd-top">${unitSelH}</div>`, scHd = ddHd("sc", [["all", "جدول ورسم"], ["table", "جدول"], ["chart", "رسم"]], scv, "sc-view-pick");
   const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
-  return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${bodyH}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
+  return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:8px">الإحصاءات والمقارنات${scHd}</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${bodyH}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
 function yearCompareCardHtml(units) {
   const data = yearlyComparisonData(units);
@@ -21367,6 +21369,8 @@ function handleReportEditorAction(action, ds) {
     case "agg-pv": { S.ui.aggAsMgmt = !S.ui.aggAsMgmt; render(); return true; }
     case "pb-all": { S.ui.pbAll = !S.ui.pbAll; render(); return true; }
     case "sc-item": { S.ui.scItem = S.ui.scItem === ds.k ? null : ds.k; render(); return true; }
+    case "gb-vd-pick": { const g_ = gbState(), [v_, d_] = String(ds.id).split(":"); g_.view = v_; g_.dir = d_ || "col"; S.ui.sdOpen = null; render(); return true; }
+    case "sc-view-pick": { S.ui.scView = ds.id; S.ui.sdOpen = null; render(); return true; }
     case "sd-des-open": { S.ui.sdOpen = S.ui.sdOpen === ds.key ? null : ds.key; render(); return true; }
     case "sd-des-pick": { S.ui.sd = S.ui.sd || {}; const o_ = S.ui.sd[ds.key] = S.ui.sd[ds.key] || {}; o_.des = ds.id; S.ui.sdOpen = null; render(); return true; }
     case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
@@ -21911,4 +21915,5 @@ function boot() {
   sessionRestore().catch(() => { sessionClear(); });
 }
 
+document.addEventListener("click", (e) => { try { if (S.ui && S.ui.sdOpen && !(e.target.closest && e.target.closest(".sd-hd"))) { S.ui.sdOpen = null; render(); } } catch (x) {} });
 document.addEventListener("DOMContentLoaded", boot);

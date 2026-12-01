@@ -2003,3 +2003,9 @@ svg text{text-rendering:geometricPrecision;letter-spacing:0!important;word-spaci
 .sd-gear{width:38px;height:38px;border-radius:50%;border:1px solid #ecd9df;background:#fff;color:#6b2337;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;box-shadow:0 2px 6px #6b233712}
 .sd-gear.on{background:#6b2337;color:#fff;border-color:#6b2337}
 .sd-opts{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;padding:10px;border:1px solid #f1e3e8;border-radius:14px;background:#fdf9f8}
+
+.sd-hd{position:relative;display:inline-flex;align-items:center}
+.sd-hd .sd-gear{width:28px;height:28px}
+.sd-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:60;min-width:190px;max-height:60vh;overflow:auto;background:#fff;border:1px solid #ecd9df;border-radius:14px;box-shadow:0 12px 32px #4a162630;padding:6px;display:flex;flex-direction:column;gap:2px}
+.sd-menu button{border:0;background:transparent;text-align:right;padding:10px 12px;border-radius:10px;font:inherit;font-size:13px;font-weight:700;color:#4a1626;cursor:pointer;white-space:nowrap}
+.sd-menu button.on{background:#6b2337;color:#fff}
