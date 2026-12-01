@@ -3858,9 +3858,9 @@ const SD_GR = { hi: ["#a3203f", "#e0607f"], md: ["#b8893a", "#f0d58a"], lo: ["#2
 function sdCnt(its){const c={hi:0,md:0,lo:0};its.forEach((x)=>{c[sdLv(x)]=(c[sdLv(x)]||0)+1;});return c;}
 function sdDefs(id){return `<defs>${["hi","md","lo"].map((k)=>`<linearGradient id="${id}${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${SD_GR[k][0]}"/><stop offset="1" stop-color="${SD_GR[k][1]}"/></linearGradient>`).join("")}<filter id="${id}sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#6b2337" flood-opacity=".22"/></filter></defs>`;}
 Object.assign(SD_DESIGNS, {
-  chdonut: ["دونات متدرج", (its) => { const c = sdCnt(its), t = its.length || 1, ks = ["hi", "md", "lo"], R = 15.9; let off = 25; const arcs = ks.filter((k) => c[k]).map((k) => { const v = c[k] / t * 100, g = ks.filter((x) => c[x]).length > 1 ? 2.2 : 0; const s = `<circle cx="21" cy="21" r="${R}" fill="none" stroke="url(#dn${k})" stroke-width="5" stroke-linecap="round" stroke-dasharray="${Math.max(.1, v - g)} ${100 - Math.max(.1, v - g)}" stroke-dashoffset="${off - g / 2}"/>`; off -= v; return s; }).join(""); return `<div class="sd-ch"><div class="row"><svg width="170" height="170" viewBox="0 0 42 42">${sdDefs("dn")}<circle cx="21" cy="21" r="${R}" fill="none" stroke="#f6eef1" stroke-width="5"/>${arcs}<text x="21" y="21.5" text-anchor="middle" font-size="8.5" font-weight="800" fill="#4a1626">${its.length}</text><text x="21" y="26.5" text-anchor="middle" font-size="2.7" fill="#a08a92" font-weight="700">إجمالي</text></svg><div class="lg">${ks.map((k) => `<div><i style="background:linear-gradient(135deg,${SD_GR[k][0]},${SD_GR[k][1]})"></i>${SD_NM[k]}<b>${c[k]}</b><small>${Math.round(c[k] / t * 100)}٪</small></div>`).join("")}</div></div></div>`; }],
+  chdonut: ["دونات متدرج", (its) => { const c = sdCnt(its), t = its.length || 1, ks = ["hi", "md", "lo"], R = 15.9; let off = 25; const arcs = ks.filter((k) => c[k]).map((k) => { const v = c[k] / t * 100, g = ks.filter((x) => c[x]).length > 1 ? 2.2 : 0; const s = `<circle cx="21" cy="21" r="${R}" fill="none" stroke="url(#dn${k})" stroke-width="5" stroke-linecap="round" stroke-dasharray="${Math.max(.1, v - g)} ${100 - Math.max(.1, v - g)}" stroke-dashoffset="${off - g / 2}"/>`; off -= v; return s; }).join(""); return `<div class="sd-ch"><div class="row"><div class="sd-cw"><svg width="170" height="170" viewBox="0 0 42 42">${sdDefs("dn")}<circle cx="21" cy="21" r="${R}" fill="none" stroke="#f6eef1" stroke-width="5"/>${arcs}</svg><div class="sd-cc"><b>${its.length}</b><span>إجمالي</span></div></div><div class="lg">${ks.map((k) => `<div><i style="background:linear-gradient(135deg,${SD_GR[k][0]},${SD_GR[k][1]})"></i>${SD_NM[k]}<b>${c[k]}</b><small>${Math.round(c[k] / t * 100)}٪</small></div>`).join("")}</div></div></div>`; }],
   chrings: ["حلقات متداخلة", (its) => { const c = sdCnt(its), t = its.length || 1, ks = ["hi", "md", "lo"]; const rs = [17, 12, 7]; return `<div class="sd-ch"><div class="row"><svg width="170" height="170" viewBox="0 0 42 42">${sdDefs("rg")}${ks.map((k, i) => `<circle cx="21" cy="21" r="${rs[i]}" fill="none" stroke="#f6eef1" stroke-width="3.2"/><circle cx="21" cy="21" r="${rs[i]}" fill="none" stroke="url(#rg${k})" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${(c[k] / t * 2 * Math.PI * rs[i] * .75).toFixed(2)} 999" transform="rotate(-90 21 21)"/>`).join("")}</svg><div class="lg">${ks.map((k) => `<div><i style="background:linear-gradient(135deg,${SD_GR[k][0]},${SD_GR[k][1]})"></i>${SD_NM[k]}<b>${c[k]}</b><small>${Math.round(c[k] / t * 100)}٪</small></div>`).join("")}</div></div></div>`; }],
-  chgauge: ["عدّاد نصف دائري", (its) => { const c = sdCnt(its), t = its.length || 1, p = Math.round(c.hi / t * 100), a = Math.PI * p / 100, x = 60 - 46 * Math.cos(a), y = 62 - 46 * Math.sin(a); return `<div class="sd-ch"><div class="row"><svg width="200" height="125" viewBox="0 0 120 75">${sdDefs("gg")}<path d="M14 62 A46 46 0 0 1 106 62" fill="none" stroke="#f6eef1" stroke-width="9" stroke-linecap="round"/><path d="M14 62 A46 46 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="url(#gghi)" stroke-width="9" stroke-linecap="round"/><text x="60" y="56" text-anchor="middle" font-size="22" font-weight="800" fill="#4a1626">${p}٪</text><text x="60" y="70" text-anchor="middle" font-size="7" fill="#a08a92" font-weight="700">أولوية عالية</text></svg><div class="lg"><div><i style="background:#a3203f"></i>عالية<b>${c.hi}</b></div><div><i style="background:#b8893a"></i>متوسطة<b>${c.md}</b></div><div><i style="background:#2f7a52"></i>منخفضة<b>${c.lo}</b></div></div></div></div>`; }],
+  chgauge: ["عدّاد نصف دائري", (its) => { const c = sdCnt(its), t = its.length || 1, p = Math.round(c.hi / t * 100), a = Math.PI * p / 100, x = 60 - 46 * Math.cos(a), y = 62 - 46 * Math.sin(a); return `<div class="sd-ch"><div class="row"><div class="sd-cw sd-cwg"><svg width="200" height="125" viewBox="0 0 120 75">${sdDefs("gg")}<path d="M14 62 A46 46 0 0 1 106 62" fill="none" stroke="#f6eef1" stroke-width="9" stroke-linecap="round"/><path d="M14 62 A46 46 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="url(#gghi)" stroke-width="9" stroke-linecap="round"/></svg><div class="sd-cc sd-ccg"><b>${p}٪</b><span>أولوية عالية</span></div></div><div class="lg"><div><i style="background:#a3203f"></i>عالية<b>${c.hi}</b></div><div><i style="background:#b8893a"></i>متوسطة<b>${c.md}</b></div><div><i style="background:#2f7a52"></i>منخفضة<b>${c.lo}</b></div></div></div></div>`; }],
   charea: ["منحنى الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }), vs = ks.map((k) => m[k].length), mx = Math.max(1, ...vs), W = 300, H = 110, px = (i) => W - 25 - (ks.length === 1 ? 125 : i * (W - 50) / (ks.length - 1)), mn = Math.min(...vs), lo = mn * 0.6, py = (v) => 90 - (v - lo) / ((mx - lo) || 1) * 62; const pts = vs.map((v, i) => [px(i), py(v)]); let d = `M${pts[0][0]} ${pts[0][1]}`; for (let i = 1; i < pts.length; i++) { const p0 = pts[i - 1], p1 = pts[i], cx = (p0[0] + p1[0]) / 2; d += ` C${cx} ${p0[1]} ${cx} ${p1[1]} ${p1[0]} ${p1[1]}`; } return `<div class="sd-ch"><svg viewBox="0 0 ${W} ${H + 14}" width="100%"><defs><linearGradient id="arg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a3405e" stop-opacity=".35"/><stop offset="1" stop-color="#a3405e" stop-opacity="0"/></linearGradient></defs>${[0, 1, 2].map((i) => `<line x1="12" x2="${W - 12}" y1="${28 + i * 31}" y2="${28 + i * 31}" stroke="#f4eaee" stroke-dasharray="3 4"/>`).join("")}<path d="${d} L${pts[pts.length - 1][0]} 92 L${pts[0][0]} 92 Z" fill="url(#arg)"/><path d="${d}" fill="none" stroke="#a3405e" stroke-width="2.6" stroke-linecap="round"/>${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="4.2" fill="#fff" stroke="#6b2337" stroke-width="2.2"/><text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" font-size="9" font-weight="800" fill="#6b2337">${vs[i]}</text><text x="${p[0]}" y="106" text-anchor="middle" font-size="7.6" fill="#8a7279" font-weight="700">${esc(ks[i])}</text>`).join("")}</svg></div>`; }],
   chbars: ["أعمدة ملساء", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }), vs = ks.map((k) => m[k].length), mx = Math.max(1, ...vs); return `<div class="sd-ch"><div style="display:flex;align-items:flex-end;justify-content:center;height:150px;gap:26px;padding-top:24px">${ks.map((k, i) => `<div style="flex:none;width:64px;text-align:center"><div style="position:relative;height:${Math.round(vs[i] / mx * 100)}px;border-radius:14px 14px 6px 6px;background:linear-gradient(180deg,#d48aa0,#6b2337);box-shadow:0 8px 16px #6b233735"><span style="position:absolute;top:-24px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid #ecd9df;border-radius:99px;padding:1px 9px;font-weight:800;font-size:12px;color:#6b2337">${vs[i]}</span></div><div style="margin-top:8px;font-size:11px;font-weight:800;color:#8a7279">${esc(k)}</div></div>`).join("")}</div></div>`; }],
 });
@@ -4002,7 +4002,9 @@ function sdDashHtml(kind, sid, units, sel) {
   const cur = many && mode === "tabs" ? (sel.indexOf(st.des) !== -1 ? st.des : sel[0]) : null;
   const show = many ? (mode === "tabs" ? [cur] : sel) : [sel[0]];
   const filt = (units2.length > 1 || hasLv) ? `<div class="sd-ft">${units2.length > 1 ? `<select data-sd-sel="unit" data-key="${esc(key)}"><option value="">كل الوحدات (${sdAr(units2.length)})</option>${units2.map((u) => `<option value="${esc(u)}"${st.unit === u ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>` : ""}${hasLv ? `<select data-sd-sel="lvl" data-key="${esc(key)}"><option value="">كل المستويات</option>${[["hi", "عالية"], ["md", "متوسطة"], ["lo", "منخفضة"]].map(([v, l]) => `<option value="${v}"${st.lvl === v ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}</div>` : "";
-  const sw = many && mode === "tabs" ? `<div class="sd-sw"><select data-sd-sel="des" data-key="${esc(key)}">${sel.map((id) => `<option value="${id}"${id === cur ? " selected" : ""}>${esc(sdName(id))}</option>`).join("")}</select></div>` : "";
+  const sdOp = !!(S.ui && S.ui.sdOpen === key);
+  const sw = many && mode === "tabs" ? `<div class="sd-sw"><button type="button" class="sd-gear${sdOp ? " on" : ""}" data-action="sd-des-open" data-key="${esc(key)}" aria-label="تغيير شكل العرض" aria-expanded="${sdOp}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${sdOp ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"/></svg></button></div>` : "";
+  const sdOpts = many && mode === "tabs" && sdOp ? `<div class="sd-opts">${sel.map((id) => `<button type="button" class="pill-btn ${id === cur ? "pill-primary" : "pill-ghost"}" data-action="sd-des-pick" data-key="${esc(key)}" data-id="${esc(id)}">${esc(sdName(id))}</button>`).join("")}</div>` : "";
   let needMore = false;
   const body = show.map((id) => {
     const d = SD_DESIGNS[id]; if (!d) return "";
@@ -4013,7 +4015,7 @@ function sdDashHtml(kind, sid, units, sel) {
   if (!body) return "";
   const more = needMore ? `<div class="sd-mt"><button type="button" data-action="sd-act" data-key="${esc(key)}" data-k="all" data-v="${st.all ? "" : "1"}">${st.all ? "عرض أقل" : "عرض الباقي (" + sdAr(items.length - 5) + ")"}</button></div>` : "";
   sdEnsureCss();
-  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd"><div class="sd-top">${filt}${sw}</div>${body}${more}</div>`);
+  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd"><div class="sd-top">${filt}${sw}</div>${sdOpts}${body}${more}</div>`);
 }
 function dashSecShapesPickHtml(kid) {
   const lab = (sid) => dashFieldSecLabel(sid);
@@ -4380,10 +4382,8 @@ const DASH_STD_BLOCKS = [
   { key: "indBoard", label: "مؤشرات الأداء" },
   { key: "goalsBoard", label: "الأهداف والمستهدفات (رسم / جدول / بطاقات)" },
   { key: "indBoard", label: "مؤشرات الأداء (تفصيلي ومقارنة)" },
-  { key: "goals", label: "جدول الأهداف والمستهدفات" },
   { key: "trend", label: "رسم تطور التحقق فترة بعد فترة" },
   { key: "unitsCmp", label: "مقارنة الوحدات", not: ["unit"] },
-  { key: "goalMatrix", label: "جدول الأهداف عبر الفترات" },
   { key: "followUp", label: "يحتاج متابعة" },
   { key: "highlights", label: "أبرز ما يُعرض" },
   { key: "programs", label: "جدول الأعمال والبرامج" },
@@ -5544,7 +5544,7 @@ function dashEff(kind) {
   return out;
 }
 function dashB(kind, key, html) {
-  if (key === "indicators" || key === "indMatrix") return ""; // دُمجتا في بطاقة «مؤشرات الأداء» (indBoard)
+  if (key === "indicators" || key === "indMatrix" || key === "goals" || key === "goalMatrix") return ""; // دُمجتا في بطاقة «مؤشرات الأداء» (indBoard)
   if (key === "yearCompare" || key === "fld_evidence") return ""; // حُذفتا من اللوحة: مقارنة 3 سنوات، والشواهد والمرفقات (مكانها التقارير)
   if (!html || dashHidden(kind, key)) return "";
   const eff = dashEff(kind), e = eff.findIndex((x) => x.k === key), o = (e === -1 ? 500 : e) + 1;
@@ -8567,7 +8567,7 @@ const DASH_GROUPS = [
   ["البانر والفلاتر", ["banner", "periodFilter"]],
   ["الأرقام والبطاقات", ["stats", "exKpis", "opsCounts", "opsKpis", "achieve", "yearCompare", "recent"]],
   ["الرسوم والخرائط", ["bars", "trend", "exHeat", "exHeatGoal", "unitsCmp", "opsDeptCompliance"]],
-  ["الجداول والإدارة", ["indBoard", "goals", "goalMatrix", "programs", "statsCmp", "sharedInd", "opsSections", "opsAggReports", "opsRecent", "opsRoles"]],
+  ["الجداول والإدارة", ["indBoard", "programs", "statsCmp", "sharedInd", "opsSections", "opsAggReports", "opsRecent", "opsRoles"]],
   ["التحليل والمتابعة", ["*"]],
 ];
 function dashGroupOf(key) {
@@ -11112,7 +11112,7 @@ function svgYearGroupedBars(summary) {
 
 function statsCmpCardHtml(units, kind, bare) {
   try { sdEnsureCss(); } catch (e) {}
-  const list = (units || []).slice(0, 20); let out = "", n = 0, nT = 0, nC = 0, pMax = 0;
+  const list = (units || []).slice(0, 20); let out = "", n = 0, nT = 0, nC = 0, pMax = 0; const ent = [];
   list.forEach((u) => {
     let r = null; try { r = latestReportForUnit(u.id); } catch (e) {}
     if (!r || !r.sections) return;
@@ -11123,6 +11123,8 @@ function statsCmpCardHtml(units, kind, bare) {
       h += cmpSeriesHtml(cm);
     } catch (e) {}
     if (!h) return; n++;
+    try { const sd1 = (r.sections.stats || {}).data; ((sd1 && sd1.statTables) || []).forEach((tb) => { ent.push({ k: u.id + "|s|" + tb.id, un: u.name, uid: u.id, t: tb.title || "جدول", h: statsReportHtml({ ...sd1, statTables: [tb] }) }); }); } catch (e) {}
+    try { ((((r.sections.analysis || {}).data || {}).comparisons) || []).forEach((it) => { let se = []; try { se = cmpSeriesOf(u, r, it); } catch (e2) {} ent.push({ k: u.id + "|c|" + (it.id || it.topic), un: u.name, uid: u.id, t: it.topic || "مقارنة", h: cmpSeriesHtml([{ ...it, series: se }]) }); }); } catch (e) {}
     try { const sd0 = (r.sections.stats || {}).data; ((sd0 && sd0.statTables) || []).forEach((tb) => { nT++; pMax = Math.max(pMax, (tb.pers || []).length || 2); }); nC += (((r.sections.analysis || {}).data || {}).comparisons || []).length; } catch (e) {}
     out += `<details ${list.length === 1 || n === 1 ? "open" : ""} style="margin:0 0 10px;border:1px solid ${BORDER};border-radius:14px;padding:6px 12px;background:#fff"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 0">${esc(u.name || "")}</summary><div class="rpt-wrap" style="padding:4px 0 8px">${h}</div></details>`;
   });
@@ -11132,9 +11134,16 @@ function statsCmpCardHtml(units, kind, bare) {
   const tile = (v, l) => `<div style="flex:1;min-width:90px;background:#fff;border:1px solid ${BORDER};border-radius:14px;padding:10px;text-align:center"><div style="font-size:21px;font-weight:800;color:${ROSE}">${v}</div><div style="font-size:11px;color:${SUBTLE}">${l}</div></div>`;
   const tiles = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px">${tile(arabicDigits(nT), "جدول إحصائي")}${tile(arabicDigits(n), "وحدات")}${tile(arabicDigits(pMax), "فترات للمقارنة")}${tile(arabicDigits(nC), "مقارنة بتنفيذات سابقة")}</div>`;
   if (bare) return tiles + out + (cmH ? `<div class="subhead" style="margin:12px 0 6px">مقارنات بالتنفيذات السابقة</div>${cmH}` : "");
-  const scSel = `<div class="sd-top"><div class="sd-sw"><select data-sc-view="1"><option value="all"${scv === "all" ? " selected" : ""}>جدول ورسم</option><option value="table"${scv === "table" ? " selected" : ""}>جدول</option><option value="chart"${scv === "chart" ? " selected" : ""}>رسم</option></select></div></div>`;
+  const scU = (S.ui && S.ui.scUnit) || "";
+  const uIds = []; ent.forEach((e) => { if (uIds.findIndex((x) => x.id === e.uid) === -1) uIds.push({ id: e.uid, name: e.un }); });
+  const unitSelH = `<div class="sd-sw"><select data-sc-unit="1"><option value="">جميع الوحدات</option>${uIds.map((x) => `<option value="${esc(x.id)}"${scU === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>`;
+  const entF = ent.filter((e) => !scU || e.uid === scU), scI = (S.ui && S.ui.scItem) || "";
+  const chipsH = entF.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">${entF.map((e) => `<button type="button" class="pill-btn ${scI === e.k ? "pill-primary" : "pill-ghost"}" data-action="sc-item" data-k="${esc(e.k)}">${esc(e.t)}${scU ? "" : (uIds.length > 1 ? " · " + esc(e.un) : "")}</button>`).join("")}</div>` : "";
+  const openE = entF.find((e) => e.k === scI);
+  const bodyH = chipsH + (openE ? `<div style="margin-top:4px">${openE.h}</div>` : (entF.length ? `<div class="hint">اضغطي على اسم الجدول أو المقارنة لعرض تفاصيله.</div>` : ""));
+  const scSel = `<div class="sd-top"><div class="sd-sw"><select data-sc-view="1"><option value="all"${scv === "all" ? " selected" : ""}>جدول ورسم</option><option value="table"${scv === "table" ? " selected" : ""}>جدول</option><option value="chart"${scv === "chart" ? " selected" : ""}>رسم</option></select></div>${unitSelH}</div>`;
   const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
-  return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${out}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
+  return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">الإحصاءات والمقارنات</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${bodyH}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
 function yearCompareCardHtml(units) {
   const data = yearlyComparisonData(units);
@@ -19333,6 +19342,7 @@ function attachFormListeners() {
     if (t0 && t0.dataset && t0.dataset.action === "evr-goal-pick") { if (t0.value) { evdLinkToGoal(t0.dataset.gid, t0.dataset.ogid, evdFind(t0.value)); } render(); return; }
     if (t0 && t0.dataset && t0.dataset.rpxAll) { S.ui.rpxAll = S.ui.rpxAll || {}; S.ui.rpxAll[t0.dataset.rpxAll] = t0.value; return; }
     if (t0 && t0.dataset && t0.dataset.rpxSel) { rpxSave(t0.dataset.sec, t0.dataset.rpxSel, t0.value); render(); return; }
+    if (t0 && t0.dataset && t0.dataset.scUnit) { S.ui.scUnit = t0.value; S.ui.scItem = null; render(); return; }
     if (t0 && t0.dataset && t0.dataset.scView) { S.ui.scView = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.sdSel) { S.ui.sd = S.ui.sd || {}; const o = S.ui.sd[t0.dataset.key] = S.ui.sd[t0.dataset.key] || {}; o[t0.dataset.sdSel] = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.indSel) { if (t0.dataset.indSel === "impview") S.ui.impView = t0.value; else if (t0.dataset.indSel === "impstat") S.ui.impStat = t0.value; else if (t0.dataset.indSel === "view") S.ui.indView = t0.value; else if (t0.dataset.indSel === "ind") S.ui.indSel = t0.value; else S.ui.indStat = t0.value; render(); return; }
@@ -21356,6 +21366,9 @@ function handleReportEditorAction(action, ds) {
     case "agg-open": { saveSiteTheme((th) => ({ finalShowAll: !th.finalShowAll })); render(); return true; }
     case "agg-pv": { S.ui.aggAsMgmt = !S.ui.aggAsMgmt; render(); return true; }
     case "pb-all": { S.ui.pbAll = !S.ui.pbAll; render(); return true; }
+    case "sc-item": { S.ui.scItem = S.ui.scItem === ds.k ? null : ds.k; render(); return true; }
+    case "sd-des-open": { S.ui.sdOpen = S.ui.sdOpen === ds.key ? null : ds.key; render(); return true; }
+    case "sd-des-pick": { S.ui.sd = S.ui.sd || {}; const o_ = S.ui.sd[ds.key] = S.ui.sd[ds.key] || {}; o_.des = ds.id; S.ui.sdOpen = null; render(); return true; }
     case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
     case "pc-names": { const key = ds.id + "|" + ds.cid; S.ui.pcNamesOpen = S.ui.pcNamesOpen === key ? null : key; render(); return true; }
     case "pc-name-add": case "pc-name-toggle": case "pc-name-del": {
