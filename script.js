@@ -4002,7 +4002,7 @@ function sdDashHtml(kind, sid, units, sel) {
   const cur = many && mode === "tabs" ? (sel.indexOf(st.des) !== -1 ? st.des : sel[0]) : null;
   const show = many ? (mode === "tabs" ? [cur] : sel) : [sel[0]];
   const filt = (units2.length > 1 || hasLv) ? `<div class="sd-ft">${units2.length > 1 ? `<select data-sd-sel="unit" data-key="${esc(key)}"><option value="">كل الوحدات (${sdAr(units2.length)})</option>${units2.map((u) => `<option value="${esc(u)}"${st.unit === u ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>` : ""}${hasLv ? `<select data-sd-sel="lvl" data-key="${esc(key)}"><option value="">كل المستويات</option>${[["hi", "عالية"], ["md", "متوسطة"], ["lo", "منخفضة"]].map(([v, l]) => `<option value="${v}"${st.lvl === v ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}</div>` : "";
-  const hdH = many && mode === "tabs" ? ddHd(key, sel.map((id) => [id, sdName(id)]), cur, "sd-des-pick") : "";
+  const hdH = (many && mode === "tabs") || filt ? ddHd(key, many && mode === "tabs" ? sel.map((id) => [id, sdName(id)]) : [], cur, "sd-des-pick", filt) : "";
   let needMore = false;
   const body = show.map((id) => {
     const d = SD_DESIGNS[id]; if (!d) return "";
@@ -4013,7 +4013,7 @@ function sdDashHtml(kind, sid, units, sel) {
   if (!body) return "";
   const more = needMore ? `<div class="sd-mt"><button type="button" data-action="sd-act" data-key="${esc(key)}" data-k="all" data-v="${st.all ? "" : "1"}">${st.all ? "عرض أقل" : "عرض الباقي (" + sdAr(items.length - 5) + ")"}</button></div>` : "";
   sdEnsureCss();
-  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd"><div class="sd-top">${filt}</div>${body}${more}</div>`, "", hdH);
+  return dashCard(dashFieldSecLabel(sid), sdAr(items.length) + " بند" + (st.unit ? " · " + st.unit : ""), `<div class="sd">${body}${more}</div>`, "", hdH);
 }
 function dashSecShapesPickHtml(kid) {
   const lab = (sid) => dashFieldSecLabel(sid);
@@ -5023,7 +5023,8 @@ function dashIndCardsHtml(kind, units) {
       return multi ? `<details class="ic-ud"${Object.keys(groups).length <= 2 || S.ui.indFilterOpen ? " open" : ""}><summary><b>${esc(n)}</b><span>${g.length} مؤشر${bad ? ` · <i style="color:#a1302f;font-style:normal">${bad} متعثر</i>` : ""}</span></summary>${cards}</details>` : cards;
     }).join("");
   }
-  return dashCard("مؤشرات الأداء", "", `<div data-dshape="1">${sum}${rank}<div class="ic-ctl">${bar}${["units", "trend", "path", "prio", "prio2"].indexOf(view) !== -1 ? "" : fbar}</div>${Object.keys(groups).length || ["units", "path", "prio", "prio2"].indexOf(view) !== -1 ? body : `<div class="hint">لا توجد مؤشرات بهذي الحالة.</div>`}</div>`);
+  const indHd = ddHd("ind", indViewsAll().filter((x) => allowedV.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), view, "ind-view-pick", ["units", "trend", "path", "prio", "prio2"].indexOf(view) !== -1 ? "" : fbar);
+  return dashCard("مؤشرات الأداء", "", `<div data-dshape="1">${sum}${rank}${Object.keys(groups).length || ["units", "path", "prio", "prio2"].indexOf(view) !== -1 ? body : `<div class="hint">لا توجد مؤشرات بهذي الحالة.</div>`}</div>`, "", indHd);
 }
 function dashIndBoardHtml(kind, units) {
   try { const nc = dashIndCardsHtml(kind, units); if (nc) return nc; } catch (e) { console.warn("ind cards", e); }
@@ -5622,9 +5623,9 @@ function dashTrend(vals) {
   const a = v[v.length - 2], b = v[v.length - 1];
   return b > a ? `<b style="color:${GREEN};white-space:nowrap">▲ تحسن</b>` : b < a ? `<b style="color:${DANGER};white-space:nowrap">▼ تراجع</b>` : `<b style="color:${SUBTLE}">= ثابت</b>`;
 }
-function ddHd(key, opts, curId, pickAction) {
+function ddHd(key, opts, curId, pickAction, extra) {
   const op = !!(S.ui && S.ui.sdOpen === key);
-  return `<span class="sd-hd"><button type="button" class="sd-gear${op ? " on" : ""}" data-action="sd-des-open" data-key="${esc(key)}" aria-label="تغيير شكل العرض" aria-expanded="${op}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${op ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"/></svg></button>${op ? `<div class="sd-menu" role="menu">${opts.map(([id, l]) => `<button type="button" role="menuitem" class="${String(id) === String(curId) ? "on" : ""}" data-action="${pickAction}" data-key="${esc(key)}" data-id="${esc(id)}">${esc(l)}</button>`).join("")}</div>` : ""}</span>`;
+  return `<span class="sd-hd"><button type="button" class="sd-gear${op ? " on" : ""}" data-action="sd-des-open" data-key="${esc(key)}" aria-label="تغيير شكل العرض" aria-expanded="${op}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${op ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"/></svg></button>${op ? `<div class="sd-menu" role="menu">${opts.length ? `<div class="sd-mh">شكل العرض</div>` : ""}${opts.map(([id, l]) => `<button type="button" role="menuitem" class="${String(id) === String(curId) ? "on" : ""}" data-action="${pickAction}" data-key="${esc(key)}" data-id="${esc(id)}">${esc(l)}</button>`).join("")}${extra ? `<div class="sd-mh">تصفية</div><div class="sd-mf">${extra}</div>` : ""}</div>` : ""}</span>`;
 }
 function dashCard(title, sub, body, extra, hd) {
   return `<div class="card" style="margin-bottom:18px;${extra || ""}"><div class="prs-title" style="font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px;">${esc(title)}${hd || ""}</div>${sub ? `<div class="hint" style="margin:2px 0 12px;">${esc(sub)}</div>` : `<div style="height:10px"></div>`}${body}</div>`;
@@ -11143,7 +11144,7 @@ function statsCmpCardHtml(units, kind, bare) {
   const chipsH = entF.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">${entF.map((e) => `<button type="button" class="pill-btn ${scI === e.k ? "pill-primary" : "pill-ghost"}" data-action="sc-item" data-k="${esc(e.k)}">${esc(e.t)}${scU ? "" : (uIds.length > 1 ? " · " + esc(e.un) : "")}</button>`).join("")}</div>` : "";
   const openE = entF.find((e) => e.k === scI);
   const bodyH = chipsH + (openE ? `<div style="margin-top:4px">${openE.h}</div>` : (entF.length ? `<div class="hint">اضغطي على اسم الجدول أو المقارنة لعرض تفاصيله.</div>` : ""));
-  const scSel = `<div class="sd-top">${unitSelH}</div>`, scHd = ddHd("sc", [["all", "جدول ورسم"], ["table", "جدول"], ["chart", "رسم"]], scv, "sc-view-pick");
+  const scSel = "", scHd = ddHd("sc", [["all", "جدول ورسم"], ["table", "جدول"], ["chart", "رسم"]], scv, "sc-view-pick", unitSelH);
   const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
   return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:8px">الإحصاءات والمقارنات${scHd}</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${bodyH}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
@@ -21369,6 +21370,7 @@ function handleReportEditorAction(action, ds) {
     case "agg-pv": { S.ui.aggAsMgmt = !S.ui.aggAsMgmt; render(); return true; }
     case "pb-all": { S.ui.pbAll = !S.ui.pbAll; render(); return true; }
     case "sc-item": { S.ui.scItem = S.ui.scItem === ds.k ? null : ds.k; render(); return true; }
+    case "ind-view-pick": { S.ui.indView = ds.id; S.ui.sdOpen = null; render(); return true; }
     case "gb-vd-pick": { const g_ = gbState(), [v_, d_] = String(ds.id).split(":"); g_.view = v_; g_.dir = d_ || "col"; S.ui.sdOpen = null; render(); return true; }
     case "sc-view-pick": { S.ui.scView = ds.id; S.ui.sdOpen = null; render(); return true; }
     case "sd-des-open": { S.ui.sdOpen = S.ui.sdOpen === ds.key ? null : ds.key; render(); return true; }

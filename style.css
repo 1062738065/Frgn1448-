@@ -2009,3 +2009,9 @@ svg text{text-rendering:geometricPrecision;letter-spacing:0!important;word-spaci
 .sd-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:60;min-width:190px;max-height:60vh;overflow:auto;background:#fff;border:1px solid #ecd9df;border-radius:14px;box-shadow:0 12px 32px #4a162630;padding:6px;display:flex;flex-direction:column;gap:2px}
 .sd-menu button{border:0;background:transparent;text-align:right;padding:10px 12px;border-radius:10px;font:inherit;font-size:13px;font-weight:700;color:#4a1626;cursor:pointer;white-space:nowrap}
 .sd-menu button.on{background:#6b2337;color:#fff}
+
+.sd-mh{font-size:11px;font-weight:800;color:#9a7d86;padding:8px 12px 2px}
+.sd-mf{display:flex;flex-direction:column;gap:6px;padding:4px 8px 8px}
+.sd-mf select,.sd-mf .ic-sel{width:100%!important;max-width:none!important}
+.sd-mf .sd-ft,.sd-mf .sd-sw,.sd-mf .ic-vbar{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.sd-menu{min-width:230px}
