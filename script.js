@@ -16964,7 +16964,6 @@ function rptEvidenceGalleryHtml(items) {
   if (!items.length) return emptyHint("لا توجد شواهد مُدخلة بعد.");
   let imgs = 0, files = 0, links = 0;
   const tiles = [];
-  if (goalsFlat.length) tiles.push(tile(4, arabicDigits(avgGoalPct) + "٪", "نسبة تحقق الأهداف"));
   items.forEach((it) => {
     const th = rptEvidenceThumbUrl(it);
     const isLink = /^https?:/i.test(it.fileLink || "");
@@ -18527,23 +18526,15 @@ function improvementPriorityMeta(priority) {
   return { color: SUBTLE, bg: GRAY_BG };
 }
 
-function rptSumDates(d) {
-  d = d || {};
-  if (!d.startDate) return "";
-  const f = (v) => { const r = v ? sdDateFields(v).date : ""; return r || v || "—"; };
-  return "من " + f(d.startDate) + " إلى " + (d.endDate ? f(d.endDate) : "—");
+function rptSummaryHeroHtml(progress, nInd, st, nGoals, avgGoal, basicHtml) {
+  const parts = [];
+  if (nInd) { const ok = st.achieved || 0; parts.push(`تحقق ${ok} من ${nInd} مؤشرًا (${Math.round((ok / nInd) * 100)}٪)`); }
+  if (nGoals) parts.push(`وبلغ متوسط تحقق الأهداف التشغيلية ${avgGoal}٪`);
+  const tail = (st.needsAction || 0) + (st.struggling || 0);
+  const sentence = `اكتمل ${progress.percent}٪ من التقرير${parts.length ? "؛ " + parts.join("، ") : ""}${tail ? `. ويحتاج ${tail} من المؤشرات إلى متابعة` : ""}.`;
+  return `<div class="rpt-hero"><div class="rpt-hero-d">${shapeRender("donut", { pct: String(progress.percent), label: "اكتمال التقرير" })}</div><div class="rpt-hero-t"><div class="rpt-insight">${esc(sentence)}</div></div></div>`;
 }
-function rptSumBarsHtml(items) {
-  const mx = Math.max(1, ...items.map((x) => Number(x.value) || 0));
-  if (!items.some((x) => Number(x.value) > 0)) return "";
-  return `<div class="rs-bars">${items.map((x) => { const v = Number(x.value) || 0, h = v ? Math.max(8, Math.round(v / mx * 80)) : 4; return `<div class="rs-b"><div class="rs-bv">${arabicDigits(v)}</div><div class="rs-bc" style="height:${h}px;background:linear-gradient(180deg,${x.c1},${x.c2})"></div><div class="rs-bl">${esc(x.label)}</div></div>`; }).join("")}</div>`;
-}
-function rptSummaryHeroHtml(progress, ctx) {
-  ctx = ctx || {};
-  const pct = Math.max(0, Math.min(100, Number(progress.percent) || 0));
-  return `<div class="rs-top"><div class="rs-u"><b>${esc(ctx.unitLine || "")}</b>${ctx.dates ? `<div>${esc(ctx.dates)}</div>` : ""}${ctx.prep ? `<div>إعداد: ${esc(ctx.prep)}</div>` : ""}</div><div class="rs-ring" style="background:conic-gradient(#8a3350 0 ${pct}%,#e3d3cc 0)"><i>${arabicDigits(pct)}٪<small>اكتمال</small></i></div></div>`;
-}
-function reportSummaryHtml(report, title, basicHtml, ctx) {
+function reportSummaryHtml(report, title, basicHtml) {
   const progress = computeProgress(report);
   const indicators = (report.sections?.kpi?.data?.indicators || []).filter((r) => r.name);
   const statusCounts = { achieved: 0, close: 0, needsAction: 0, struggling: 0, noData: 0 };
@@ -18557,26 +18548,17 @@ function reportSummaryHtml(report, title, basicHtml, ctx) {
   const goalLevelCounts = {};
   goalsFlat.forEach((g) => { if (g.level) goalLevelCounts[g.level] = (goalLevelCounts[g.level] || 0) + 1; });
   const avgGoalPct = goalsFlat.length ? Math.round(goalsFlat.reduce((s, g) => s + (Number(g.percentage) || 0), 0) / goalsFlat.length) : 0;
-  const sd = (sid, key) => ((report.sections && report.sections[sid] && report.sections[sid].data) || {})[key] || [];
-  const progs = sd("programs", "programs").filter((x) => x && x.name);
-  const benef = progs.reduce((n, x) => n + (Number(x.actualBeneficiaries) || 0), 0);
-  const openCh = sd("challenges", "challenges").filter((x) => x && x.name && x.stillOngoing !== "لا" && !x.routeDone).length;
-  const opps = sd("improvement", "opportunities").filter((x) => x && x.name).length;
-  const nextN = sd("nextplan", "mainTasks").filter((x) => x && x.name).length;
-  const needInd = (statusCounts.needsAction || 0) + (statusCounts.struggling || 0);
 
-  const PAL = [["#4b9a62", "#2f6b3f"], ["#e2c677", "#c9a74f"], ["#e3a65f", "#c9863a"], ["#d05a5a", "#a33333"], ["#c9c3bb", "#a8a29a"]];
-  const mk = (arr) => arr.map((x, i) => ({ label: x[0], value: x[1], c1: PAL[Math.min(i, PAL.length - 1)][0], c2: PAL[Math.min(i, PAL.length - 1)][1] }));
-  const indicatorPie = indicators.length ? rptSumBarsHtml(mk([["متحقق", statusCounts.achieved], ["قريب", statusCounts.close], ["يحتاج تدخلًا", statusCounts.needsAction], ["متعثر", statusCounts.struggling]])) : "";
-  const goalPie = goalsFlat.length ? rptSumBarsHtml(mk(GOAL_LEVELS.map((lvl) => [lvl, goalLevelCounts[lvl] || 0]))) : "";
+  const RPT_SHADES = ["#4d1827", "#8a3350", "#c26b85", "#d8c4a8", "#a8a29a"];
+  const indicatorPie = indicators.length ? v6ColsHtml([
+    { label: "متحقق", value: statusCounts.achieved, color: RPT_SHADES[0] },
+    { label: "قريب من المستهدف", value: statusCounts.close, color: RPT_SHADES[1] },
+    { label: "يحتاج تدخلاً", value: statusCounts.needsAction, color: RPT_SHADES[2] },
+    { label: "متعثر", value: statusCounts.struggling, color: RPT_SHADES[3] },
+    { label: "بلا بيانات", value: statusCounts.noData, color: RPT_SHADES[4] },
+  ]) || emptyHint("لا توجد مؤشرات بعد.") : emptyHint("لا توجد مؤشرات بعد.");
 
-  const tile = (n, v, l) => `<div class="rs-k rs-k${n}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
-  const tiles = [];
-  if (goalsFlat.length) tiles.push(tile(4, arabicDigits(avgGoalPct) + "٪", "نسبة تحقق الأهداف"));
-  if (progs.length) { tiles.push(tile(1, arabicDigits(progs.length), "برنامج وعمل")); if (benef) tiles.push(tile(2, arabicDigits(benef.toLocaleString("en-US")).replace(/,/g, "٬"), "مستفيدة")); }
-  if (indicators.length) tiles.push(tile(3, arabicDigits(statusCounts.achieved) + " / " + arabicDigits(indicators.length), "مؤشرات متحققة"));
-
-  const att = [[openCh, "صعوبات مفتوحة"], [opps, "فرص تحسين"], [needInd, "مؤشر يحتاج تدخلًا"], [nextN, "بنود في خطة الفترة القادمة"]].filter((x) => x[0] > 0);
+  const goalPie = goalsFlat.length ? v6ColsHtml(GOAL_LEVELS.map((lvl, i) => ({ label: lvl, value: goalLevelCounts[lvl] || 0, color: RPT_SHADES[i % RPT_SHADES.length] }))) || emptyHint("لا توجد أهداف بعد.") : emptyHint("لا توجد أهداف بعد.");
 
   return `
     <div class="rpt-chapter-head">
@@ -18584,13 +18566,17 @@ function reportSummaryHtml(report, title, basicHtml, ctx) {
       <h2 class="rpt-chapter-title">${esc(title || "ملخص التقرير")}</h2>
     </div>
     ${rptChSubHtml("summary")}
-    ${ctx ? rptSummaryHeroHtml(progress, ctx) : ""}
-    ${tiles.length ? `<div class="rs-g4">${tiles.join("")}</div>` : ""}
-    ${indicatorPie || goalPie ? `<div class="rs-sec">
-      ${indicatorPie ? `<div class="rs-card"><div class="rs-ct">توزيع حالات المؤشرات</div>${indicatorPie}</div>` : ""}
-      ${goalPie ? `<div class="rs-card"><div class="rs-ct">توزيع مستويات تحقق الأهداف</div>${goalPie}</div>` : ""}
-    </div>` : ""}
-    ${att.length ? `<div class="rs-att"><div class="rs-ct">ما يحتاج انتباهًا</div><div class="rs-ar">${att.map((x) => `<div class="rs-a"><b>${arabicDigits(x[0])}</b><span>${esc(x[1])}</span></div>`).join("")}</div></div>` : ""}`;
+    ${basicHtml ? rptSummaryHeroHtml(progress, indicators.length, statusCounts, goalsFlat.length, avgGoalPct, basicHtml) : ""}
+    <div class="stat-grid" style="margin-bottom:16px;">
+      ${statIconCardHtml("نسبة إنجاز التقرير", progress.percent + "٪", iconGauge("var(--rpt-burgundy)", 18), "#fff")}
+      ${statIconCardHtml("عدد المؤشرات", indicators.length, iconDocument(18, "var(--rpt-burgundy)"), "#f4ece4")}
+      ${statIconCardHtml("عدد الأهداف التشغيلية", goalsFlat.length, iconLayers(18, "var(--rpt-burgundy)"), "#f4ece4")}
+      ${statIconCardHtml("متوسط نسبة تحقق الأهداف", avgGoalPct + "٪", iconCheckCircle(18, "var(--rpt-burgundy)"), "#f4ece4")}
+    </div>
+    ${indicatorPie || goalPie ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+      ${indicatorPie ? `<div><div class="rpt-subheading" style="margin-top:0;">توزيع حالات المؤشرات</div>${indicatorPie}</div>` : ""}
+      ${goalPie ? `<div><div class="rpt-subheading" style="margin-top:0;">توزيع مستويات تحقق الأهداف</div>${goalPie}</div>` : ""}
+    </div>` : ""}`;
 }
 
 /* يجمع أكثر من قسم تحت عنوان فصل واحد رسمي — إذا كان الفصل يحوي أكثر من قسم،
@@ -18798,7 +18784,7 @@ function fullReportOrPreviewBody(unit, report, afterPage, opts) {
       const extra = rptCustomChartsFor(s, c.key, [{ unit, report }], false); // رسوم مضافة لهذا الفصل
       if (c.special === "summary") {
         const mb = mergeBasic ? sectionBodyOnly({ id: "basic", label: "البيانات الأساسية" }, report.sections && report.sections.basic, report) : "";
-        pg.html += reportSummaryHtml(report, title, mb, { unitLine: (dept ? dept.name + " — " : "") + unit.name, dates: rptSumDates((report.sections && report.sections.basic && report.sections.basic.data) || {}), prep: preparersNames((report.sections && report.sections.basic && report.sections.basic.data) || {}) }) + extra; if (mb) pg.ids.push("basic");
+        pg.html += reportSummaryHtml(report, title, mb) + extra; if (mb) pg.ids.push("basic");
       }
       else if (c.special === "approval") { pg.html += reportApprovalHtml(report, title, s.approvalBoxes, extra); pg.appr = true; }
       else if (c.group) { const gh = rpxGroupHtml(c, title, [{ unit, report }], false, null); pg.html += gh || rvApply(tvApply(rptGroupChapterHtml(c, rptIcon(c.icon), title, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key); pg.ids.push(...c.sections); inPage++; }
