@@ -2090,11 +2090,20 @@ const appEl = document.getElementById("app");
 // صفحات قديمة دُمجت في غيرها: أي وصول لها (صلاحية دور قديمة مثلًا) يفتح الصفحة الجديدة
 const RETIRED_VIEWS = { "admin-reports": "browse-structure", "office-curation": "department-curation" };
 /* يحفظ موضع تمرير المعاينة عند كل إعادة رسم حتى لا ترجع لأعلى مع كل تعديل */
+let __daT = null;
+const DASH_ANIMS = [["none", "بدون حركة"], ["grow", "نمو هادئ"], ["soft", "ظهور ناعم"], ["spring", "نطّة مرنة"], ["seq", "تتابع"], ["wipe", "كشف بالمسح"], ["blur", "ضبابي إلى واضح"], ["pulse", "نبض وتوهّج"], ["wave", "موجة"]];
+function dashAnimKey() { const k = ((dashConfig() || {})._anim) || "none"; return DASH_ANIMS.some((x) => x[0] === k) ? k : "none"; }
+function dashAnimPulse() { try { const b = document.body; if (!b) return; DASH_ANIMS.forEach((x) => b.classList.remove("da-" + x[0])); b.classList.remove("da"); const k = dashAnimKey(); if (k === "none") return; void b.offsetWidth; b.classList.add("da", "da-" + k); clearTimeout(__daT); __daT = setTimeout(() => { b.classList.remove("da"); DASH_ANIMS.forEach((x) => b.classList.remove("da-" + x[0])); }, 2200); } catch (e) {} }
+function dashAnimPickHtml() {
+  const cur = dashAnimKey();
+  return `<div class="card" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">حركة الرسوم في اللوحة</div><div class="hint" style="margin:0 0 10px">اختاري نمط حركة الأعمدة والدونات والأشرطة. يُطبَّق على كل لوحات المعلومات عند فتحها وعند تغيير شكل العرض.</div><div style="display:flex;gap:8px;flex-wrap:wrap">${DASH_ANIMS.map(([k, l]) => `<button type="button" class="pill-btn ${cur === k ? "pill-primary" : "pill-ghost"}" data-action="anim-pick" data-id="${k}">${esc(l)}</button>`).join("")}</div></div>`;
+}
 function render() {
   if (S.currentUser && UP_LIVE_VIEWS.includes(S.view) && S.ui && S.ui.upSeen !== S.view) { S.ui.upSeen = S.view; setTimeout(() => upRefresh(false), 0); }
   else if (S.ui && !UP_LIVE_VIEWS.includes(S.view)) S.ui.upSeen = null;
   const pv = document.querySelector(".rm-preview-scroll"), pt = pv ? pv.scrollTop : null;
   render0();
+  try { if (/dashboard/.test(String(S.view || ""))) { if (S.ui && S.ui._daView !== S.view) { S.ui._daView = S.view; dashAnimPulse(); } } else if (S.ui) S.ui._daView = null; } catch (e) {}
   if (pt != null) { const pv2 = document.querySelector(".rm-preview-scroll"); if (pv2) pv2.scrollTop = pt; }
 }
 function render0() {
@@ -8635,7 +8644,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashCCEditorHtml(kid)}${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${dashGoalViewPickHtml(kid)}${dashSecShapesPickHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${dashGoalViewPickHtml(kid)}${dashSecShapesPickHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
@@ -19826,6 +19835,11 @@ function attachClickListener() {
       }
       case "dsh-all": { S.ui.dshAll = !S.ui.dshAll; render(); break; }
       case "dsh-open": { S.ui.dshOpen = S.ui.dshOpen === ds.id ? "" : ds.id; render(); break; }
+      case "anim-pick": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        const cfg = JSON.parse(JSON.stringify(dashConfig() || {})); if (ds.id === "none") delete cfg._anim; else cfg._anim = ds.id;
+        S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); dashAnimPulse(); break;
+      }
       case "dsh-pick": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         const cfg = JSON.parse(JSON.stringify(dashConfig() || {})); cfg._dashShapes = cfg._dashShapes || {};
@@ -21371,11 +21385,11 @@ function handleReportEditorAction(action, ds) {
     case "agg-pv": { S.ui.aggAsMgmt = !S.ui.aggAsMgmt; render(); return true; }
     case "pb-all": { S.ui.pbAll = !S.ui.pbAll; render(); return true; }
     case "sc-item": { S.ui.scItem = S.ui.scItem === ds.k ? null : ds.k; render(); return true; }
-    case "ind-view-pick": { S.ui.indView = ds.id; S.ui.sdOpen = null; render(); return true; }
-    case "gb-vd-pick": { const g_ = gbState(), [v_, d_] = String(ds.id).split(":"); g_.view = v_; g_.dir = d_ || "col"; S.ui.sdOpen = null; render(); return true; }
-    case "sc-view-pick": { S.ui.scView = ds.id; S.ui.sdOpen = null; render(); return true; }
+    case "ind-view-pick": { S.ui.indView = ds.id; S.ui.sdOpen = null; render(); dashAnimPulse(); return true; }
+    case "gb-vd-pick": { const g_ = gbState(), [v_, d_] = String(ds.id).split(":"); g_.view = v_; g_.dir = d_ || "col"; S.ui.sdOpen = null; render(); dashAnimPulse(); return true; }
+    case "sc-view-pick": { S.ui.scView = ds.id; S.ui.sdOpen = null; render(); dashAnimPulse(); return true; }
     case "sd-des-open": { S.ui.sdOpen = S.ui.sdOpen === ds.key ? null : ds.key; render(); return true; }
-    case "sd-des-pick": { S.ui.sd = S.ui.sd || {}; const o_ = S.ui.sd[ds.key] = S.ui.sd[ds.key] || {}; o_.des = ds.id; S.ui.sdOpen = null; render(); return true; }
+    case "sd-des-pick": { S.ui.sd = S.ui.sd || {}; const o_ = S.ui.sd[ds.key] = S.ui.sd[ds.key] || {}; o_.des = ds.id; S.ui.sdOpen = null; render(); dashAnimPulse(); return true; }
     case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
     case "pc-names": { const key = ds.id + "|" + ds.cid; S.ui.pcNamesOpen = S.ui.pcNamesOpen === key ? null : key; render(); return true; }
     case "pc-name-add": case "pc-name-toggle": case "pc-name-del": {

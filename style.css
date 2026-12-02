@@ -2015,3 +2015,67 @@ svg text{text-rendering:geometricPrecision;letter-spacing:0!important;word-spaci
 .sd-mf select,.sd-mf .ic-sel{width:100%!important;max-width:none!important}
 .sd-mf .sd-ft,.sd-mf .sd-sw,.sd-mf .ic-vbar{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .sd-menu{min-width:230px}
+
+@keyframes daUp{from{opacity:0;transform:translateY(14px)}}
+@keyframes daFade{from{opacity:0}}
+@keyframes daPop{from{opacity:0;transform:scale(.84)}}
+@keyframes daSpring{0%{opacity:0;transform:scale(.85)}100%{opacity:1;transform:none}}
+@keyframes daY{from{transform:scaleY(0)}}
+@keyframes daX{from{transform:scaleX(0)}}
+@keyframes daWipe{from{clip-path:inset(0 0 0 100%);opacity:.3}to{clip-path:inset(0 0 0 0);opacity:1}}
+@keyframes daBlur{from{opacity:0;filter:blur(8px)}to{opacity:1;filter:none}}
+@keyframes daRise{from{transform:translateY(40px) scaleY(.2);opacity:0}}
+@keyframes daPulse{0%{opacity:0;transform:scale(.94)}60%{transform:scale(1.02)}100%{opacity:1;transform:none}}
+@keyframes daGlow{50%{filter:brightness(1.25)}}
+@keyframes daWaveY{0%{transform:scaleY(0)}70%{transform:scaleY(1.08)}100%{transform:scaleY(1)}}
+@keyframes daWaveX{0%{transform:scaleX(0)}70%{transform:scaleX(1.04)}100%{transform:scaleX(1)}}
+@media (prefers-reduced-motion:no-preference){
+body.da-grow .dash-blk>.card,body.da-grow .page-inner>.card{animation:daUp .55s cubic-bezier(.2,.7,.2,1) both}
+body.da-grow .card svg rect,body.da-grow .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daY .8s cubic-bezier(.2,.7,.2,1) .2s both}
+body.da-grow .card i[style*="width"],body.da-grow .sd-grow{transform-origin:right center;animation:daX .9s cubic-bezier(.2,.7,.2,1) .2s both}
+body.da-grow .card svg,body.da-grow .sd-dc,body.da-grow .sd-cw,body.da-grow .ic-sum{animation:daPop .8s cubic-bezier(.2,.7,.2,1) .15s both}
+body.da-soft .dash-blk>.card,body.da-soft .page-inner>.card{animation:daFade .8s ease both}
+body.da-soft .card svg rect,body.da-soft .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daFade 1s ease .3s both}
+body.da-soft .card i[style*="width"],body.da-soft .sd-grow{transform-origin:right center;animation:daFade 1s ease .3s both}
+body.da-soft .card svg,body.da-soft .sd-dc,body.da-soft .sd-cw,body.da-soft .ic-sum{animation:daFade 1s ease .3s both}
+body.da-spring .dash-blk>.card,body.da-spring .page-inner>.card{animation:daSpring .6s cubic-bezier(.34,1.56,.64,1) both}
+body.da-spring .card svg rect,body.da-spring .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daY .9s cubic-bezier(.34,1.56,.64,1) .25s both}
+body.da-spring .card i[style*="width"],body.da-spring .sd-grow{transform-origin:right center;animation:daX .9s cubic-bezier(.34,1.56,.64,1) .3s both}
+body.da-spring .card svg,body.da-spring .sd-dc,body.da-spring .sd-cw,body.da-spring .ic-sum{animation:daSpring .8s cubic-bezier(.34,1.56,.64,1) .2s both}
+body.da-seq .dash-blk>.card,body.da-seq .page-inner>.card{animation:daUp .45s ease both}
+body.da-seq .card svg rect,body.da-seq .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daY .6s ease both}
+body.da-seq .card i[style*="width"],body.da-seq .sd-grow{transform-origin:right center;animation:daX .8s ease both}
+body.da-seq .card svg,body.da-seq .sd-dc,body.da-seq .sd-cw,body.da-seq .ic-sum{animation:daPop .6s ease both}
+body.da-seq .card svg rect:nth-of-type(1){animation-delay:0.15s}
+body.da-seq .card svg rect:nth-of-type(2){animation-delay:0.30s}
+body.da-seq .card svg rect:nth-of-type(3){animation-delay:0.45s}
+body.da-seq .card svg rect:nth-of-type(4){animation-delay:0.60s}
+body.da-seq .card svg rect:nth-of-type(5){animation-delay:0.75s}
+body.da-seq .card svg rect:nth-of-type(6){animation-delay:0.90s}
+body.da-seq .card svg rect:nth-of-type(7){animation-delay:1.05s}
+body.da-seq .card svg rect:nth-of-type(8){animation-delay:1.20s}
+body.da-wipe .dash-blk>.card,body.da-wipe .page-inner>.card{animation:daWipe .9s cubic-bezier(.65,0,.25,1) both}
+body.da-wipe .card svg rect,body.da-wipe .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daY .7s ease .5s both}
+body.da-wipe .card i[style*="width"],body.da-wipe .sd-grow{transform-origin:right center;animation:daX .8s ease .6s both}
+body.da-wipe .card svg,body.da-wipe .sd-dc,body.da-wipe .sd-cw,body.da-wipe .ic-sum{animation:daFade .8s ease .5s both}
+body.da-blur .dash-blk>.card,body.da-blur .page-inner>.card{animation:daBlur .8s ease both}
+body.da-blur .card svg rect,body.da-blur .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daRise .9s cubic-bezier(.2,.8,.2,1) .3s both}
+body.da-blur .card i[style*="width"],body.da-blur .sd-grow{transform-origin:right center;animation:daBlur .9s ease .4s both}
+body.da-blur .card svg,body.da-blur .sd-dc,body.da-blur .sd-cw,body.da-blur .ic-sum{animation:daBlur 1s ease .4s both}
+body.da-pulse .dash-blk>.card,body.da-pulse .page-inner>.card{animation:daPulse .7s ease both}
+body.da-pulse .card svg rect,body.da-pulse .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daY .6s ease .2s both,daGlow 1.4s ease .9s}
+body.da-pulse .card i[style*="width"],body.da-pulse .sd-grow{transform-origin:right center;animation:daX .8s ease .3s both,daGlow 1.4s ease 1s}
+body.da-pulse .card svg,body.da-pulse .sd-dc,body.da-pulse .sd-cw,body.da-pulse .ic-sum{animation:daPulse .7s ease .2s both}
+body.da-wave .dash-blk>.card,body.da-wave .page-inner>.card{animation:daUp .5s ease both}
+body.da-wave .card svg rect,body.da-wave .gb-board [style*="height:"]{transform-box:fill-box;transform-origin:50% 100%;animation:daWaveY 1.1s cubic-bezier(.3,1.4,.5,1) both}
+body.da-wave .card i[style*="width"],body.da-wave .sd-grow{transform-origin:right center;animation:daWaveX 1.2s cubic-bezier(.3,1.2,.5,1) both}
+body.da-wave .card svg,body.da-wave .sd-dc,body.da-wave .sd-cw,body.da-wave .ic-sum{animation:daPop .8s ease both}
+body.da-wave .card svg rect:nth-of-type(1){animation-delay:0.10s}
+body.da-wave .card svg rect:nth-of-type(2){animation-delay:0.20s}
+body.da-wave .card svg rect:nth-of-type(3){animation-delay:0.30s}
+body.da-wave .card svg rect:nth-of-type(4){animation-delay:0.40s}
+body.da-wave .card svg rect:nth-of-type(5){animation-delay:0.50s}
+body.da-wave .card svg rect:nth-of-type(6){animation-delay:0.60s}
+body.da-wave .card svg rect:nth-of-type(7){animation-delay:0.70s}
+body.da-wave .card svg rect:nth-of-type(8){animation-delay:0.80s}
+}
