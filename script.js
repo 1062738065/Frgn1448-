@@ -546,8 +546,8 @@ const SECTION_FIELD_SCHEMAS = {
       { id: "hijriYearTo", type: "select", label: "إلى العام (اختياري — لتقرير يمتد أكثر من عام)", options: HIJRI_YEARS, visibleWhen: { field: "periodType", notEmpty: true } },
       { id: "month", type: "select", label: "الشهر", options: MONTHS, visibleWhen: { field: "periodType", equals: "شهري" } },
       { id: "term", type: "expandableSelect", label: "الفصل", baseOptions: TERM_OPTIONS_BASE, customKey: "customTerms", otherLabel: "أخرى", placeholder: "اختاري الفصل", visibleWhen: { field: "periodType", equals: "فصلي" } },
-      { id: "preparerName", type: "text", label: "الاسم", required: true, placeholder: "اسم معدة التقرير", subheadBefore: "بيانات معدة التقرير" },
-      { id: "preparerTitle", type: "text", label: "المسمى الوظيفي", required: true, placeholder: "المسمى الوظيفي" },
+      { id: "preparerName", type: "text", label: "الاسم", required: true, placeholder: "اسم معدة التقرير", subheadBefore: "بيانات معدة التقرير", rowGroup: "prep" },
+      { id: "preparerTitle", type: "text", label: "المسمى الوظيفي", required: true, placeholder: "المسمى الوظيفي", rowGroup: "prep" },
       { id: "managerName", type: "text", label: "اسم الرئيسة المباشرة", required: true, placeholder: "اسم الرئيسة المباشرة" },
     ],
   },
@@ -14303,8 +14303,8 @@ function preparersNames(o) { return preparersAll(o).map((x) => String(x.name).tr
 function preparersLine(o) { return preparersAll(o).map((x) => String(x.name).trim() + (String(x.title || "").trim() ? " — " + String(x.title).trim() : "")).join("، "); }
 function extraPreparersHtml(dd) {
   const list = Array.isArray(dd.preparers) ? dd.preparers : [];
-  const rows = list.map((it, i) => `<div class="repeat-item" style="margin:10px 0;padding:12px;border:1px solid #ecd9df;border-radius:14px;background:#fdf9f8"><div class="repeat-item-head"><span class="repeat-item-title">معدة أخرى ${i + 1}</span>${removeBtn("preparers", it.id)}</div><div style="margin-top:8px">${fieldWrap("الاسم", inp("preparers", it.id, "name", it.name, "اسم المعدة"))}</div><div style="margin-top:8px">${fieldWrap("المسمى الوظيفي", inp("preparers", it.id, "title", it.title, "المسمى الوظيفي"))}</div></div>`).join("");
-  return `${rows}<button type="button" class="pill-btn pill-ghost" style="margin:6px 0 4px" data-action="add-item" data-arr="preparers">+ إضافة معدة أخرى</button>`;
+  const rows = list.map((it) => `<div class="row-flex" style="position:relative">${fieldWrap("الاسم", inp("preparers", it.id, "name", it.name, "اسم المعدة"))}${fieldWrap("المسمى الوظيفي", inp("preparers", it.id, "title", it.title, "المسمى الوظيفي"))}<div style="position:absolute;left:0;top:-4px">${removeBtn("preparers", it.id)}</div></div>`).join("");
+  return `${rows}<button type="button" class="pill-btn pill-ghost" style="margin:4px 0 16px" data-action="add-item" data-arr="preparers">+ إضافة معدة أخرى</button>`;
 }
 function removeBtn(arr, id) { return `<button type="button" class="icon-remove" data-action="remove-item" data-arr="${esc(arr)}" data-id="${esc(id)}">${iconX(12, DANGER)}</button>`; }
 
