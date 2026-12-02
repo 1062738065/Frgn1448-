@@ -14298,6 +14298,14 @@ function radioSub(arr, id, subarr, subid, field, value, options) {
   ).join("")}</div>`;
 }
 function readonlyBox(text) { return `<div class="readonly-box">${esc(text)}</div>`; }
+function preparersAll(o) { o = o || {}; return [{ name: o.preparerName || "", title: o.preparerTitle || "" }].concat(Array.isArray(o.preparers) ? o.preparers : []).filter((x) => String((x && x.name) || "").trim()); }
+function preparersNames(o) { return preparersAll(o).map((x) => String(x.name).trim()).join("، "); }
+function preparersLine(o) { return preparersAll(o).map((x) => String(x.name).trim() + (String(x.title || "").trim() ? " — " + String(x.title).trim() : "")).join("، "); }
+function extraPreparersHtml(dd) {
+  const list = Array.isArray(dd.preparers) ? dd.preparers : [];
+  const rows = list.map((it, i) => `<div class="repeat-item" style="margin:10px 0;padding:12px;border:1px solid #ecd9df;border-radius:14px;background:#fdf9f8"><div class="repeat-item-head"><span class="repeat-item-title">معدة أخرى ${i + 1}</span>${removeBtn("preparers", it.id)}</div><div style="margin-top:8px">${fieldWrap("الاسم", inp("preparers", it.id, "name", it.name, "اسم المعدة"))}</div><div style="margin-top:8px">${fieldWrap("المسمى الوظيفي", inp("preparers", it.id, "title", it.title, "المسمى الوظيفي"))}</div></div>`).join("");
+  return `${rows}<button type="button" class="pill-btn pill-ghost" style="margin:6px 0 4px" data-action="add-item" data-arr="preparers">+ إضافة معدة أخرى</button>`;
+}
 function removeBtn(arr, id) { return `<button type="button" class="icon-remove" data-action="remove-item" data-arr="${esc(arr)}" data-id="${esc(id)}">${iconX(12, DANGER)}</button>`; }
 
 
@@ -14724,7 +14732,7 @@ function persistSection(sectionId, data, status) {
   if (sectionId === "basic") {
     updatedShared = { ...updatedShared, reportingEntityType: data.reportingEntityType || "", entityName: data.entityName || "",
       periodType: data.periodType || "", hijriYear: data.hijriYear || "", hijriYearTo: data.hijriYearTo || "", month: data.month || "", term: data.term || "",
-      preparerName: data.preparerName || "", preparerTitle: data.preparerTitle || "", managerName: data.managerName || "" };
+      preparerName: data.preparerName || "", preparerTitle: data.preparerTitle || "", preparers: (Array.isArray(data.preparers) ? data.preparers : []).filter((x) => x && (String(x.name || "").trim() || String(x.title || "").trim())), managerName: data.managerName || "" };
     // تسمية التقرير تلقائيًا حسب نوع الفترة، بدل "تقرير 1، 2" العام — فقط
     // إذا كان الاسم لسا افتراضيًا (ما بدّلته الموظفة يدويًا).
     if (data.periodType && (current.label === "تقرير جديد" || /^تقرير \d+$/.test(current.label || ""))) {
@@ -14856,7 +14864,7 @@ function sectionEditorHtml(unit, report) {
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px;"><div style="display:inline-flex;flex-wrap:wrap;gap:6px;background:#fdfbfa;border:1px solid ${BORDER};border-radius:999px;padding:4px 11px;font-size:11px;color:${SUBTLE}">
       ${shared.periodType ? `<span>الفترة: <strong style="color:${INK}">${esc(shared.periodType)}</strong></span>` : ""}
       ${shared.hijriYear ? `<span>· العام: <strong style="color:${INK}">${esc(shared.hijriYear)}${shared.hijriYearTo && shared.hijriYearTo !== shared.hijriYear ? " – " + esc(shared.hijriYearTo) : ""}</strong></span>` : ""}
-      ${shared.preparerName ? `<span>· أعدّته: <strong style="color:${INK}">${esc(shared.preparerName)}</strong></span>` : ""}
+      ${shared.preparerName ? `<span>· أعدّته: <strong style="color:${INK}">${esc(preparersNames(shared))}</strong></span>` : ""}
     </div>${impBtn}</div>` : "";
 
   const fieldsHtml = renderSectionFields(section, d, unit, report) + (section.id === "review" ? "" : shapeBlocksEditorHtml(S.sectionDraft || d, section.id)) + (S.ui.shpOpen ? shapePickerHtml() : "") + (S.ui.moreProg ? `<div class="no-print" style="position:fixed;inset:0;background:rgba(40,20,30,.45);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px;"><div style="background:#fff;border-radius:18px;padding:22px;width:min(420px,100%);text-align:center;"><div style="font-size:17px;font-weight:800;color:#6b2337;margin-bottom:6px;">هل يوجد عمل أو برنامج آخر؟</div><div class="hint" style="margin-bottom:16px;">إن وُجد، نفتح لك عملًا جديدًا لتعبئته بنفس الخطوات.</div><div style="display:flex;gap:8px;"><button type="button" class="next-btn" style="flex:1;" data-action="mp-more">نعم، أضيف عملًا آخر</button><button type="button" class="pill-btn pill-ghost" style="flex:1;" data-action="mp-no">لا، التالي</button></div></div></div>` : "");
@@ -14984,7 +14992,7 @@ function basicSectionHtml(d, unit) {
     ${entityBox}
     ${renderSchemaFixedHtml({ fields: fieldsBefore.filter((f) => f.id === "officeName") }, dd, { decorators: { officeName: officeNameDecorator } })}
     ${fieldWrap("اسم الوحدة", readonlyBox(unit.name) + noteHtml)}
-    ${renderSchemaFixedHtml({ fields: fieldsAfter }, dd)}
+    ${renderSchemaFixedHtml({ fields: fieldsAfter }, dd, { decorators: { preparerTitle: (v, d2) => extraPreparersHtml(d2) } })}
   `;
 }
 
@@ -16757,6 +16765,7 @@ function statsReportHtml(d) {
 
 /* =============================== Empty-item factories ========================= */
 const EMPTY_ITEM_FACTORY = {
+  preparers: () => ({ id: uid("prp"), name: "", title: "" }),
   statTables: () => ({ id: uid("st"), title: "", n1: "", n2: "", n3: "", unit: "", showPrev: "", showChg: "", pasteMode: "", pasteText: "", rows: [] }),
   programs: () => ({ id: uid("prog"), workType: "", name: "", goal: "", targetGroup: "", targetCount: "", actualBeneficiaries: "", countUnit: "", achievedCount: "", counts: [], startDate: "", endDate: "", location: "", deliveryMode: "", executingEntity: "", participatingEntities: "", responsiblePerson: "", executionStatus: "", completionPercent: "", attendeesCount: "", registeredCount: "", startCount: "", continuingCount: "", attendanceRate: "", continuationRate: "", approvedCost: "", actualCost: "", highlightResult: "" }),
   tools: () => ({ id: uid("tool"), toolType: "", name: "", purpose: "", relatedProgram: "", targetGroup: "", populationSize: "", sampleSize: "", respondentsCount: "", applicationDate: "", toolLink: "", resultsLink: "", resultQuality: "" }),
@@ -18713,7 +18722,7 @@ function reportCoverPageHtml(unit, report, dept, s, totalPages) {
     title: (s.coverTitle || "").trim() || report.label || "التقرير الدوري للأداء",
     sub: `${yearLabel}${d.startDate ? ` (${d.startDate} – ${d.endDate || "—"})` : ""}`,
     unitLine: `${dept ? dept.name + " — " : ""}${unit.name}`,
-    prepared: [`إعداد: ${d.preparerName || "—"}${d.preparerTitle ? " — " + d.preparerTitle : ""}`, `الرئيسة المباشرة: ${d.managerName || "—"}`],
+    prepared: [...(preparersAll(d).length ? ["إعداد:", ...preparersAll(d).map((x) => String(x.name).trim() + (String(x.title || "").trim() ? " - " + String(x.title).trim() : ""))] : ["إعداد: —"]), `الرئيسة المباشرة: ${d.managerName || "—"}`],
     unitId: unit && unit.id, total: totalPages,
   });
 }
@@ -18729,7 +18738,7 @@ function reportApprovalHtml(report, title, boxes, extra) {
       ${rptChSubHtml("approval")}
       <div class="rpt-chapter-body">
         ${textBlock("الخلاصة النهائية", (report.sections?.review?.data || {}).content)}
-        ${rptApprovalGridHtml(boxes || RPT_UNIT_APPROVAL, { "{المعدة}": d.preparerName || "—", "{الرئيسة}": d.managerName || "—" })}
+        ${rptApprovalGridHtml(boxes || RPT_UNIT_APPROVAL, { "{المعدة}": preparersNames(d) || "—", "{الرئيسة}": d.managerName || "—" })}
         ${extra || ""}
       </div>
     </section>`;
