@@ -8895,6 +8895,7 @@ function rptNormalize(s) {
   if (!s.charts || typeof s.charts !== "object" || Array.isArray(s.charts)) s.charts = {};
   if (s.breakEach) { s.perPage = 1; delete s.breakEach; } // إعداد قديم: «كل فصل بصفحة»
   s.perPage = Math.max(0, Math.min(6, Number(s.perPage) || 0));
+  if (!["paren", "num", "of"].includes(s.pageNum)) s.pageNum = "paren";
   RPT_NUM_KEYS.forEach((k) => { if (k !== "year" && k !== "perPage") s[k] = Number(s[k]) || RPT_COMMON_DEFAULTS[k]; });
   if (!rptSizeOf(s.size)) s.size = "A4";
   ["customCharts", "customChapters"].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
@@ -9052,7 +9053,23 @@ function rptAutoApplyColors(url) {
   });
 }
 function rptZ(v) { return ["0.9", "1", "1.12"].indexOf(String(v)) >= 0 ? String(v) : "1"; }
+function rptThead(html) {
+  try {
+    if (typeof html !== "string" || html.indexOf("<table") < 0) return html;
+    const t = document.createElement("template"); t.innerHTML = html;
+    t.content.querySelectorAll("table").forEach((tb) => {
+      if (tb.tHead) return;
+      const body = tb.tBodies[0]; if (!body) return;
+      const rows = [];
+      for (const r of Array.from(body.rows)) { const cells = Array.from(r.cells); if (cells.length && cells.every((c) => c.tagName === "TH")) rows.push(r); else break; }
+      if (!rows.length || rows.length === body.rows.length) return;
+      const th = document.createElement("thead"); rows.forEach((r) => th.appendChild(r)); tb.insertBefore(th, body);
+    });
+    return t.innerHTML;
+  } catch (e) { return html; }
+}
 function rptWrap(s, inner, isPreview) {
+  inner = rptThead(inner);
   const [w, h] = rptPageDims(s);
   const [t, b, r, l] = rptMargins(s);
   const main = /^#[0-9a-fA-F]{6}$/.test(s.mainColor) ? s.mainColor : "#6b2337";
@@ -9101,7 +9118,7 @@ function rptUnitSettings(unit) {
   const out = ul.bg && RPT_DATA_IMG_RE.test(ul.bg) ? { ...s, bgImage: ul.bg } : { ...s };
   if (ul.orient === "portrait" || ul.orient === "landscape") out.orient = ul.orient;
   if (ul.margin && (RPT_MARGINS[ul.margin] || ul.margin === "custom")) { out.margin = ul.margin; if (ul.margin === "custom") ["mt", "mb", "mr", "ml"].forEach((k) => { out[k] = Number(ul[k]) || 0; }); }
-  if (["none", "paren", "num", "of"].includes(ul.pageNum)) out.pageNum = ul.pageNum;
+  if (["paren", "num", "of"].includes(ul.pageNum)) out.pageNum = ul.pageNum;
   return out;
 }
 function rptBgSize(s) { return s && s.bgFit === "cover" ? "cover" : "100% 100%"; }
@@ -10136,7 +10153,7 @@ function rmTplHtml() {
     rmFieldHtml("حجم الشرح والتفاصيل", rmPills("sizeBody", rptZ(d.sizeBody), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "الجمل الشارحة والنصوص تحت العناوين وبطاقات التفاصيل") +
     rmFieldHtml("حجم الكلام داخل الجداول", rmPills("tableFs", String(Number(d.tableFs) || 12), [["10", "١٠"], ["11", "١١"], ["12", "١٢"], ["13", "١٣"], ["14", "١٤"]])) +
     `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--rose,#6b2337)">إضافة خط من Google Fonts</summary><div class="rm-row" style="margin-top:8px"><input type="text" class="input" id="rm-font-new" placeholder="اسم الخط بالإنجليزي، مثل: Lalezar" style="width:230px;" dir="ltr" />${pillBtn("إضافة خط", { variant: "ghost", icon: iconPlus(14, INK), action: "rm-font-add" })}</div></details>`;
-  const page = rmFieldHtml("حجم الصفحة", rmPills("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmPills("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]]));
+  const page = rmFieldHtml("حجم الصفحة", rmPills("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmPills("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]])) + rmFieldHtml("ترقيم الصفحات (يظهر دائمًا)", rmPills("pageNum", d.pageNum, [["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]));
   return `<div class="card" style="margin-bottom:12px;"><div class="hint">هنا فقط ما يتغيّر في التقرير؛ الباقي ثابت على وضعه المعتمد. ${st.saved ? "✓ تم الحفظ" : "يُحفظ تلقائيًا"}</div></div>` +
     pageTplCardHtml(true) + `<div class="card" style="padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><div style="font-size:12.5px;color:var(--ink-soft,#6b6168);">رجوع الألوان والخلفية والكليشة كما كانت قبل رفع الصورة</div><button type="button" class="btn ghost" data-action="tpl-colors-only" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة ألوان التقرير فقط (تبقى الكليشة)</button><button type="button" class="btn ghost" data-action="tpl-colors-reset" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة الألوان والخلفية</button></div>` + card("٢) الخطوط", fonts) + card("٣) الصفحة", page) + card("٤) شكل الجداول", rmFieldHtml("حدود الجداول", rmPills("tableBorders", d.tableBorders || "rows", [["rows", "خطوط بين الصفوف"], ["grid", "شبكة كاملة"], ["none", "بدون"]])) + rmFieldHtml("تلوين الصفوف", rmToggle("zebra", "بالتناوب", d.zebra)) + `<div class="hint">الكلام داخل الجداول في الوسط، ورأس الجدول أسود على وردي فاتح، وألوان الجداول والرسوم تتبع الكليشة أو الخلفية.</div>`);
 }

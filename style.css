@@ -2187,3 +2187,12 @@ body.da-wave .card svg rect:nth-of-type(8){animation-delay:0.80s}
 /* b239 توسيط الكلام داخل كل جداول التقرير */
 html body .rpt-wrap table.shp-tbl:not(#z) :is(th,td),html body .rpt-wrap table.rg-rtb:not(#z) :is(th,td),html body .rpt-wrap table.cm-t:not(#z) :is(th,td),html body .rpt-wrap table.sd-tbl:not(#z) :is(th,td),html body .rpt-wrap table.rpt-tbl:not(#z) :is(th,td),html body .rpt-wrap table.rpt-gtable:not(#z) :is(th,td),html body .rpt-wrap table.rpt-evx:not(#z) :is(th,td),html body .rpt-wrap table.ic-tb:not(#z) :is(th,td),html body .rpt-wrap table.arc-tbl:not(#z) :is(th,td),html body .rpt-wrap table.kpi-t:not(#z) :is(th,td),html body .rpt-wrap table.prs-table:not(#z) :is(th,td){text-align:var(--rpt-td-align,center)!important;text-align-last:auto}
 html body .rpt-wrap table.shp-tbl:not(#z) th,html body .rpt-wrap table.rg-rtb:not(#z) th,html body .rpt-wrap table.cm-t:not(#z) th,html body .rpt-wrap table.sd-tbl:not(#z) th,html body .rpt-wrap table.rpt-tbl:not(#z) th,html body .rpt-wrap table.rpt-gtable:not(#z) th,html body .rpt-wrap table.rpt-evx:not(#z) th,html body .rpt-wrap table.ic-tb:not(#z) th,html body .rpt-wrap table.arc-tbl:not(#z) th,html body .rpt-wrap table.kpi-t:not(#z) th,html body .rpt-wrap table.prs-table:not(#z) th{text-align:var(--rpt-th-align,center)!important}
+
+/* b243 الجداول لا تتقطع، ورأس الجدول يتكرر في الصفحات التابعة */
+@media print{
+  .rpt-wrap table{break-inside:auto;page-break-inside:auto}
+  .rpt-wrap thead{display:table-header-group}
+  .rpt-wrap tfoot{display:table-footer-group}
+  .rpt-wrap table tr{break-inside:avoid;page-break-inside:avoid}
+  .rpt-wrap table th,.rpt-wrap table td{break-inside:avoid}
+}
