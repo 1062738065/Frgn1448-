@@ -459,7 +459,7 @@ table.prs-table td { padding: 8px 10px; border-top: 1px solid var(--border); }
   .sidebar, .phase-sidebar, .mobile-menu-toggle { display: none !important; }
   .rpt-wrap { background: #fff !important; padding: 0 !important; }
   .a4-page {
-    box-shadow: none !important; margin: 0 !important; width: auto !important; min-height: 100vh;
+    box-shadow: none !important; margin: 0 !important; width: auto !important; min-height: 295mm;
     padding: var(--rpt-mt, 16mm) var(--rpt-mr, 14mm) var(--rpt-mb, 18mm) var(--rpt-ml, 14mm) !important; break-after: page;
   }
   .a4-page.has-spine { padding-right: calc(var(--rpt-mr, 14mm) + 2mm) !important; }
@@ -599,7 +599,7 @@ table.prs-table td { padding: 8px 10px; border-top: 1px solid var(--border); }
 
 /* ===== العرض الكامل الجديد (v5): أرقام الفصول بدوائر، عناوين كبيرة، بطاقات وردية، خلفية ناعمة — القديم يرجع بـ oldLook ===== */
 .rpt-v5 { counter-reset: chap; }
-.rpt-v5 .a4-page { background-image: radial-gradient(ellipse at 0% 0%, rgba(232,196,196,.32), transparent 38%), radial-gradient(ellipse at 100% 100%, rgba(232,196,196,.30), transparent 36%); box-shadow: 0 1px 3px rgba(107,35,55,.05), 0 16px 40px rgba(107,35,55,.08); }
+.rpt-v5 .a4-page { background-image: radial-gradient(ellipse at 0% 0%, rgba(232,196,196,.32), rgba(232,196,196,0) 38%), radial-gradient(ellipse at 100% 100%, rgba(232,196,196,.30), rgba(232,196,196,0) 36%); box-shadow: 0 1px 3px rgba(107,35,55,.05), 0 16px 40px rgba(107,35,55,.08); }
 .rpt-v5 .a4-page.has-spine { padding-right: var(--rpt-mr, 15mm); }
 .rpt-v5 .rpt-spine { display: none; }
 .rpt-v5 .rpt-runhead { border-bottom: 1px solid rgba(107,35,55,.14); font-size: 10px; padding-bottom: 10px; margin-bottom: 18px; }
@@ -923,7 +923,7 @@ table.prs-table td { padding: 8px 10px; border-top: 1px solid var(--border); }
 /* العناوين والفواصل */
 .rpt-v5 .rpt-chapter-sub{color:#898781}
 .rpt-v5 .rpt-subheading{display:flex;align-items:center;gap:8px}
-.rpt-v5 .rpt-subheading::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#e7dccb,transparent)}
+.rpt-v5 .rpt-subheading::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#e7dccb,rgba(231,220,203,0))}
 /* لوحة المعلومات: بطاقات موحّدة */
 .page-inner .card{border-radius:16px;border:1px solid #efe5e8}
 .page-inner .card>.prs-title:first-child{position:relative;padding-right:12px}
@@ -1301,7 +1301,7 @@ html body table.prs-table:not(#z) tbody tr:last-child td,html body table.rpt-gta
 .rpt-v6 .rpt-chapter-icon { width: 34px; height: 34px; border-radius: 9px; transform: rotate(45deg); box-shadow: none; flex: none; }
 .rpt-v6 .rpt-chapter-icon svg { width: 17px; height: 17px; transform: rotate(-45deg); }
 .rpt-v6 .rpt-chapter-title { font-family: 'Amiri', var(--rpt-font-title), serif; font-size: 27px; font-weight: 700; flex: none; }
-.rpt-v6 .rpt-chapter-head::after { content: ""; display: block; flex: 1; height: 1px; background: repeating-linear-gradient(90deg, #d8b8c1 0 4px, transparent 4px 8px); }
+.rpt-v6 .rpt-chapter-head::after { content: ""; display: block; flex: 1; height: 1px; background: repeating-linear-gradient(90deg, #d8b8c1 0 4px, rgba(216,184,193,0) 4px 8px); }
 .rpt-v6 .rpt-chapter-sub { color: #a9855a; }
 .rpt-v6 .rpt-subheading { font-family: 'Amiri', var(--rpt-font-heading), serif; font-size: 17px; color: var(--rpt-burgundy); }
 .rpt-v6 .stat-card, .rpt-v6 .rpt-chapter-body .card { border-radius: 14px; border: 1px solid #f0e2e6; box-shadow: 0 2px 8px rgba(140,47,74,.06); }
@@ -1337,7 +1337,7 @@ html body table.prs-table:not(#z) tbody tr:last-child td,html body table.rpt-gta
 .rpt-v6 .rpt-chapter-sub { text-align: center; margin: 0 0 12px; }
 .rpt-v6 .rpt-subheading { display: flex; align-items: center; gap: 9px; counter-increment: sub; }
 .rpt-v6 .rpt-subheading::before { content: counter(sub, arabic-indic); flex: none; width: 24px; height: 24px; border-radius: 7px; background: var(--rpt-burgundy); color: #fff; font-size: 12px; font-family: 'Reem Kufi', sans-serif; display: inline-flex; align-items: center; justify-content: center; transform: rotate(45deg); line-height: 1; }
-.rpt-v6 .rpt-subheading::after { content: ""; flex: 1; height: 1px; background: repeating-linear-gradient(90deg, #d8b8c1 0 4px, transparent 4px 8px); }
+.rpt-v6 .rpt-subheading::after { content: ""; flex: 1; height: 1px; background: repeating-linear-gradient(90deg, #d8b8c1 0 4px, rgba(216,184,193,0) 4px 8px); }
 .rpt-v6 .a4-page table th, .rpt-v6 .a4-page table thead td { background: #f3e4e8 !important; background-image: none !important; color: #6a1a25 !important; }
 /* اختيار عرض الفصل في التقرير: الكل / جدول / أرقام / رسم */
 [data-rv="table"] .rv-chart, [data-rv="table"] .rv-nums, [data-rv="table"] .stat-grid { display: none !important; }
@@ -1528,7 +1528,7 @@ body.sp-body{background:#f7f3f1}
 .rg-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,118px));gap:7px;padding:0 12px 10px}
 .rg-ph{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:1/1;background:var(--rpt-t1,#f0e4e8);display:block;box-shadow:0 2px 10px rgba(122,31,61,.12)}
 .rg-ph img{width:100%;height:100%;object-fit:cover;display:block}
-.rg-ph .cap{position:absolute;inset-inline:0;bottom:0;padding:14px 6px 5px;background:linear-gradient(transparent,rgba(43,14,24,.82));color:#fff;font-size:10px;font-weight:700;text-align:right}
+.rg-ph .cap{position:absolute;inset-inline:0;bottom:0;padding:14px 6px 5px;background:linear-gradient(rgba(43,14,24,0),rgba(43,14,24,.82));color:#fff;font-size:10px;font-weight:700;text-align:right}
 .rg-hint{font-size:11.5px;color:#8a7279}
 
 /* ضبط مطابق للنموذج */
@@ -2200,3 +2200,6 @@ html body .rpt-wrap table.shp-tbl:not(#z) th,html body .rpt-wrap table.rg-rtb:no
 /* b244 طباعة: ورق أبيض تحت صور الخلفية، وتثبيت ألوانها */
 .a4-page{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{.a4-page{background-color:#fff}}
+
+/* b258: الآيباد يطبع الشفاف داخل التدرجات أسود، ويحسب 100vh أطول من الورقة فينتج صفحات زائدة */
+@media print{.rpt-v5 .a4-page:not(.rpt-hasbg){background-image:none!important}}
