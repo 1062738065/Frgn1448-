@@ -459,7 +459,7 @@ table.prs-table td { padding: 8px 10px; border-top: 1px solid var(--border); }
   .sidebar, .phase-sidebar, .mobile-menu-toggle { display: none !important; }
   .rpt-wrap { background: #fff !important; padding: 0 !important; }
   .a4-page {
-    box-shadow: none !important; margin: 0 !important; width: auto !important; min-height: 295mm;
+    box-shadow: none !important; margin: 0 !important; width: auto !important; min-height: 268mm;
     padding: var(--rpt-mt, 16mm) var(--rpt-mr, 14mm) var(--rpt-mb, 18mm) var(--rpt-ml, 14mm) !important; break-after: page;
   }
   .a4-page.has-spine { padding-right: calc(var(--rpt-mr, 14mm) + 2mm) !important; }
