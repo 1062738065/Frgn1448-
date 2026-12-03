@@ -2214,3 +2214,8 @@ html body .rpt-wrap table.shp-tbl:not(#z) th,html body .rpt-wrap table.rg-rtb:no
 
 /* b265: إلغاء التدرج الوردي خلف الجداول والنص */
 .rpt-v5 .a4-page:not(.rpt-hasbg){background-image:none!important;background-color:#fff}
+
+/* b269: ظل أوضح تحت البطاقات والمربعات (شاشة + PDF + طباعة) */
+html body .a4-page :is(.stat-card, .rpt-jc, .pc-sbs-c, .rpt-pcs .rpt-pc, .rpt-chapter-body .card, .rpt-gscope, .rpt-an-block){box-shadow:0 1px 2px rgba(107,35,55,.14),0 5px 14px rgba(107,35,55,.18)!important}
+html body .a4-page .stat-grid .stat-card{box-shadow:0 1px 2px rgba(107,35,55,.14),0 4px 10px rgba(107,35,55,.16)!important}
+@media print{html body .a4-page :is(.stat-card, .rpt-jc, .pc-sbs-c, .rpt-pcs .rpt-pc, .rpt-chapter-body .card){box-shadow:0 1px 2px rgba(107,35,55,.16),0 4px 10px rgba(107,35,55,.2)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}

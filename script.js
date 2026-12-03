@@ -9781,10 +9781,10 @@ const PDF_Q = { high: ["عالية", 1.7, 0.88], mid: ["متوسطة", 1.35, 0.7
 function pdfQKey() { let k = ""; try { k = localStorage.getItem("rpt_pdfq") || ""; } catch (e) { /* تجاهل */ } return PDF_Q[k] ? k : "mid"; }
 function rptPrintTopBar(title, subtitle, pdfFinal) {
   const rd = pdfFinal && S.ui.pdfReady ? S.ui.pdfReady : null;
-  const readyBtn = rd ? `<a href="${rd.url}" download="${esc(rd.name)}" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#1f8a5b;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;">✓ تنزيل الملف (${rd.mb} م.ب) — اضغطي هنا</a>` : "";
+  const readyBtn = rd ? `<a href="${rd.url}" download="${esc(rd.name)}" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#1f8a5b;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;">✓ تنزيل الملف (${rd.mb} م.ب) — اضغطي هنا</a><a href="${rd.url}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#fff;color:#1f8a5b;border:2px solid #1f8a5b;font-weight:800;font-size:13.5px;text-decoration:none;">فتح للطباعة</a>` : "";
   const qSel = pdfFinal ? `<select class="input" data-pdfq="1" aria-label="جودة PDF" style="width:auto;min-height:44px;border-radius:999px;padding:0 12px;font-size:13px;">${Object.keys(PDF_Q).map((k) => `<option value="${k}"${pdfQKey() === k ? " selected" : ""}>جودة: ${PDF_Q[k][0]}</option>`).join("")}</select>` : "";
   const pdfBtn = pdfFinal ? readyBtn + qSel + pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF (A4)", { icon: iconDownload(15, "#fff"), action: "rpt-pdf-final" }) : "";
-  return `<div class="no-print">${topBarHtml({ title, subtitle, right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pdfBtn}${pillBtn("طباعة", { icon: iconDownload(15, "#fff"), action: "print-page" })}</div>` })}</div>`;
+  return `<div class="no-print">${topBarHtml({ title, subtitle, right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pdfBtn}${pillBtn(pdfFinal ? "طباعة مباشرة" : "طباعة", { variant: pdfFinal ? "ghost" : undefined, icon: iconDownload(15, pdfFinal ? "#6b2337" : "#fff"), action: "print-page" })}</div>` })}</div>`;
 }
 function renderCustomReport(id) {
   const s = rptSettings(id);
@@ -12588,6 +12588,56 @@ function pdfRowBest(cv, y0, y1) {
   return best;
 }
 // b268: القياس يتم على نسخة الصفحة التي يرسمها html2canvas نفسها (تختلف عن العنصر الأصلي بعدة بكسلات)
+// b269: ترقيم حقيقي — كل صفحة أطول من A4 تُقسَّم إلى صفحات A4 كاملة (عنوان الفصل ورأس الجدول يتكرران) بدل قصّ الصورة
+function rptPaginateHost(host, s) {
+  const LIM = 1123, FIX = /(^|\s)(rpt-runfoot|rpt-runfoot-img|rpt-wm|rpt-spine|rpt-runhead|rpt-runhead-img)(\s|$)/;
+  const KEEP = ".rpt-jc, .prs-avoid-break, .rpt-pc, figure, .rpt-stats, .stat-card, svg, img, .pc-achg > *, .rpt-an-block, .rpt-evx-w";
+  const HEAD = ".rpt-subheading, .rpt-pc-s, .rpt-chapter-head, h3, h4";
+  const fixed = (el) => FIX.test(el.getAttribute("class") || "");
+  const findSplit = (el, limitY) => {
+    for (const c of Array.from(el.children)) {
+      if (fixed(c) || /^(SCRIPT|STYLE)$/.test(c.tagName)) continue;
+      const r = c.getBoundingClientRect(); if (!r.height) continue;
+      if (r.bottom <= limitY + 0.5) continue;
+      if (r.top >= limitY - 6) return c;
+      const atomic = c.matches(KEEP) && r.height < LIM * 0.6;
+      if (!atomic && c.children.length) { const sub = findSplit(c, limitY); if (sub) return sub; }
+      return c;
+    }
+    return null;
+  };
+  const after = (n) => { const o = []; for (let x = n.nextSibling; x; x = x.nextSibling) o.push(x); return o; };
+  const splitAt = (P, h) => {
+    let moved = [h, ...after(h)], anc = h.parentElement;
+    while (anc && anc !== P) {
+      const c = anc.cloneNode(false);
+      if (anc.tagName === "TABLE") { ["colgroup", "thead"].forEach((t) => { const e = anc.querySelector(":scope > " + t); if (e && !moved.includes(e)) c.appendChild(e.cloneNode(true)); }); }
+      else if (anc.classList.contains("rpt-chapter")) { const hd = anc.querySelector(":scope > .rpt-chapter-head"); if (hd && !moved.includes(hd)) c.appendChild(hd.cloneNode(true)); }
+      moved.forEach((n) => c.appendChild(n));
+      moved = [c, ...after(anc)]; anc = anc.parentElement;
+    }
+    const np = P.cloneNode(false); let seen = false, put = false;
+    Array.from(P.children).forEach((ch) => {
+      if (fixed(ch)) { if (seen && !put) { moved.filter((n) => !fixed(n)).forEach((n) => np.appendChild(n)); put = true; } np.appendChild(ch.cloneNode(true)); }
+      else seen = true;
+    });
+    if (!put) moved.filter((n) => !fixed(n)).forEach((n) => np.appendChild(n));
+    P.after(np); return np;
+  };
+  let guard = 0;
+  Array.from(host.querySelectorAll(".a4-page")).forEach((P0) => {
+    let P = P0, loops = 0;
+    while (P && loops++ < 40 && guard++ < 400) {
+      const pr = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0;
+      const limitY = pr.top + LIM - pb;
+      let h = findSplit(P, limitY); if (!h) break;
+      for (let k = 0; k < 3; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && pv.matches(HEAD) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
+      if (h.getBoundingClientRect().top - pr.top < 230) break;
+      P = splitAt(P, h);
+    }
+  });
+  try { const all = Array.from(host.querySelectorAll(".a4-page")), total = all.length; all.forEach((pg, i) => { const nEl = pg.querySelector(".rpt-runfoot-num"); if (nEl) nEl.textContent = rptPageNumText(s, i + 1, total); }); } catch (e) { /* تجاهل */ }
+}
 function pdfGeomOf(page) {
   try {
     const pr = page.getBoundingClientRect(), pageH = pr.width * 297 / 210;
@@ -12663,6 +12713,7 @@ async function upFinalPdfBlob(hq) {
     await new Promise((r) => setTimeout(r, 400));
     try { pdfSafeColors(host); } catch (e) { /* تجاهل */ }
     try { linkifyReportView(); } catch (e) { /* تجاهل */ }
+    try { rptPaginateHost(host, s); } catch (e) { console.warn("paginate", e); }
     const lq = { list: [], ids: {} };
     const pages = Array.from(host.querySelectorAll(".a4-page"));
     const pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(document.createElement("div")).toPdf().get("pdf");
@@ -19366,6 +19417,7 @@ async function reportPdfBlob(unit, report, fast) {
     await new Promise((r) => setTimeout(r, 400));
     // كل صفحة A4 تُصوَّر وحدها: iOS يعطي صفحة بيضاء إذا كبر القماش (canvas) عن حدّه (~16 مليون بكسل)
     try { pdfSafeColors(host); } catch (e) { /* تجاهل */ }
+    try { rptPaginateHost(host, rptUnitSettings(unit)); } catch (e) { console.warn("paginate", e); }
     const lq = { list: [], ids: {} };
     const pages = Array.from(host.querySelectorAll(".a4-page"));
     let pdf = null;
