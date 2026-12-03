@@ -1876,7 +1876,7 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
 
 .pbq-flat .prs-title{display:none}
 /* b117: الغلاف يملأ الورقة عند الطباعة */
-@media print { .rpt-v5 .rpt-cover-v4 { min-height: 296mm !important; } }
+@media print { .rpt-v5 .rpt-cover-v4 { min-height: 268mm !important; } }
 
 /* b122: معاينة مباشرة للتقرير على الحاسب (شاشة عريضة فقط) */
 .rep-live { display: none; }

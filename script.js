@@ -9082,7 +9082,7 @@ function rptWrap(s, inner, isPreview) {
   if (s.bgImage && s.artMode !== "head" && s.artMode !== "none" && RPT_DATA_IMG_RE.test(s.bgImage)) vars += `--rpt-bg-img:url("${s.bgImage}");`;
   const cls = ["rpt-wrap", s.oldLook ? "" : "rpt-v5", (s.oldLook || s.look !== "v6") ? "" : "rpt-v6", s.zebra ? "rpt-zebra" : "", s.tableBorders === "grid" ? "rpt-tgrid" : s.tableBorders === "none" ? "rpt-tnone" : "", s.frame ? "rpt-frame" : "", vars.indexOf("--rpt-bg-img") !== -1 ? "rpt-bgimg" : ""].filter(Boolean).join(" ");
   ensureReportFontsLoaded();
-  const pageCss = (isPreview ? "" : `<style>@page{size:${w}mm ${h}mm;margin:0}</style>`) + `<style>.a4-page.rpt-hasbg{min-height:${h}mm}@media print{.a4-page.rpt-hasbg{min-height:100vh}}</style>`;
+  const pageCss = (isPreview ? "" : `<style>@page{size:${w}mm ${h}mm;margin:0}</style>`) + `<style>.a4-page.rpt-hasbg{min-height:${h}mm}@media print{.a4-page.rpt-hasbg{min-height:268mm}}</style>`;
   const _hx = /^#[0-9a-fA-F]{6}$/;
   if (_hx.test(s.tintBase)) vars += `--rpt-t0:${mixHex(s.tintBase, "#ffffff", 0.7)};--rpt-t1:${mixHex(s.tintBase, "#ffffff", 0.35)};--rpt-line:${mixHex(s.tintBase, "#ffffff", 0.1)};`;
   if (Array.isArray(s.palette) && s.palette.length >= 3 && s.palette.every((x) => _hx.test(x))) {
