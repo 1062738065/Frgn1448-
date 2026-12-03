@@ -2183,3 +2183,7 @@ body.da-wave .card svg rect:nth-of-type(8){animation-delay:0.80s}
 .rpt-wrap .rpt-chapter-title,.rpt-wrap .rg-rh{zoom:var(--rpt-zm,1)}
 .rpt-wrap .rpt-subheading{zoom:var(--rpt-zs,1)}
 .rpt-wrap .rpt-tbk-v,.rpt-wrap .rpt-tbk-l,.rpt-wrap .rpt-chapter-sub,.rpt-wrap .rpt-gl-t{zoom:var(--rpt-zb,1)}
+
+/* b239 توسيط الكلام داخل كل جداول التقرير */
+html body .rpt-wrap table.shp-tbl:not(#z) :is(th,td),html body .rpt-wrap table.rg-rtb:not(#z) :is(th,td),html body .rpt-wrap table.cm-t:not(#z) :is(th,td),html body .rpt-wrap table.sd-tbl:not(#z) :is(th,td),html body .rpt-wrap table.rpt-tbl:not(#z) :is(th,td),html body .rpt-wrap table.rpt-gtable:not(#z) :is(th,td),html body .rpt-wrap table.rpt-evx:not(#z) :is(th,td),html body .rpt-wrap table.ic-tb:not(#z) :is(th,td),html body .rpt-wrap table.arc-tbl:not(#z) :is(th,td),html body .rpt-wrap table.kpi-t:not(#z) :is(th,td),html body .rpt-wrap table.prs-table:not(#z) :is(th,td){text-align:var(--rpt-td-align,center)!important;text-align-last:auto}
+html body .rpt-wrap table.shp-tbl:not(#z) th,html body .rpt-wrap table.rg-rtb:not(#z) th,html body .rpt-wrap table.cm-t:not(#z) th,html body .rpt-wrap table.sd-tbl:not(#z) th,html body .rpt-wrap table.rpt-tbl:not(#z) th,html body .rpt-wrap table.rpt-gtable:not(#z) th,html body .rpt-wrap table.rpt-evx:not(#z) th,html body .rpt-wrap table.ic-tb:not(#z) th,html body .rpt-wrap table.arc-tbl:not(#z) th,html body .rpt-wrap table.kpi-t:not(#z) th,html body .rpt-wrap table.prs-table:not(#z) th{text-align:var(--rpt-th-align,center)!important}
