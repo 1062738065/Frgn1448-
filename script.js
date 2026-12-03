@@ -9773,10 +9773,13 @@ function aggReportDocHtml(s, data) {
     return cover + pages.map((p, i) => rptPageHtml(s, p, i + 1 + (hasCover ? 1 : 0), total)).join("");
   });
 }
+const PDF_Q = { high: ["عالية", 1.7, 0.88], mid: ["متوسطة", 1.35, 0.72], low: ["خفيفة", 1.0, 0.55] };
+function pdfQKey() { let k = ""; try { k = localStorage.getItem("rpt_pdfq") || ""; } catch (e) { /* تجاهل */ } return PDF_Q[k] ? k : "mid"; }
 function rptPrintTopBar(title, subtitle, pdfFinal) {
   const rd = pdfFinal && S.ui.pdfReady ? S.ui.pdfReady : null;
   const readyBtn = rd ? `<a href="${rd.url}" download="${esc(rd.name)}" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#1f8a5b;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;">✓ تنزيل الملف (${rd.mb} م.ب) — اضغطي هنا</a>` : "";
-  const pdfBtn = pdfFinal ? readyBtn + pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF (A4)", { icon: iconDownload(15, "#fff"), action: "rpt-pdf-final" }) : "";
+  const qSel = pdfFinal ? `<select class="input" data-pdfq="1" aria-label="جودة PDF" style="width:auto;min-height:44px;border-radius:999px;padding:0 12px;font-size:13px;">${Object.keys(PDF_Q).map((k) => `<option value="${k}"${pdfQKey() === k ? " selected" : ""}>جودة: ${PDF_Q[k][0]}</option>`).join("")}</select>` : "";
+  const pdfBtn = pdfFinal ? readyBtn + qSel + pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF (A4)", { icon: iconDownload(15, "#fff"), action: "rpt-pdf-final" }) : "";
   return `<div class="no-print">${topBarHtml({ title, subtitle, right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pdfBtn}${pillBtn("طباعة", { icon: iconDownload(15, "#fff"), action: "print-page" })}</div>` })}</div>`;
 }
 function renderCustomReport(id) {
@@ -12583,10 +12586,10 @@ async function upFinalPdfBlob(hq) {
     const h2c = await loadHtml2Canvas();
     for (let i = 0; i < pages.length; i++) {
       pages[i].style.margin = "0"; pages[i].style.boxShadow = "none";
-      const canvas = await window.html2canvas(pages[i], { scale: hq ? 1.3 : 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
+      const canvas = await window.html2canvas(pages[i], { scale: PDF_Q[pdfQKey()][1], useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
       if (hq) { const bt = document.querySelector('[data-action="rpt-pdf-final"]'); if (bt) { const tn = Array.from(bt.childNodes).reverse().find((n) => n.nodeType === 3 && n.textContent.trim()); const t = "صفحة " + (i + 1) + " من " + pages.length; if (tn) tn.textContent = t; else bt.append(t); } }
       if (i > 0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL("image/jpeg", hq ? 0.75 : 0.7), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / canvas.width));
+      pdf.addImage(canvas.toDataURL("image/jpeg", PDF_Q[pdfQKey()][2]), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / canvas.width));
       canvas.width = canvas.height = 0;
     }
     return pdf.output("blob");
@@ -19777,6 +19780,7 @@ function attachFormListeners() {
     }
     // إدارة التقارير: حقول التنسيق (نص/لون/خط/رقم) + صورة الخلفية
     if (el.dataset && el.dataset.rmhex && rmCanEdit()) { let h = String(el.value || "").trim(); if (h && h[0] !== "#") h = "#" + h; if (/^#[0-9a-fA-F]{3}$/.test(h)) h = "#" + h.slice(1).split("").map((x) => x + x).join(""); if (/^#[0-9a-fA-F]{6}$/.test(h)) { rmSetField(el.dataset.rmhex, h.toLowerCase()); S.ui.rm.saved = false; } render(); return; }
+    if (el.dataset && el.dataset.pdfq) { try { localStorage.setItem("rpt_pdfq", el.value); } catch (e) { /* تجاهل */ } return; }
     if (el.dataset && el.dataset.pgsel) { const dd = pgDraft(), k = el.dataset.pgsel; dd[k] = el.value; if (k === "margin" && RPT_MARGINS[el.value]) { const m = RPT_MARGINS[el.value]; dd.mt = m[0]; dd.mb = m[1]; dd.mr = m[2]; dd.ml = m[3]; } S.ui.pgMsg = ""; render(); return; }
     if (el.dataset && el.dataset.rm && rmCanEdit()) { rmSetField(el.dataset.rm, el.value); S.ui.rm.saved = false; render(); return; }
     if (el.id === "rm-bg-file" && rmCanEdit()) {
