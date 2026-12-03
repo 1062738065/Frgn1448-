@@ -12587,20 +12587,71 @@ function pdfRowBest(cv, y0, y1) {
   }
   return best;
 }
-function pdfPutCanvas(pdf, canvas, quality, first) {
+// b268: القياس يتم على نسخة الصفحة التي يرسمها html2canvas نفسها (تختلف عن العنصر الأصلي بعدة بكسلات)
+function pdfGeomOf(page) {
+  try {
+    const pr = page.getBoundingClientRect(), pageH = pr.width * 297 / 210;
+    const rc = (el) => { const r = el.getBoundingClientRect(); return [r.top - pr.top, r.bottom - pr.top]; };
+    const keep = Array.from(page.querySelectorAll(".rpt-jc, .prs-avoid-break, .rpt-pc, figure, .rpt-stats, .rg-scope > .rg-tw, .rpt-evx tr, .pc-achg > *")).map(rc).filter((r) => r[1] - r[0] < pageH * 0.95);
+    const cand = [];
+    page.querySelectorAll(".rpt-subheading, .rpt-jc, .prs-avoid-break, .rpt-pc, tr, figure, .rpt-stats, p, li, .rpt-chapter-head, .rg-tw, .rpt-an-block, .rpt-pc-s, .pc-sbs-c, .rpt-gscope").forEach((el) => { const r = rc(el); cand.push(r[0], r[1]); });
+    const br = cand.filter((y) => y > 30 && !keep.some((r) => y > r[0] + 2 && y < r[1] - 2)).sort((a, b) => a - b);
+    const links = [], ids = {};
+    page.querySelectorAll("[id]").forEach((el) => { if (el.id && ids[el.id] == null) ids[el.id] = rc(el)[0]; });
+    page.querySelectorAll("a[href]").forEach((a) => {
+      const h = a.getAttribute("href") || ""; const r = a.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
+      const o = { l: r.left - pr.left, t: r.top - pr.top, w: r.width, h: r.height };
+      if (/^(https?:|mailto:|tel:)/i.test(h)) { o.url = h; links.push(o); } else if (h[0] === "#" && h.length > 1) { try { o.tid = decodeURIComponent(h.slice(1)); } catch (e) { o.tid = h.slice(1); } links.push(o); }
+    });
+    return { w: pr.width, h: pr.height, br, links, ids };
+  } catch (e) { return null; }
+}
+function pdfPutCanvas(pdf, canvas, quality, first, brk) {
   const W = canvas.width, pageH = Math.round(W * 297 / 210);
-  if (canvas.height <= Math.round(pageH * 1.02)) { if (!first) pdf.addPage(); pdf.addImage(canvas.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / W)); return; }
-  let y = 0, fp = first;
+  if (canvas.height <= Math.round(pageH * 1.02)) { if (!first) pdf.addPage(); pdf.addImage(canvas.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / W)); return [{ pg: pdf.getNumberOfPages(), y0: 0, y1: canvas.height }]; }
+  let y = 0, fp = first; const out = [];
   while (y < canvas.height - 3) {
     let end = Math.min(canvas.height, y + pageH);
-    if (end < canvas.height) end = pdfRowBest(canvas, Math.max(y + Math.round(pageH * 0.6), end - Math.round(pageH * 0.3)), end);
+    if (end < canvas.height) {
+      const lim = end; let c = null;
+      if (brk && brk.length) for (let j = brk.length - 1; j >= 0; j--) { if (brk[j] <= lim && brk[j] >= y + pageH * 0.5) { c = brk[j]; break; } }
+      end = c != null ? Math.round(c) : pdfRowBest(canvas, Math.max(y + Math.round(pageH * 0.6), lim - Math.round(pageH * 0.3)), lim);
+    }
     const h = end - y, sl = document.createElement("canvas"); sl.width = W; sl.height = h;
     const sc = sl.getContext("2d"); sc.fillStyle = "#fff"; sc.fillRect(0, 0, W, h); sc.drawImage(canvas, 0, y, W, h, 0, 0, W, h);
     if (!fp) pdf.addPage(); fp = false;
-    pdf.addImage(sl.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, 210 * h / W); sl.width = sl.height = 0; y = end;
+    pdf.addImage(sl.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, 210 * h / W); sl.width = sl.height = 0; out.push({ pg: pdf.getNumberOfPages(), y0: y, y1: end }); y = end;
   }
+  return out;
 }
-function pdfCloneOnly(i) { return (doc) => { try { doc.querySelectorAll(".a4-page").forEach((el) => { if (el.getAttribute("data-pdfp") !== String(i)) el.remove(); }); const ap = doc.getElementById("app"); if (ap) ap.remove(); } catch (e) { /* تجاهل */ } }; }
+// b266: الروابط تبقى قابلة للنقر داخل الـ PDF (خارجية + قفزات داخلية للشواهد)، رغم أن الصفحات صور
+function pdfCollectLinks(g, canvas, slices, q) {
+  try {
+    if (!g) return;
+    const k = canvas.width / (g.w || 794), mm = 210 / canvas.width;
+    const locate = (top) => { const cy = top * k; return slices.find((s) => cy >= s.y0 && cy < s.y1) || slices[slices.length - 1]; };
+    Object.keys(g.ids).forEach((id) => { if (q.ids[id] == null) q.ids[id] = locate(g.ids[id]).pg; });
+    g.links.forEach((l) => {
+      const sl = locate(l.t + l.h / 2), x = l.l * k * mm, y = (l.t * k - sl.y0) * mm, w = l.w * k * mm, hh = l.h * k * mm;
+      if (y < 0 || y > 297) return;
+      const o = { pg: sl.pg, x, y, w, h: hh }; if (l.url) o.url = l.url; else o.tid = l.tid; q.list.push(o);
+    });
+  } catch (e) { /* الروابط لا تمنع إنشاء الملف */ }
+}
+function pdfApplyLinks(pdf, q) {
+  try {
+    const cur = pdf.getNumberOfPages();
+    q.list.forEach((l) => {
+      try {
+        pdf.setPage(l.pg);
+        if (l.url) pdf.link(l.x, l.y, l.w, l.h, { url: l.url });
+        else if (l.tid && q.ids[l.tid]) pdf.link(l.x, l.y, l.w, l.h, { pageNumber: q.ids[l.tid] });
+      } catch (e) { /* تجاهل */ }
+    });
+    pdf.setPage(cur);
+  } catch (e) { /* تجاهل */ }
+}
+function pdfCloneOnly(i, st) { return (doc) => { try { doc.querySelectorAll(".a4-page").forEach((el) => { if (el.getAttribute("data-pdfp") !== String(i)) el.remove(); }); const ap = doc.getElementById("app"); if (ap) ap.remove(); if (st) { const pg = doc.querySelector('.a4-page[data-pdfp="' + i + '"]'); if (pg) st.g = pdfGeomOf(pg); } } catch (e) { /* تجاهل */ } }; }
 async function upFinalPdfBlob(hq) {
   await loadHtml2Pdf();
   const s = rptSettings("final"), data = aggReportData(s);
@@ -12611,16 +12662,20 @@ async function upFinalPdfBlob(hq) {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
     await new Promise((r) => setTimeout(r, 400));
     try { pdfSafeColors(host); } catch (e) { /* تجاهل */ }
+    try { linkifyReportView(); } catch (e) { /* تجاهل */ }
+    const lq = { list: [], ids: {} };
     const pages = Array.from(host.querySelectorAll(".a4-page"));
     const pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(document.createElement("div")).toPdf().get("pdf");
     const h2c = await loadHtml2Canvas();
     for (let i = 0; i < pages.length; i++) {
       pages[i].style.margin = "0"; pages[i].style.boxShadow = "none"; pages[i].setAttribute("data-pdfp", String(i));
-      const canvas = await window.html2canvas(pages[i], { scale: PDF_Q[pdfQKey()][1], useCORS: true, backgroundColor: "#ffffff", windowWidth: 794, onclone: pdfCloneOnly(i) });
+      const geo = {}; const canvas = await window.html2canvas(pages[i], { scale: PDF_Q[pdfQKey()][1], useCORS: true, backgroundColor: "#ffffff", windowWidth: 794, onclone: pdfCloneOnly(i, geo) });
       if (hq) { const bt = document.querySelector('[data-action="rpt-pdf-final"]'); if (bt) { const tn = Array.from(bt.childNodes).reverse().find((n) => n.nodeType === 3 && n.textContent.trim()); const t = "صفحة " + (i + 1) + " من " + pages.length; if (tn) tn.textContent = t; else bt.append(t); } }
-      pdfPutCanvas(pdf, canvas, PDF_Q[pdfQKey()][2], i === 0 && pdf.getNumberOfPages() <= 1);
+      const sls = pdfPutCanvas(pdf, canvas, PDF_Q[pdfQKey()][2], i === 0 && pdf.getNumberOfPages() <= 1, geo.g ? geo.g.br.map((y) => y * (canvas.width / geo.g.w)) : []);
+      pdfCollectLinks(geo.g, canvas, sls, lq);
       canvas.width = canvas.height = 0;
     }
+    pdfApplyLinks(pdf, lq);
     return pdf.output("blob");
   } finally { outer.remove(); }
 }
@@ -19311,6 +19366,7 @@ async function reportPdfBlob(unit, report, fast) {
     await new Promise((r) => setTimeout(r, 400));
     // كل صفحة A4 تُصوَّر وحدها: iOS يعطي صفحة بيضاء إذا كبر القماش (canvas) عن حدّه (~16 مليون بكسل)
     try { pdfSafeColors(host); } catch (e) { /* تجاهل */ }
+    const lq = { list: [], ids: {} };
     const pages = Array.from(host.querySelectorAll(".a4-page"));
     let pdf = null;
     try { pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(document.createElement("div")).toPdf().get("pdf"); } catch (e) { pdf = null; }
@@ -19327,15 +19383,17 @@ async function reportPdfBlob(unit, report, fast) {
     for (let i = 0; i < pages.length; i++) {
       let canvas;
       pages[i].setAttribute("data-pdfp", String(i));
-      if (h2c) canvas = await window.html2canvas(pages[i], { scale: fast ? 1.35 : 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794, onclone: pdfCloneOnly(i) });
+      const geo = {}; if (h2c) canvas = await window.html2canvas(pages[i], { scale: fast ? 1.35 : 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794, onclone: pdfCloneOnly(i, geo) });
       else {
         pages.forEach((pg, j) => { pg.style.display = j === i ? "" : "none"; });
         canvas = await window.html2pdf().from(host).set({ html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 } }).toCanvas().get("canvas");
       }
-      pdfPutCanvas(pdf, canvas, fast ? 0.7 : 0.92, i === 0 && pdf.getNumberOfPages() <= 1);
+      const sls = pdfPutCanvas(pdf, canvas, fast ? 0.7 : 0.92, i === 0 && pdf.getNumberOfPages() <= 1, geo.g ? geo.g.br.map((y) => y * (canvas.width / geo.g.w)) : []);
+      pdfCollectLinks(geo.g, canvas, sls, lq);
       canvas.width = canvas.height = 0;
       await new Promise((r) => setTimeout(r, 30));
     }
+    pdfApplyLinks(pdf, lq);
     const blob = pdf.output("blob");
     return blob;
   } finally { outer.remove(); }

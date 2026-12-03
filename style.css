@@ -2211,3 +2211,6 @@ html body .rpt-wrap table.shp-tbl:not(#z) th,html body .rpt-wrap table.rg-rtb:no
 /* b264: جداول إحصائية الإنجاز اثنان جنب بعض */
 .pc-achg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:start}.pc-achg>*{min-width:0}
 @media (max-width:560px){.pc-achg{grid-template-columns:1fr}}
+
+/* b265: إلغاء التدرج الوردي خلف الجداول والنص */
+.rpt-v5 .a4-page:not(.rpt-hasbg){background-image:none!important;background-color:#fff}
