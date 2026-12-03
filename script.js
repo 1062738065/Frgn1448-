@@ -9695,6 +9695,32 @@ function aggUnitStylePages0(data) {
   });
   return out;
 }
+// يفصل «إحصائية الإنجاز» في صفحة مستقلة (عنوان الفصل يتكرر، وما بعده من فصول يتبعها)
+function rptSplitAch(html) {
+  try {
+    if (typeof html !== "string" || html.indexOf("إحصائية الإنجاز") < 0) return [html];
+    const t = document.createElement("template"); t.innerHTML = html;
+    const h = Array.from(t.content.querySelectorAll(".rpt-subheading")).find((x) => x.textContent.trim().startsWith("إحصائية الإنجاز"));
+    if (!h) return [html];
+    const chapter = h.closest(".rpt-chapter"); if (!chapter) return [html];
+    const head = chapter.querySelector(".rpt-chapter-head");
+    const heads = head && !head.contains(h) ? head.cloneNode(true) : null;
+    const after = (n) => { const o = []; for (let x = n.nextSibling; x; x = x.nextSibling) o.push(x); return o; };
+    let moved = [h, ...after(h)], anc = h.parentElement, res = null;
+    while (anc) {
+      const c = anc.cloneNode(false); moved.forEach((n) => c.appendChild(n));
+      if (anc === chapter) { res = c; break; }
+      moved = [c, ...after(anc)]; anc = anc.parentElement;
+    }
+    if (!res) return [html];
+    if (heads) res.insertBefore(heads, res.firstChild);
+    const rest = after(chapter); const second = document.createElement("div"); second.appendChild(res);
+    const third = document.createElement("div"); rest.forEach((n) => third.appendChild(n));
+    const first = document.createElement("div"); first.appendChild(t.content);
+    const out = [first.innerHTML, second.innerHTML]; if (third.innerHTML.trim()) out.push(third.innerHTML);
+    return out;
+  } catch (e) { return [html]; }
+}
 function aggReportDocHtml(s, data) {
   return rptWithCtx({ ...rptChartCtx(s), hiddenCols: s.hiddenCols }, () => {
     const chapters = rptOrdered(aggChapterDefs(s), s).filter((c) => !s.hidden[c.key] && !rptLevelHides(s, c.key) && (s.showEmpty || (c.custom ? aggCustomChapterRows(c.custom, data).length : aggChapterHasData(c.key, data))));
@@ -9713,6 +9739,7 @@ function aggReportDocHtml(s, data) {
       RPT_CTX.section = null;
       if (uStyle && !uDone && c.key === "summary") { uDone = true; try { aggUnitStylePages(data).forEach((h) => pages.push(h)); forceNew = true; } catch (e) { console.error(e); } }
     });
+    if (per === 1) { const np = []; pages.forEach((x, k) => { const parts = k === closingPage ? [x] : rptSplitAch(x); if (parts.length > 1 && closingPage > k) closingPage += parts.length - 1; parts.forEach((y) => np.push(y)); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
     const stBody = statsPageBodyHtml(s, data.flat || []);
     if (stBody) { const stH = execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody); if (closingPage >= 0) pages.splice(closingPage, 0, stH); else pages.push(stH); } // قبل صفحة الاعتماد
     if (s.chartsPage === true) { const cp = chartsSummaryPages(pages.join(""), s.chartsTitle || "الرسوم البيانية"); if (cp.length) { const ci = closingPage >= 0 ? pages.findIndex((x, k) => k > closingPage - 1 && /rpt-closing|اعتماد/.test("")) : -1; const at = closingPage >= 0 ? closingPage + (stBody ? 1 : 0) : pages.length; pages.splice(at, 0, ...cp); } }
@@ -9836,7 +9863,7 @@ function rmAutoSave() {
     const st = S.ui && S.ui.rm;
     if ((S.view !== "reports-manage" && S.view !== "site-settings") || !st || !st.draft || !rmCanEdit() || !rmDirty(st)) return;
     const dr = JSON.parse(JSON.stringify(st.draft)); rptSave(st.sel, dr);
-    if (S.view === "site-settings" && st.sel === "final") { const patch = {}; PG_KEYS.forEach((k) => { patch[k] = dr[k]; }); ["final", "unit"].concat(rptStore().custom.map((c) => c.id)).forEach((id) => { if (id === "final") return; const cur = rptSettings(id); if (cur) rptSave(id, { ...cur, ...patch }); }); }
+    if (S.view === "site-settings" && st.sel === "final") { const patch = {}; PG_KEYS.forEach((k) => { patch[k] = dr[k]; }); patch.perPage = dr.perPage; ["final", "unit"].concat(rptStore().custom.map((c) => c.id)).forEach((id) => { if (id === "final") return; const cur = rptSettings(id); if (cur) rptSave(id, { ...cur, ...patch }); }); }
     st.draft = null; st.saved = true; render();
   }, 700);
 }
@@ -10154,7 +10181,7 @@ function rmTplHtml() {
     rmFieldHtml("حجم الشرح والتفاصيل", rmPills("sizeBody", rptZ(d.sizeBody), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "الجمل الشارحة والنصوص تحت العناوين وبطاقات التفاصيل") +
     rmFieldHtml("حجم الكلام داخل الجداول", rmPills("tableFs", String(Number(d.tableFs) || 12), [["10", "١٠"], ["11", "١١"], ["12", "١٢"], ["13", "١٣"], ["14", "١٤"]])) +
     `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--rose,#6b2337)">إضافة خط من Google Fonts</summary><div class="rm-row" style="margin-top:8px"><input type="text" class="input" id="rm-font-new" placeholder="اسم الخط بالإنجليزي، مثل: Lalezar" style="width:230px;" dir="ltr" />${pillBtn("إضافة خط", { variant: "ghost", icon: iconPlus(14, INK), action: "rm-font-add" })}</div></details>`;
-  const page = rmFieldHtml("حجم الصفحة", rmPills("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmPills("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]])) + rmFieldHtml("ترتيب الأقسام في الصفحات", rmPills("perPage", String(d.perPage || 0), [["1", "كل قسم في صفحة"], ["2", "قسمان في الصفحة"], ["0", "متتابعة"]]), "للتقرير الإداري النهائي والتقارير المجمّعة.") + rmFieldHtml("ترقيم الصفحات (يظهر دائمًا)", rmPills("pageNum", d.pageNum, [["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]));
+  const page = rmFieldHtml("حجم الصفحة", rmPills("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmPills("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]])) + rmFieldHtml("ترتيب الأقسام في الصفحات", rmPills("perPage", String(d.perPage || 0), [["1", "كل قسم في صفحة"], ["2", "قسمان في الصفحة"], ["0", "متتابعة"]]), "يطبَّق على كل التقارير. وعند اختيار «كل قسم في صفحة» تأخذ «إحصائية الإنجاز (ماذا نعدّ؟)» صفحة مستقلة.") + rmFieldHtml("ترقيم الصفحات (يظهر دائمًا)", rmPills("pageNum", d.pageNum, [["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]));
   return `<div class="card" style="margin-bottom:12px;"><div class="hint">هنا فقط ما يتغيّر في التقرير؛ الباقي ثابت على وضعه المعتمد. ${st.saved ? "✓ تم الحفظ" : "يُحفظ تلقائيًا"}</div></div>` +
     pageTplCardHtml(true) + `<div class="card" style="padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><div style="font-size:12.5px;color:var(--ink-soft,#6b6168);">رجوع الألوان والخلفية والكليشة كما كانت قبل رفع الصورة</div><button type="button" class="btn ghost" data-action="tpl-colors-only" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة ألوان التقرير فقط (تبقى الكليشة)</button><button type="button" class="btn ghost" data-action="tpl-colors-reset" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة الألوان والخلفية</button></div>` + card("٢) الخطوط", fonts) + card("٣) الصفحة", page) + card("٤) شكل الجداول", rmFieldHtml("حدود الجداول", rmPills("tableBorders", d.tableBorders || "rows", [["rows", "خطوط بين الصفوف"], ["grid", "شبكة كاملة"], ["none", "بدون"]])) + rmFieldHtml("تلوين الصفوف", rmToggle("zebra", "بالتناوب", d.zebra)) + `<div class="hint">الكلام داخل الجداول في الوسط، ورأس الجدول أسود على وردي فاتح، وألوان الجداول والرسوم تتبع الكليشة أو الخلفية.</div>`);
 }
@@ -19035,6 +19062,7 @@ function fullReportOrPreviewBody(unit, report, afterPage, opts) {
       else if (c.group) { const gh = rpxGroupHtml(c, title, [{ unit, report }], false, null); pg.html += gh || rvApply(tvApply(rptGroupChapterHtml(c, rptIcon(c.icon), title, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key); pg.ids.push(...c.sections); inPage++; }
       else { pg.html += rpxApplyChapter(rvApply(tvApply(reportChapterHtml(rptIcon(c.icon), title, c.sections, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key), c.sections, [{ unit, report }]); pg.ids.push(...c.sections); inPage++; }
     });
+    if (per === 1 && !opts.capture) { const np = []; pages.forEach((x) => { const parts = x.appr ? [x.html] : rptSplitAch(x.html); parts.forEach((y, i) => np.push(i ? { html: y, ids: [], summary: false } : { ...x, html: y })); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
     const stBody = opts.capture ? "" : statsPageBodyHtml(s, [{ unit, report }]);
     if (stBody) { const stPg = { html: execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody), ids: [], summary: false }; const ai = pages.findIndex((p) => p.appr); if (ai >= 0) pages.splice(ai, 0, stPg); else pages.push(stPg); } // الإحصائيات قبل صفحة الاعتماد
     if (!opts.capture && s.chartsPage === true) { const cp = chartsSummaryPages(pages.map((x) => x.html).join(""), s.chartsTitle || "الرسوم البيانية"); if (cp.length) { const ai2 = pages.findIndex((p) => p.appr); const at = ai2 >= 0 ? ai2 : pages.length; pages.splice(at, 0, ...cp.map((h) => ({ html: h, ids: [], summary: false }))); } }
