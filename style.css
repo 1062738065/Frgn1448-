@@ -2196,3 +2196,7 @@ html body .rpt-wrap table.shp-tbl:not(#z) th,html body .rpt-wrap table.rg-rtb:no
   .rpt-wrap table tr{break-inside:avoid;page-break-inside:avoid}
   .rpt-wrap table th,.rpt-wrap table td{break-inside:avoid}
 }
+
+/* b244 طباعة: ورق أبيض تحت صور الخلفية، وتثبيت ألوانها */
+.a4-page{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media print{.a4-page{background-color:#fff}}

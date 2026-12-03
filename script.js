@@ -9127,7 +9127,7 @@ function rptCoverStyle(s, unitId) {
   const okb = (x) => (x && RPT_DATA_IMG_RE.test(x) ? x : "");
   const noBg = s.artMode === "head" || s.artMode === "none";
   const v = okb(ul.coverBg) || okb(s.coverBg) || (noBg ? "" : (okb(ul.bg) || okb(s.bgImage)));
-  return v ? ` class-hasbg style="background-image:url('${v}');background-size:${rptBgSize(s)};background-position:center;background-repeat:no-repeat;"` : "";
+  return v ? ` class-hasbg style="background-color:#fff;background-image:url('${v}');background-size:${rptBgSize(s)};background-position:center;background-repeat:no-repeat;"` : "";
 }
 function rptLetterhead(s) {
   const uid = RPT_CTX && RPT_CTX.unitId;
@@ -9142,7 +9142,7 @@ function rptPageHtml(s, inner, n, total) {
   const num = rptPageNumText(s, n, total);
   const footImg = lh.foot ? `<div class="rpt-runfoot-img" style="position:absolute;bottom:14mm;left:var(--rpt-ml,15mm);right:var(--rpt-mr,15mm);"><img src="${lh.foot}" alt="" style="display:block;width:100%;max-height:20mm;object-fit:contain;" /></div>` : "";
   const foot = footImg + ((s.showFoot && s.footText) || num ? `<div class="rpt-runfoot"><span>${s.showFoot ? esc(s.footText) : ""}</span><span class="rpt-runfoot-num">${num}</span><span></span></div>` : "");
-  return `<section class="a4-page${s.spine ? " has-spine" : ""}${lh.bg ? " rpt-hasbg" : ""}"${lh.bg ? ` style="background-image:url('${lh.bg}');background-size:${rptBgSize(s)};background-position:center;background-repeat:no-repeat;"` : ""}>${s.spine ? `<div class="rpt-spine"></div>` : ""}${s.watermark ? `<div class="rpt-wm" style="background-image:url('${ASSOCIATION_LOGO}')"></div>` : ""}${head}${inner}${foot}</section>`;
+  return `<section class="a4-page${s.spine ? " has-spine" : ""}${lh.bg ? " rpt-hasbg" : ""}"${lh.bg ? ` style="background-color:#fff;background-image:url('${lh.bg}');background-size:${rptBgSize(s)};background-position:center;background-repeat:no-repeat;"` : ""}>${s.spine ? `<div class="rpt-spine"></div>` : ""}${s.watermark ? `<div class="rpt-wm" style="background-image:url('${ASSOCIATION_LOGO}')"></div>` : ""}${head}${inner}${foot}</section>`;
 }
 
 /* ---- سياق الرسم: نوع الرسوم وألوانها وحجمها والأعمدة المخفية — يقرؤه svgBarChart/svgPieChart/reportTable ---- */
@@ -9729,8 +9729,9 @@ function aggReportDocHtml(s, data) {
     return cover + pages.map((p, i) => rptPageHtml(s, p, i + 1 + (hasCover ? 1 : 0), total)).join("");
   });
 }
-function rptPrintTopBar(title, subtitle) {
-  return `<div class="no-print">${topBarHtml({ title, subtitle, right: pillBtn("تحميل / طباعة", { icon: iconDownload(15, "#fff"), action: "print-page" }) })}</div>`;
+function rptPrintTopBar(title, subtitle, pdfFinal) {
+  const pdfBtn = pdfFinal ? pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF (A4)", { icon: iconDownload(15, "#fff"), action: "rpt-pdf-final" }) : "";
+  return `<div class="no-print">${topBarHtml({ title, subtitle, right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pdfBtn}${pillBtn("طباعة", { icon: iconDownload(15, "#fff"), action: "print-page" })}</div>` })}</div>`;
 }
 function renderCustomReport(id) {
   const s = rptSettings(id);
@@ -12389,7 +12390,7 @@ function renderExecutiveFinalReport() {
   const data = aggReportData(s);
   return `
   <div class="page-wrap"><div class="page-inner report">
-    ${rptPrintTopBar("التقرير الإداري النهائي", `${data.total} تقرير عبر ${data.unitCount} وحدة`)}
+    ${rptPrintTopBar("التقرير الإداري النهائي", `${data.total} تقرير عبر ${data.unitCount} وحدة`, true)}
     ${upFinalTopHtml()}
     ${upFinalHideDoc() ? "" : rptWrap(s, aggReportDocHtml(s, data))}
   </div></div>`;
@@ -12504,7 +12505,7 @@ function upFinalDecide(approve, note) {
   upSave((cur) => { if (!cur.final) return cur; return { ...cur, final: { ...cur.final, state: approve ? "approved" : "returned", note: approve ? "" : note, decidedAt: at, decidedBy: by } }; });
   if (approve) setTimeout(() => { upArchiveFinal().catch(() => {}); }, 600);
 }
-async function upFinalPdfBlob() {
+async function upFinalPdfBlob(hq) {
   await loadHtml2Pdf();
   const s = rptSettings("final"), data = aggReportData(s);
   const host = document.createElement("div"); host.style.cssText = "width:794px;background:#fff;direction:rtl;"; host.className = "rpt-pdf";
@@ -12518,9 +12519,9 @@ async function upFinalPdfBlob() {
     const h2c = await loadHtml2Canvas();
     for (let i = 0; i < pages.length; i++) {
       pages[i].style.margin = "0"; pages[i].style.boxShadow = "none";
-      const canvas = await window.html2canvas(pages[i], { scale: 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
+      const canvas = await window.html2canvas(pages[i], { scale: hq ? 2 : 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
       if (i > 0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL("image/jpeg", 0.7), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / canvas.width));
+      pdf.addImage(canvas.toDataURL("image/jpeg", hq ? 0.9 : 0.7), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / canvas.width));
       canvas.width = canvas.height = 0;
     }
     return pdf.output("blob");
@@ -20820,6 +20821,12 @@ function attachClickListener() {
       case "ar-run": archiveRun(S.currentUnitId, S.currentReportId); break;
       case "ar-retry": archiveRun(S.currentUnitId, S.currentReportId, [ds.t]); break;
       case "print-page": window.print(); break;
+      case "rpt-pdf-final": {
+        if (S.ui.pdfBusy) break;
+        S.ui.pdfBusy = true; render();
+        upFinalPdfBlob(true).then((b) => downloadBlob(b, "التقرير الإداري النهائي.pdf")).catch((e) => alert("تعذّر إنشاء PDF: " + (e && e.message || e))).finally(() => { S.ui.pdfBusy = false; render(); });
+        break;
+      }
       case "imp-open": S.ui.imp = { open: true, step: 1, type: "", sel: {}, keys: {}, cols: {}, mode: "append" }; render(); break;
       case "imp-close": if (e.target.closest("[data-stop]") && !e.target.closest("button[data-action=imp-close]")) break; S.ui.imp = null; render(); break;
       case "imp-type": S.ui.imp.type = ds.t || ""; render(); break;
