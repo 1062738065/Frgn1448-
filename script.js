@@ -9714,6 +9714,7 @@ function rptSplitAt(html, finder, newTitle) {
       moved = [c, ...after(anc)]; anc = anc.parentElement;
     }
     if (!res) return [html];
+    if (newTitle && h.classList && h.classList.contains("rpt-subheading") && h.textContent.trim() === newTitle) h.remove();
     if (heads) { if (newTitle) { const tt = heads.querySelector(".rpt-chapter-title"); if (tt) tt.textContent = newTitle; } res.insertBefore(heads, res.firstChild); }
     const rest = after(chapter); const second = document.createElement("div"); second.appendChild(res);
     const third = document.createElement("div"); rest.forEach((n) => third.appendChild(n));
@@ -9733,6 +9734,8 @@ function rptSplitPages(html) {
   if (html.indexOf("إحصاءات الأعمال والبرامج") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, pst, null));
   if (html.indexOf("إحصائية الإنجاز") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, ach, null));
   if (html.indexOf("الشواهد والمرفقات") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, ev, "الشواهد والمرفقات"));
+  const evSub = (root) => Array.from(root.querySelectorAll(".rpt-subheading")).find((x) => x.textContent.trim() === "الشواهد والمرفقات");
+  if (html.indexOf("الشواهد والمرفقات") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, evSub, "الشواهد والمرفقات"));
   return parts;
 }
 function aggReportDocHtml(s, data) {
@@ -9771,7 +9774,9 @@ function aggReportDocHtml(s, data) {
   });
 }
 function rptPrintTopBar(title, subtitle, pdfFinal) {
-  const pdfBtn = pdfFinal ? pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF (A4)", { icon: iconDownload(15, "#fff"), action: "rpt-pdf-final" }) : "";
+  const rd = pdfFinal && S.ui.pdfReady ? S.ui.pdfReady : null;
+  const readyBtn = rd ? `<a href="${rd.url}" download="${esc(rd.name)}" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#1f8a5b;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;">✓ تنزيل الملف (${rd.mb} م.ب) — اضغطي هنا</a>` : "";
+  const pdfBtn = pdfFinal ? readyBtn + pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF (A4)", { icon: iconDownload(15, "#fff"), action: "rpt-pdf-final" }) : "";
   return `<div class="no-print">${topBarHtml({ title, subtitle, right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pdfBtn}${pillBtn("طباعة", { icon: iconDownload(15, "#fff"), action: "print-page" })}</div>` })}</div>`;
 }
 function renderCustomReport(id) {
@@ -12578,10 +12583,10 @@ async function upFinalPdfBlob(hq) {
     const h2c = await loadHtml2Canvas();
     for (let i = 0; i < pages.length; i++) {
       pages[i].style.margin = "0"; pages[i].style.boxShadow = "none";
-      const canvas = await window.html2canvas(pages[i], { scale: hq ? 1.6 : 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
+      const canvas = await window.html2canvas(pages[i], { scale: hq ? 1.3 : 1.35, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
       if (hq) { const bt = document.querySelector('[data-action="rpt-pdf-final"]'); if (bt) { const tn = Array.from(bt.childNodes).reverse().find((n) => n.nodeType === 3 && n.textContent.trim()); const t = "صفحة " + (i + 1) + " من " + pages.length; if (tn) tn.textContent = t; else bt.append(t); } }
       if (i > 0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL("image/jpeg", hq ? 0.85 : 0.7), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / canvas.width));
+      pdf.addImage(canvas.toDataURL("image/jpeg", hq ? 0.75 : 0.7), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / canvas.width));
       canvas.width = canvas.height = 0;
     }
     return pdf.output("blob");
@@ -20898,7 +20903,7 @@ function attachClickListener() {
       case "rpt-pdf-final": {
         if (S.ui.pdfBusy) break;
         S.ui.pdfBusy = true; render();
-        upFinalPdfBlob(true).then((b) => downloadBlob(b, "التقرير الإداري النهائي.pdf")).catch((e) => alert("تعذّر إنشاء PDF: " + (e && e.message || e))).finally(() => { S.ui.pdfBusy = false; render(); });
+        upFinalPdfBlob(true).then((b) => { try { if (S.ui.pdfReady && S.ui.pdfReady.url) URL.revokeObjectURL(S.ui.pdfReady.url); } catch (e) { /* تجاهل */ } S.ui.pdfReady = { url: URL.createObjectURL(b), name: "التقرير الإداري النهائي.pdf", mb: (b.size / 1048576).toFixed(1) }; }).catch((e) => alert("تعذّر إنشاء PDF: " + (e && e.message || e))).finally(() => { S.ui.pdfBusy = false; render(); });
         break;
       }
       case "imp-open": S.ui.imp = { open: true, step: 1, type: "", sel: {}, keys: {}, cols: {}, mode: "append" }; render(); break;
