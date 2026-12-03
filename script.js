@@ -4524,7 +4524,7 @@ function v6ColsHtml(items) { // رسم الأعمدة الجديد: أعمدة �
   items = (items || []).filter((x) => x && Number(x.value) > 0 || (items || []).length);
   const mx = Math.max(1, ...items.map((x) => Number(x.value) || 0));
   if (!items.length || !items.some((x) => Number(x.value) > 0)) return "";
-  const pal = ["#8c2f4a", "#c4577a", "#d9b38c", "#a9afb6", "#e0c9ce", "#bfa98d"];
+  const pal = (RPT_CTX && RPT_CTX.palette && RPT_CTX.palette.length >= 3) ? [RPT_CTX.main || RPT_CTX.palette[0]].concat(RPT_CTX.palette).slice(0, 6) : ["#8c2f4a", "#c4577a", "#d9b38c", "#a9afb6", "#e0c9ce", "#bfa98d"];
   return `<div class="rv-chart" style="display:flex;align-items:flex-end;justify-content:space-around;gap:10px;background:#fff;border:1px solid #f0e2e6;border-radius:14px;padding:12px 14px 8px;margin:0 0 14px;break-inside:avoid;">${items.map((x, i) => { const v = Number(x.value) || 0, h = Math.max(6, Math.round(v / mx * 84)), c = pal[i % pal.length]; return `<div style="flex:1;text-align:center;min-width:0;"><div style="font-weight:800;font-size:12px;color:${c};">${arabicDigits(v)}</div><div style="height:${h}px;max-width:38px;margin:2px auto 4px;border-radius:8px 8px 3px 3px;background:linear-gradient(${mixHex(c, "#ffffff", 0.45)},${c});"></div><div style="font-size:10.5px;line-height:1.4;color:var(--rpt-gray);">${esc(x.label)}</div></div>`; }).join("")}</div>`;
 }
 function challTowersHtml(items) {
@@ -8366,29 +8366,29 @@ function imgDownscale(file, cb) {
   };
   rd.readAsDataURL(file);
 }
-function pageTplCardHtml() {
+function pageTplCardHtml(lite) {
   const d = pgDraft();
   const pills = (key, opts) => `<div style="display:flex;gap:6px;flex-wrap:wrap;">${opts.map(([v, l]) => { const on = d[key] === v; return `<button type="button" data-action="pg-set" data-key="${key}" data-val="${v}" style="font-family:inherit;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:${on ? "#fff" : INK};">${l}</button>`; }).join("")}</div>`;
   const tog = (key, label) => `<button type="button" data-action="pg-toggle" data-key="${key}" aria-pressed="${d[key] ? "true" : "false"}" style="font-family:inherit;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${d[key] ? GREEN : BORDER};background:${d[key] ? GREEN_BG : "#fff"};color:${d[key] ? GREEN : INK};">${d[key] ? "✓ " : ""}${label}</button>`;
   const txt = (key, ph) => `<input type="text" class="input" data-pg="${key}" value="${esc(d[key] || "")}" placeholder="${esc(ph)}" style="width:100%;" />`;
   const fld = (label, inner) => `<div style="margin-bottom:14px;"><div style="font-size:13px;font-weight:700;margin-bottom:6px;">${label}</div>${inner}</div>`;
   return `<div class="card" style="margin-bottom:16px;">
-    <div class="subhead" style="margin-top:0;">قالب الصفحة (لكل التقارير)</div>
-    <div class="hint" style="margin-bottom:14px;">اضبطي الشكل هنا ثم اضغطي «تطبيق على كل التقارير». يبقى لكل تقرير بعدها تعديله وحده من «تنسيق وإنشاء التقارير».</div>
+    <div class="subhead" style="margin-top:0;">${lite ? "١) الكليشة والخلفية" : "قالب الصفحة (لكل التقارير)"}</div>
+    <div class="hint" style="margin-bottom:14px;">${lite ? "ارفعي الكليشة أو الخلفية ثم اضغطي «تطبيق على كل التقارير»؛ ألوان الجداول وشريط النسب والرسوم تتغير تلقائيًا بحسبها." : "اضبطي الشكل هنا ثم اضغطي «تطبيق على كل التقارير». يبقى لكل تقرير بعدها تعديله وحده من «تنسيق وإنشاء التقارير»."}</div>
     <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;">
       <div style="flex:1 1 360px;min-width:0;">
         ${fld("رسم الصفحة (اختيار واحد)", pills("artMode", [["none", "بدون رسم"], ["head", "ترويسة (أعلى الصفحة)"], ["bg", "خلفية (خلف الكتابة)"]]) + `<div class="hint" style="margin-top:6px;">اختاري هل الرسم المرفوع ترويسة أو خلفية. الصورتان تبقيان محفوظتين، والمختار فقط يظهر في التقارير. إذا ما اخترتِ شيئًا يبقى الوضع كما كان.</div>`)}
-        ${fld("اتجاه الصفحة", pills("orient", [["portrait", "طولي"], ["landscape", "عرضي"]]))}
-        ${fld("الهوامش", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="50" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">لو الكليشة صورة كبيرة، كبّري الهامش الأعلى (مثلًا ٤٠) عشان المحتوى ما يغطيها.</div>` : ""))}
+        ${lite ? "" : fld("اتجاه الصفحة", pills("orient", [["portrait", "طولي"], ["landscape", "عرضي"]]))}
+        ${lite ? "" : fld("الهوامش", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="50" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">لو الكليشة صورة كبيرة، كبّري الهامش الأعلى (مثلًا ٤٠) عشان المحتوى ما يغطيها.</div>` : ""))}
         ${fld("الخلفية", `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><span style="font-size:12.5px;">لون</span><input type="color" data-pg="paper" value="${/^#[0-9a-fA-F]{6}$/.test(d.paper) ? esc(d.paper) : "#ffffff"}" style="width:56px;height:40px;border:1px solid ${BORDER};border-radius:10px;padding:2px;background:#fff;" /></div>${pgImgRow("pg-img-bg", d.bgImage, "pg-img-clear", "bgImage")}`, "اللون وحده، أو صورة تغطي الصفحة كاملة (وتتقدم على اللون). منفصلة عن الكليشة: استخدمي أحدهما أو الاثنين.")}
         ${fld("حجم صورة الخلفية", pills("bgFit", [["stretch", "تملأ الصفحة كاملة (الصورة كلها تظهر)"], ["cover", "تغطية بدون تمديد (قد يُقص جزء منها)"]]), "الصور المصمَّمة بمقاس A4 تناسب الخيار الأول.")}
         ${fld("خلفية الصفحة الأولى (الغلاف) — اختيارية", pgImgRow("pg-img-cover", d.coverBg, "pg-img-clear", "coverBg"), "إذا ما رفعتي شيئًا يأخذ الغلاف الخلفية العامة.")}
-        ${fld("زخارف", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${tog("watermark", "علامة مائية (الشعار)")}${tog("frame", "إطار حول الصفحة")}</div>`)}
-        ${fld("الترويسة (أعلى الصفحة)", `<div style="margin-bottom:8px;">${tog("showHead", d.showHead ? "ظاهرة" : "مخفية")}</div>${d.showHead ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">${txt("headRight", "يمين: اسم الجمعية")}${txt("headCenter", "وسط: نص اختياري")}${txt("headLeft", "يسار: اسم الإدارة")}</div><div style="margin-top:8px;">${tog("headLogo", "الشعار في الوسط")}</div>` : ""}`)}
+        ${lite ? "" : fld("زخارف", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${tog("watermark", "علامة مائية (الشعار)")}${tog("frame", "إطار حول الصفحة")}</div>`)}
+        ${lite ? "" : fld("الترويسة (أعلى الصفحة)", `<div style="margin-bottom:8px;">${tog("showHead", d.showHead ? "ظاهرة" : "مخفية")}</div>${d.showHead ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">${txt("headRight", "يمين: اسم الجمعية")}${txt("headCenter", "وسط: نص اختياري")}${txt("headLeft", "يسار: اسم الإدارة")}</div><div style="margin-top:8px;">${tog("headLogo", "الشعار في الوسط")}</div>` : ""}`)}
         ${fld("صورة الكليشة (ترويسة جاهزة بعرض الصفحة)", pgImgRow("pg-img-head", d.headImage, "pg-img-clear", "headImage"), "إذا رفعتي صورة تحل محل نص الترويسة. الأفضل عرضها ٢١٠ مم تقريبًا وارتفاعها أقل من ٣٠ مم.")}
         ${fld("صورة التذييل", pgImgRow("pg-img-foot", d.footImage, "pg-img-clear", "footImage"))}
-                ${fld("التذييل (أسفل الصفحة)", `<div style="margin-bottom:8px;">${tog("showFoot", d.showFoot ? "ظاهر" : "مخفي")}</div>${d.showFoot ? txt("footText", "مثال: سري — للاستخدام الداخلي") : ""}`)}
-        ${fld("ترقيم الصفحات", pills("pageNum", [["none", "بدون"], ["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]))}
+                ${lite ? "" : fld("التذييل (أسفل الصفحة)", `<div style="margin-bottom:8px;">${tog("showFoot", d.showFoot ? "ظاهر" : "مخفي")}</div>${d.showFoot ? txt("footText", "مثال: سري — للاستخدام الداخلي") : ""}`)}
+        ${lite ? "" : fld("ترقيم الصفحات", pills("pageNum", [["none", "بدون"], ["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]))}
       </div>
       <div style="flex:0 0 330px;max-width:100%;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:8px;text-align:center;">معاينة A4 (شكل تقريبي)</div><div id="pg-preview">${pgPreviewHtml()}</div></div>
     </div>
@@ -8719,7 +8719,7 @@ const RPT_FINAL_DEFAULTS = { ...RPT_COMMON_DEFAULTS, coverTitle: "التقرير
 const RPT_UNIT_DEFAULTS = { ...RPT_COMMON_DEFAULTS, fontTitle: "Cairo", pageNum: "paren", spine: true, perPage: 2 };
 const RPT_CUSTOM_DEFAULTS = { ...RPT_COMMON_DEFAULTS, name: "", scopeLevelId: "", periodKind: "all", year: "", coverSub: "", preparedBy: "" };
 // تنسيق مشترك بين كل التقارير (الباقي: الكليشة والخلفية والغلاف… لكل تقرير حسابه)
-const RPT_SHARED_KEYS = ["fontBody", "fontTitle", "fontHeading", "mainColor", "chapterBg", "thBg", "thColor", "chAlign", "cvAlign", "gThBg", "gThColor", "gTdBg", "gTgColor", "gAcColor", "gOk", "gWr", "gBad", "thAlign", "tdAlign", "numCenter", "tableBorders", "zebra", "tableFs", "fontScale", "size", "margin", "mt", "mb", "mr", "ml"];
+const RPT_SHARED_KEYS = ["palette", "tintBase", "sizeMain", "sizeSub", "sizeBody", "fontSub", "fontBody", "fontTitle", "fontHeading", "mainColor", "chapterBg", "thBg", "thColor", "chAlign", "cvAlign", "gThBg", "gThColor", "gTdBg", "gTgColor", "gAcColor", "gOk", "gWr", "gBad", "thAlign", "tdAlign", "numCenter", "tableBorders", "zebra", "tableFs", "fontScale", "size", "margin", "mt", "mb", "mr", "ml"];
 const RPT_DESIGN_KEYS = ["chartMain", "kpiPal", "orient", "paper", "bgImage", "artMode", "watermark", "frame", "spine", "showHead", "headRight", "headLogo", "headCenter", "headLeft", "showFoot", "footText", "pageNum"];
 const RPT_NUM_KEYS = ["mt", "mb", "mr", "ml", "limit", "tableFs", "year", "perPage"];
 // خانات الاعتماد (المسمى + الاسم). {المعدة} و{الرئيسة} تُستبدل من بيانات التقرير، و{الإعداد} من حقل «إعداد» بالغلاف
@@ -8959,19 +8959,118 @@ function rptMargins(s) {
 const rptCssSafe = (v) => String(v == null ? "" : v).replace(/[;"<>{}()\\]/g, "");
 const RPT_DATA_IMG_RE = /^data:image\/[a-z+.-]+;base64,[A-Za-z0-9+/=]+$/;
 // يغلّف مستند التقرير بمتغيرات التنسيق (تُطبَّق على هذا التقرير فقط)
+/* ===== لون التقرير من الكليشة: يقرأ اللون الغالب من صورة الكليشة/الخلفية ويضبط لون التقرير كله ===== */
+function rptContrastWhite(hex) { const c = hexToRgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); const L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; return 1.05 / (L + 0.05); }
+function rptColorFromUrl(url, cb) {
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const w = 90, h = Math.max(1, Math.round(im.height * (w / im.width))), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
+      const px = cx.getImageData(0, 0, w, h).data, bins = {};
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 200) continue;
+        const r = px[i] / 255, g = px[i + 1] / 255, b = px[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dl = mx - mn;
+        if (dl < 0.12 || l < 0.1 || l > 0.93) continue;
+        const sat = dl / (1 - Math.abs(2 * l - 1) || 1);
+        let hh = mx === r ? ((g - b) / dl) % 6 : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4; hh = (hh * 60 + 360) % 360;
+        const k = Math.floor(hh / 20), wgt = sat * (1 - Math.abs(2 * l - 1)) + 0.05;
+        const e = bins[k] || (bins[k] = { w: 0, r: 0, g: 0, b: 0 }); e.w += wgt; e.r += px[i] * wgt; e.g += px[i + 1] * wgt; e.b += px[i + 2] * wgt;
+      }
+      const top = Object.values(bins).sort((a, b) => b.w - a.w)[0];
+      if (!top || top.w < 1) { cb("#374151"); return; }
+      let hex = "#" + [top.r, top.g, top.b].map((v) => Math.round(v / top.w).toString(16).padStart(2, "0")).join("");
+      for (let n = 0; n < 12 && rptContrastWhite(hex) < 6; n++) hex = mixHex(hex, "#000000", 0.12); // وضوح النص والعناوين
+      const rg = hexToRgb(hex); if (Math.max(...rg) < 55) hex = mixHex(hex, "#ffffff", 0.18);
+      cb(hex);
+    } catch (e) { cb(null); }
+  };
+  im.onerror = () => cb(null);
+  im.src = url;
+}
+function rptLum(hex) { const c = hexToRgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function rptPaletteFromUrl(url, cb) {
+  /* يقرأ كل ألوان الصورة (لا الغالب فقط): الأغمق = الأساس (العناوين وروؤس الجداول)، والباقي ألوان ثانوية للرسوم والبطاقات، والأفتح للخلفيات */
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const w = 110, h = Math.max(1, Math.round(im.height * (w / im.width))), cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(im, 0, 0, w, h);
+      const px = cx.getImageData(0, 0, w, h).data, bk = {};
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 200) continue;
+        const r = px[i], g = px[i + 1], b = px[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mn > 238) continue; // أبيض/شبه أبيض
+        const j2 = i + 4, j3 = i + w * 4; // نتجاهل حواف الألوان (البكسلات المخلوطة) حتى لا تلوّث اللوحة
+        if ((j2 < px.length && (i / 4 + 1) % w !== 0 && Math.abs(px[j2] - r) + Math.abs(px[j2 + 1] - g) + Math.abs(px[j2 + 2] - b) > 60) || (j3 < px.length && Math.abs(px[j3] - r) + Math.abs(px[j3 + 1] - g) + Math.abs(px[j3 + 2] - b) > 60)) continue;
+        const k = (r >> 4) + "," + (g >> 4) + "," + (b >> 4), e = bk[k] || (bk[k] = { n: 0, r: 0, g: 0, b: 0, sat: (mx - mn) / (mx || 1) });
+        e.n++; e.r += r; e.g += g; e.b += b;
+      }
+      const list = Object.values(bk).map((e) => ({ r: e.r / e.n, g: e.g / e.n, b: e.b / e.n, w: e.n * (0.4 + e.sat) })).sort((a, b) => b.w - a.w);
+      const picked = [];
+      for (const c of list) {
+        if (picked.length >= 7) break;
+        if (picked.every((q) => Math.hypot(q.r - c.r, q.g - c.g, q.b - c.b) > 70)) picked.push(c);
+      }
+      const hx = (c) => "#" + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+      let cols = picked.filter((c) => c.w > list[0].w * 0.015).map(hx);
+      if (!cols.length) { cb(null); return; }
+      const sat = (hex) => { const [r, g, b] = hexToRgb(hex); return (Math.max(r, g, b) - Math.min(r, g, b)) / (Math.max(r, g, b) || 1); };
+      cols.sort((a, b) => rptLum(a) - rptLum(b));
+      // الأساس: أغمق لون ملوّن (أو أغمق لون إذا الصورة رمادية)، مع ضمان وضوح النص عليه
+      let main = cols.find((c) => sat(c) > 0.18 && rptLum(c) < 0.45) || cols[0];
+      for (let n = 0; n < 12 && rptContrastWhite(main) < 6; n++) main = mixHex(main, "#000000", 0.12);
+      if (Math.max(...hexToRgb(main)) < 55) main = mixHex(main, "#ffffff", 0.18);
+      const rest = cols.filter((c) => Math.hypot(...hexToRgb(c).map((v, i) => v - hexToRgb(main)[i])) > 50);
+      // الثانوية: ألوان متوسطة الإضاءة (لا غامقة جدًا ولا باهتة جدًا) مرتبة من الأغمق للأفتح
+      let acc = rest.filter((c) => rptLum(c) > 0.06 && rptLum(c) < 0.8).slice(0, 4);
+      const fills = [mixHex(main, "#ffffff", 0.25), mixHex(main, "#ffffff", 0.5), mixHex(main, "#ffffff", 0.7), "#c9a06e"];
+      while (acc.length < 4) acc.push(fills[acc.length]);
+      acc.sort((a, b) => rptLum(a) - rptLum(b));
+      const light = rest.filter((c) => rptLum(c) >= 0.55).sort((a, b) => rptLum(b) - rptLum(a))[0];
+      cb({ main, acc, tint: light || mixHex(main, "#ffffff", 0.9) });
+    } catch (e) { cb(null); }
+  };
+  im.onerror = () => cb(null);
+  im.src = url;
+}
+function rptAutoColorUrl(dd) {
+  const ok = (v) => (v && RPT_DATA_IMG_RE.test(v) ? v : "");
+  let u = ok(dd.headImage) || ok(dd.coverBg) || ok(dd.footImage) || ok(dd.bgImage);
+  if (!u) { const all = (((S.siteSettings || {}).theme || {}).unitLetterheads || {}); for (const k of Object.keys(all)) { const x = all[k] || {}; u = ok(x.head) || ok(x.coverBg) || ok(x.foot) || ok(x.bg); if (u) break; } }
+  return u;
+}
+function rptAutoApplyColors(url) {
+  if (!url) return;
+  rptPaletteFromUrl(url, (pl) => {
+    if (!pl) return;
+    try {
+      const patch = { mainColor: pl.main, thColor: "#000000", palette: pl.acc, tintBase: pl.tint, chapterBg: mixHex(pl.tint, "#ffffff", 0.55), thBg: mixHex(pl.main, "#ffffff", 0.72) };
+      ["final", "unit"].concat(rptStore().custom.map((c) => c.id)).forEach((id) => { const cur = rptSettings(id); if (cur) rptSave(id, { ...cur, ...patch }); });
+      S.ui.pgDraft = null; S.ui.pgMsg = (S.ui.pgMsg ? S.ui.pgMsg + " " : "") + "وتم أخذ ألوان التقرير تلقائيًا من الصورة ✓"; render();
+    } catch (e) { console.error(e); }
+  });
+}
+function rptZ(v) { return ["0.9", "1", "1.12"].indexOf(String(v)) >= 0 ? String(v) : "1"; }
 function rptWrap(s, inner, isPreview) {
   const [w, h] = rptPageDims(s);
   const [t, b, r, l] = rptMargins(s);
   const main = /^#[0-9a-fA-F]{6}$/.test(s.mainColor) ? s.mainColor : "#6b2337";
   let vars = `--rpt-burgundy:${main};--rpt-t0:${mixHex(main, "#ffffff", 0.96)};--rpt-t1:${mixHex(main, "#ffffff", 0.9)};--rpt-line:${mixHex(main, "#ffffff", 0.82)};--rpt-c1:${mixHex(main, "#ffffff", 0.7)};--rpt-c2:${mixHex(main, "#ffffff", 0.45)};--rpt-c3:${mixHex(main, "#ffffff", 0.2)};--rpt-gl-bg:${s.gThBg ? rptCssSafe(s.gThBg) : (s.thBg && s.thBg !== "#f4ece4" ? rptCssSafe(s.thBg) : mixHex(main, "#ffffff", 0.7))};--rpt-gl-color:${rptCssSafe(s.gThColor || s.thColor || "#000000")};--rpt-g-td:${rptCssSafe(s.gTdBg || "#f9f6f7")};--rpt-g-tg:${s.gTgColor ? rptCssSafe(s.gTgColor) : mixHex(main, "#ffffff", 0.7)};--rpt-g-ac:${s.gAcColor ? rptCssSafe(s.gAcColor) : main};--rpt-g-ok:${rptCssSafe(s.gOk || "#1f8a5b")};--rpt-g-wr:${rptCssSafe(s.gWr || "#c9831a")};--rpt-g-bad:${rptCssSafe(s.gBad || "#c0392b")};--rpt-gh-bg:${rptCssSafe(s.thBg)};--rpt-gh-color:${rptCssSafe(s.thColor || main)};--rpt-burgundy-dark:${mixHex(main, "#000000", 0.25)};--rpt-paper:${rptCssSafe(s.paper)};--rpt-chapter-bg:${rptCssSafe(s.chapterBg)};` +
-    `--rpt-font-body:'${rptCssSafe(s.fontBody)}';--rpt-font-title:'${rptCssSafe(s.fontTitle)}';--rpt-font-heading:'${rptCssSafe(s.fontHeading)}';` +
+    `--rpt-font-body:'${rptCssSafe(s.fontBody)}';${s.fontSub ? `--rpt-font-sub:'${rptCssSafe(s.fontSub)}';` : ""}--rpt-font-title:'${rptCssSafe(s.fontTitle)}';--rpt-font-heading:'${rptCssSafe(s.fontHeading)}';` +
     `--rpt-page-w:${w}mm;--rpt-page-h:${h}mm;--rpt-mt:${t}mm;--rpt-mb:${b}mm;--rpt-mr:${r}mm;--rpt-ml:${l}mm;` +
     `--rpt-th-align:${["right", "center", "left"].includes(s.thAlign) ? s.thAlign : "center"};--rpt-td-align:${["right", "center", "left"].includes(s.tdAlign) ? s.tdAlign : "center"};` +
-    `--rpt-th-bg:${rptCssSafe(s.thBg)};--rpt-th-color:${rptCssSafe(s.thColor || main)};--rpt-table-fs:${Math.max(9, Math.min(16, Number(s.tableFs) || 12))}px;--rpt-fs:${Math.max(0.8, Math.min(1.3, Number(s.fontScale) || 1))};`;
+    `--rpt-th-bg:${rptCssSafe(s.thBg)};--rpt-th-color:${rptCssSafe(s.thColor || main)};--rpt-zm:${rptZ(s.sizeMain)};--rpt-zs:${rptZ(s.sizeSub)};--rpt-zb:${rptZ(s.sizeBody)};--rpt-table-fs:${Math.max(9, Math.min(16, Number(s.tableFs) || 12))}px;--rpt-fs:${Math.max(0.8, Math.min(1.3, Number(s.fontScale) || 1))};`;
   if (s.bgImage && s.artMode !== "head" && s.artMode !== "none" && RPT_DATA_IMG_RE.test(s.bgImage)) vars += `--rpt-bg-img:url("${s.bgImage}");`;
   const cls = ["rpt-wrap", s.oldLook ? "" : "rpt-v5", (s.oldLook || s.look !== "v6") ? "" : "rpt-v6", s.zebra ? "rpt-zebra" : "", s.tableBorders === "grid" ? "rpt-tgrid" : s.tableBorders === "none" ? "rpt-tnone" : "", s.frame ? "rpt-frame" : "", vars.indexOf("--rpt-bg-img") !== -1 ? "rpt-bgimg" : ""].filter(Boolean).join(" ");
   ensureReportFontsLoaded();
   const pageCss = (isPreview ? "" : `<style>@page{size:${w}mm ${h}mm;margin:0}</style>`) + `<style>.a4-page.rpt-hasbg{min-height:${h}mm}@media print{.a4-page.rpt-hasbg{min-height:100vh}}</style>`;
+  const _hx = /^#[0-9a-fA-F]{6}$/;
+  if (_hx.test(s.tintBase)) vars += `--rpt-t0:${mixHex(s.tintBase, "#ffffff", 0.7)};--rpt-t1:${mixHex(s.tintBase, "#ffffff", 0.35)};--rpt-line:${mixHex(s.tintBase, "#ffffff", 0.1)};`;
+  if (Array.isArray(s.palette) && s.palette.length >= 3 && s.palette.every((x) => _hx.test(x))) {
+    const pl = s.palette.slice(0, 4);
+    vars += `--rpt-c3:${pl[0]};--rpt-c2:${pl[1]};--rpt-c1:${mixHex(pl[2], "#ffffff", 0.35)};` + pl.map((c, i) => `--rpt-a${i + 1}:${c};--rpt-a${i + 1}t:${mixHex(c, "#ffffff", 0.78)};`).join("");
+  }
   const cm = /^#[0-9a-fA-F]{6}$/.test(s.chartMain) ? s.chartMain : "";
   if (cm) { vars += `--chart-main:${cm};`; inner = String(inner).replace(/#9a3f4e/gi, cm).replace(/#b5606c/gi, mixHex(cm, "#ffffff", 0.3)).replace(/#7a2145/gi, cm); }
   if (s.kpiPal && /^[a-z]+$/.test(s.kpiPal)) inner = String(inner).replace(/prs-table kpi-t/g, "prs-table kpi-t kpi-pal-" + s.kpiPal); if (s.kpiPal && /^[a-z]+$/.test(s.kpiPal)) inner = String(inner).replace(/class="(prs-table|rpt-gtable)(?! kpi-t)/g, (m) => m + " kpi-pal-" + s.kpiPal);
@@ -9034,7 +9133,7 @@ let RPT_CTX = null;
 function rptWithCtx(ctx, fn) { const prev = RPT_CTX; RPT_CTX = ctx; try { return fn(); } finally { RPT_CTX = prev; } }
 function rptChartCtx(s) {
   // s.chartType/chartColors/chartSize = إعدادات عامة قديمة (قبل إعداد كل رسم) — تبقى قيمة افتراضية لما لم يُضبط
-  return { orient: s.orient, charts: s.charts || {}, legacy: { type: s.chartType === "hide" ? "hide" : "auto", colors: s.chartColors === "main" ? "main" : "status", size: s.chartSize || "md" }, main: s.mainColor,
+  return { orient: s.orient, charts: s.charts || {}, legacy: { type: s.chartType === "hide" ? "hide" : "auto", colors: s.chartColors === "main" ? "main" : "status", size: s.chartSize || "md" }, main: s.mainColor, palette: Array.isArray(s.palette) ? s.palette : null,
     numCenter: !!s.numCenter, customCharts: s.customCharts || [], sv: { style: s.svStyle, type: s.svType, x: s.svx } };
 }
 function rptChartCfg(id) {
@@ -9233,16 +9332,79 @@ function aggChapterHasData(key, data) {
     achievements: data.achievements.length, strengths: data.strengths.length, challenges: data.challenges.length, recs: data.recs.length, initiatives: data.initiatives.length, nextTasks: data.nextTasks.length };
   return key in m ? !!m[key] : true;
 }
+function aggDeptSummariesHtml(data) {
+  const flat = data.flat || [];
+  const byDept = {};
+  flat.forEach((x) => { const k = x.unit && x.unit.departmentId; if (k) (byDept[k] = byDept[k] || []).push(x); });
+  const depts = (S.departments || []).filter((dp) => byDept[dp.id]);
+  if (!depts.length) return "";
+  const A = (n) => arabicDigits(n);
+  const rows = depts.map((dp) => {
+    const list = byDept[dp.id];
+    const unitIds = new Set(list.map((x) => x.unit.id));
+    let ind = 0, ach = 0, need = 0, gN = 0, gSum = 0, openCh = 0, pctSum = 0;
+    list.forEach((x) => {
+      const r = x.report, sec = r.sections || {};
+      pctSum += computeProgress(r).percent;
+      (sec.kpi && sec.kpi.data && sec.kpi.data.indicators || []).filter((q) => q.name).forEach((row) => {
+        ind++; let st; try { st = computeIndicatorStatus(resolveIndicatorRow(row, findIndicatorDef(row.name))); } catch (e) { return; }
+        if (st.key === "achieved") ach++; else if (st.key === "needsAction" || st.key === "struggling") need++;
+      });
+      (sec.goals && sec.goals.data && sec.goals.data.goals || []).forEach((g) => (g.operationalGoals || []).forEach((og) => { gN++; gSum += Number(og.percentage) || 0; }));
+      openCh += (sec.challenges && sec.challenges.data && sec.challenges.data.challenges || []).filter((c) => c && c.name && c.stillOngoing !== "لا" && !c.routeDone).length;
+    });
+    const avgP = list.length ? Math.round(pctSum / list.length) : 0;
+    const tiles = [];
+    tiles.push(`<div class="rs-k rs-k1"><b>${A(unitIds.size)}</b><span>وحدة</span></div>`);
+    if (ind) tiles.push(`<div class="rs-k rs-k3"><b>${A(ach)} / ${A(ind)}</b><span>مؤشرات متحققة</span></div>`);
+    if (gN) tiles.push(`<div class="rs-k rs-k4"><b>${A(Math.round(gSum / gN))}٪</b><span>نسبة تحقق الأهداف</span></div>`);
+    const att = [[openCh, "صعوبات مفتوحة"], [need, "مؤشر يحتاج تدخلًا"]].filter((q) => q[0] > 0);
+    return { name: dp.name, units: unitIds.size, reports: list.length, avgP, ind, ach, gN, g: gN ? Math.round(gSum / gN) : null, openCh, need };
+  });
+  const T = rows.reduce((o, r) => ({ openCh: o.openCh + r.openCh, need: o.need + r.need }), { openCh: 0, need: 0 });
+  const bar = (v) => `<div class="rs-pb"><i style="width:${v}%"></i></div><b>${A(v)}٪</b>`;
+  const tbl = `<div class="rs-card rs-dtab"><div class="rs-ct">ملخص الأقسام</div><div class="rs-tw"><table><thead><tr><th>القسم</th><th>الوحدات</th><th>الإنجاز</th><th>مؤشرات متحققة</th><th>تحقق الأهداف</th><th>صعوبات مفتوحة</th></tr></thead><tbody>${rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${A(r.units)}</td><td class="rs-pc">${bar(r.avgP)}</td><td>${r.ind ? A(r.ach) + " / " + A(r.ind) : "—"}</td><td>${r.g == null ? "—" : A(r.g) + "٪"}</td><td>${r.openCh ? `<span class="rs-warn">${A(r.openCh)}</span>` : "—"}</td></tr>`).join("")}</tbody></table></div></div>`;
+  const att = [[T.openCh, "صعوبات مفتوحة"], [T.need, "مؤشر يحتاج تدخلًا"]].filter((q) => q[0] > 0);
+  return tbl + (att.length ? `<div class="rs-att"><div class="rs-ct">ما يحتاج انتباهًا</div><div class="rs-ar">${att.map((q) => `<div class="rs-a"><b>${A(q[0])}</b><span>${esc(q[1])}</span></div>`).join("")}</div></div>` : "");
+}
+
+function aggInfographicHtml(data, s) {
+  const A = (n) => arabicDigits(n), esc2 = (t) => esc(String(t == null ? "" : t));
+  const flat = data.flat || [];
+  // المؤشرات
+  let indN = 0, indOk = 0; const dec = { u: [], h: [], m: [] };
+  (data.indicators || []).forEach((row) => {
+    if (!row || !row.name) return; let st; try { st = computeIndicatorStatus(resolveIndicatorRow(row, findIndicatorDef(row.name))); } catch (e) { return; }
+    indN++; if (st.key === "achieved") indOk++;
+    if (st.key === "struggling") dec.u.push({ ic: "↘", t: "مؤشر " + row.name, sub: "متعثر · " + (row.unitName || "") });
+    else if (st.key === "needsAction") dec.h.push({ ic: "↘", t: "مؤشر " + row.name, sub: "يحتاج تدخلًا · " + (row.unitName || "") });
+  });
+  // الأهداف
+  let goalRows = []; try { goalRows = aggGoalsRows(flat); } catch (e) {}
+  const gv = goalRows.filter((r) => r.avg != null);
+  const goalsAvg = gv.length ? Math.round(gv.reduce((t, r) => t + r.avg, 0) / gv.length) : null;
+  goalRows.forEach((r) => { const un = r.units.length === 1 ? r.units[0].unit.name : r.units.length + " وحدات"; if (r.group === "not") dec.h.push({ ic: "◎", t: r.name, sub: "هدف لم يتحقق · " + un }); else if (r.group === "partial") dec.m.push({ ic: "◎", t: r.name, sub: "هدف متحقق جزئيًا · " + un }); });
+  // الصعوبات والتوصيات الموجهة للإدارة
+  (data.challenges || []).forEach((c) => { const it = { ic: "⚠", t: c.name, sub: "صعوبة · " + (c.unitName || "") }; (c.severity === "حرج" ? dec.u : c.severity === "مرتفع" ? dec.h : dec.m).push(it); });
+  (data.recs || []).forEach((r) => { const it = { ic: "✎", t: r.text || r.name || "توصية", sub: "توصية · " + (r.unitName || "") }; (r.priority === "عاجلة" ? dec.u : r.priority === "عالية" ? dec.h : dec.m).push(it); });
+  const tot = dec.u.length + dec.h.length + dec.m.length;
+  const dots = (on, n) => `<div class="igx-dots">${Array.from({ length: Math.min(n, 8) }, (_, i) => `<i class="${i < Math.round(on / n * Math.min(n, 8)) ? "on" : ""}"></i>`).join("")}</div>`;
+  const col = (cls, label, list) => list.length ? `<div class="igx-glass igx-lv"><div class="igx-h ${cls}"><span>${label}</span><b>${A(list.length)}</b></div>${list.slice(0, 5).map((x) => `<div class="igx-it"><div class="igx-ic ${cls}">${x.ic}</div><div><b>${esc2(x.t)}</b><small>${esc2(x.sub)}</small></div></div>`).join("")}${list.length > 5 ? `<div class="igx-more">و${A(list.length - 5)} بنود أخرى</div>` : ""}</div>` : "";
+  const urg = dec.u.length;
+  return `<div class="igx">
+    <div class="igx-glass igx-hero"><div class="igx-big" style="background:conic-gradient(var(--rpt-burgundy,#6b2337) 0 ${data.completionPct}%,var(--rpt-line,#e3d3cc) 0)"><i>${A(data.completionPct)}٪<small>اكتمال</small></i></div>
+      <div class="igx-u"><b>${esc2((s && s.coverTitle) || "إدارة التعليم النسائي")}</b>${data.periodText ? `<div class="igx-d">${esc2(data.periodText)}</div>` : ""}<div class="igx-chips"><span>${A(data.total)} تقريرًا</span><span>${A(data.deptCount)} أقسام</span><span>${A(data.unitCount)} وحدات</span></div></div></div>
+    ${tot ? `<div class="igx-glass igx-alert"><div class="igx-bang">!</div><div class="igx-t"><b>${A(tot)} بنود تنتظر قرار الإدارة${urg ? "، منها " + A(urg) + " عاجلة" : ""}.</b></div></div>` : `<div class="igx-glass igx-alert"><div class="igx-t"><b>لا توجد بنود تنتظر قرار الإدارة.</b></div></div>`}
+    <div class="igx-row2">
+      <div class="igx-glass igx-pn"><h5>مؤشرات متحققة</h5><div class="igx-v">${indN ? A(indOk) + " <small>/ " + A(indN) + "</small>" : "—"}</div></div>
+      <div class="igx-glass igx-pn"><h5>نسبة تحقق الأهداف</h5><div class="igx-v">${goalsAvg == null ? "—" : A(goalsAvg) + "٪"}</div></div>
+    </div>
+    ${tot ? `<div class="igx-flow">${col("c1", "عاجل", dec.u)}${col("c2", "مرتفع", dec.h)}${col("c3", "متوسط", dec.m)}</div>` : ""}
+  </div>`;
+}
 function aggChapterBody(key, data, s) {
   if (key === "summary") {
-    return `<div class="stat-grid" style="margin-bottom:14px;">
-        ${statIconCardHtml("إجمالي التقارير", data.total, iconDocument(18, "var(--rpt-burgundy)"), "#f4ece4")}
-        ${statIconCardHtml("نسبة الإنجاز", data.completionPct + "٪", iconGauge("var(--rpt-burgundy)", 18), "#fff")}
-        ${statIconCardHtml("عدد الأقسام", data.deptCount, iconBuilding("var(--rpt-burgundy)", 18), "#f4ece4")}
-        ${statIconCardHtml("عدد الوحدات", data.unitCount, iconLayers(18, "var(--rpt-burgundy)"), "#f4ece4")}
-      </div>
-      ${data.total ? v6ColsHtml([{ label: "مكتمل", value: data.completed }, { label: "قيد الإعداد", value: data.total - data.completed }]) : ""}
-`;
+    return aggInfographicHtml(data, s);
   }
   if (key === "perf") {
     const chart = v6ColsHtml(data.deptPerf.map((d) => ({ label: d.name, value: d.avg })));
@@ -9654,13 +9816,17 @@ function rmAutoSave() {
   clearTimeout(window.__rmAS);
   window.__rmAS = setTimeout(() => {
     const st = S.ui && S.ui.rm;
-    if (S.view !== "reports-manage" || !st || !st.draft || !rmCanEdit() || !rmDirty(st)) return;
-    rptSave(st.sel, JSON.parse(JSON.stringify(st.draft))); st.draft = null; st.saved = true; render();
+    if ((S.view !== "reports-manage" && S.view !== "site-settings") || !st || !st.draft || !rmCanEdit() || !rmDirty(st)) return;
+    const dr = JSON.parse(JSON.stringify(st.draft)); rptSave(st.sel, dr);
+    if (S.view === "site-settings" && st.sel === "final") { const patch = {}; PG_KEYS.forEach((k) => { patch[k] = dr[k]; }); ["final", "unit"].concat(rptStore().custom.map((c) => c.id)).forEach((id) => { if (id === "final") return; const cur = rptSettings(id); if (cur) rptSave(id, { ...cur, ...patch }); }); }
+    st.draft = null; st.saved = true; render();
   }, 700);
 }
 function rmSetField(key, value) {
   rmAutoSave();
   const st = rmState(), d = st.draft;
+  if (key === "fontAll") { d.fontBody = d.fontTitle = d.fontHeading = String(value); return; }
+  if (key === "fontMain") { d.fontTitle = d.fontHeading = d.fontSub = String(value); return; }
   if (key.indexOf("st|") === 0) { const [, id, prop] = key.split("|"); d.statsCards = (d.statsCards || []).map((x) => (x.id === id ? { ...x, [prop]: String(value).slice(0, 120) } : x)); return; }
   if (key.indexOf("tv:") === 0) { const tk = key.slice(3); d.tv = { ...(d.tv || {}) }; if (value === "chart" || value === "both" || /^shape:/.test(value)) d.tv[tk] = value; else delete d.tv[tk]; return; }
   if (key.indexOf("chart|") === 0 || key.indexOf("chartc|") === 0) {
@@ -9759,7 +9925,7 @@ function rmCustomChapterEditor(ch) {
   </div>`;
 }
 function rmTabsFor(sel) {
-  return [["look", "الشكل"], ["page", "الصفحة والغلاف"], ["chapters", "الفصول"], ["access", sel === "final" || sel === "unit" ? "من يشوفه" : "النطاق ومن يشوفه"]];
+  return [["page", "الغلاف والاعتماد"], ["chapters", "الفصول"], ["access", sel === "final" || sel === "unit" ? "من يشوفه" : "النطاق ومن يشوفه"]];
 }
 
 /* ===== «ما يظهر لكل حساب» في التقرير الموحّد ===== */
@@ -9933,11 +10099,11 @@ function rmPanelHtml0(st) {
     const fontsMgr = rmFieldHtml("خطوط مضافة (من Google Fonts)", `${extra.length ? `<div class="rm-pills" style="margin-bottom:8px;">${extra.map((f) => `<span class="rm-pill" style="font-family:'${esc(f)}'">${esc(f)}<button type="button" class="rm-link" style="padding:0 6px 0 0;" data-action="rm-font-del" data-name="${esc(f)}" aria-label="حذف الخط">✕</button></span>`).join("")}</div>` : ""}
       <div class="rm-row"><input type="text" class="input" id="rm-font-new" placeholder="اسم الخط بالإنجليزي، مثل: Lalezar" style="width:230px;" dir="ltr" />${pillBtn("إضافة خط", { variant: "ghost", icon: iconPlus(14, INK), action: "rm-font-add" })}</div>`,
       "اكتبي الاسم كما في موقع fonts.google.com بالضبط. يُضاف لقوائم الخطوط في كل التقارير.");
-    return `<div class="rm-grid3">${rmFieldHtml("خط النصوص", rmFont("fontBody", d.fontBody))}${rmFieldHtml("خط عنوان الغلاف", rmFont("fontTitle", d.fontTitle))}${rmFieldHtml("خط عناوين الفصول", rmFont("fontHeading", d.fontHeading))}</div>` +
+    return (st.simple ? rmFieldHtml("خط التقرير", rmFont("fontAll", d.fontBody), "يُطبَّق على النصوص وعناوين الفصول وعنوان الغلاف معًا.") + `<details class="rm-sec" style="margin:6px 0 10px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700">خطوط منفصلة (اختياري)</summary><div style="margin-top:8px"><div class="rm-grid3">${rmFieldHtml("خط النصوص", rmFont("fontBody", d.fontBody))}${rmFieldHtml("خط عنوان الغلاف", rmFont("fontTitle", d.fontTitle))}${rmFieldHtml("خط عناوين الفصول", rmFont("fontHeading", d.fontHeading))}</div></div></details>` : `<div class="rm-grid3">${rmFieldHtml("خط النصوص", rmFont("fontBody", d.fontBody))}${rmFieldHtml("خط عنوان الغلاف", rmFont("fontTitle", d.fontTitle))}${rmFieldHtml("خط عناوين الفصول", rmFont("fontHeading", d.fontHeading))}</div>`) +
       rmFieldHtml("ألوان جاهزة للتقرير", `<div class="rm-row">${RPT_PRESETS.map((p, i) => `<button type="button" class="pill-btn pill-ghost" data-action="rm-preset" data-p="${i}" style="gap:6px;"><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${p.main};"></span><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${p.chapterBg};border:1px solid #ddd;"></span>${esc(p.name)}</button>`).join("")}</div>`, "يغيّر اللون الرئيسي وخلفية العناوين ورأس الجدول دفعة واحدة.") +
-      rmFieldHtml("اللون الرئيسي", `<div class="rm-row">${["#6b2337", "#24527a", "#2E6B52", "#7a4d16", "#5b3a73"].map((c) => `<button type="button" class="rm-swatch${d.mainColor === c ? " on" : ""}" data-action="rm-set" data-key="mainColor" data-value="${c}" style="background:${c};" aria-label="لون ${c}"></button>`).join("")}${rmColor("mainColor", d.mainColor)}</div>`) +
+      rmFieldHtml("اللون الرئيسي", `<div class="rm-row">${["#6b2337", "#24527a", "#2E6B52", "#7a4d16", "#5b3a73"].map((c) => `<button type="button" class="rm-swatch${d.mainColor === c ? " on" : ""}" data-action="rm-set" data-key="mainColor" data-value="${c}" style="background:${c};" aria-label="لون ${c}"></button>`).join("")}${rmColor("mainColor", d.mainColor)}</div>`, S.ui.rmColorMsg || "يستخرج اللون الغالب من الكليشة أو الخلفية المرفوعة ويطبّقه على التقرير كله (الملخصات والرسوم والجداول).") +
       rmFieldHtml("حجم الخط", rmPills("fontScale", String(d.fontScale || "1"), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]])) +
-      rmFieldHtml("خلفية عناوين الفصول", rmColor("chapterBg", d.chapterBg)) + `<div class="rm-hint" style="margin:6px 0;">الخطوط والألوان وحجم الخط وتنسيق الجداول تنطبق على كل التقارير. الكليشة والخلفية والغلاف لكل تقرير حسابه.</div><div class="rm-sep"></div>` + fontsMgr;
+      (st.simple ? "" : rmFieldHtml("خلفية عناوين الفصول", rmColor("chapterBg", d.chapterBg))) + `<div class="rm-hint" style="margin:6px 0;">الخطوط والألوان وحجم الخط وتنسيق الجداول تنطبق على كل التقارير. الكليشة والخلفية والغلاف لكل تقرير حسابه.</div><div class="rm-sep"></div>` + fontsMgr;
   }
   if (tab === "access") {
     if (sel === "unit") return `<div class="rm-hint" style="font-size:12.5px;line-height:1.9;">«عرض التقرير كاملًا» يظهر بنفس صلاحيات التقارير الحالية (صاحبة التقرير، القسم، المكتب، مراحل مسار الاعتماد…). هنا يتغيّر الشكل فقط، لكل تقارير الوحدات.</div>` + `<div class="rm-sep"></div>` + rptLevelTableHtml(d, unitChapterDefs());
@@ -9956,16 +10122,35 @@ function rmPanelHtml0(st) {
   }
   return "";
 }
+function rmTplHtml() {
+  if (!rmCanEdit()) return `<div class="card"><div class="hint">هذه الإعدادات لمديرة النظام فقط.</div></div>`;
+  const st0 = S.ui.rm = S.ui.rm || { sel: "final", tab: "look" };
+  if (st0.sel !== "final") { st0.sel = "final"; st0.draft = null; }
+  const st = rmState(), d = st.draft;
+  const card = (t, h) => `<div class="card" style="margin-bottom:12px;"><div class="subhead" style="margin-top:0;">${t}</div>${h}</div>`;
+  const sizes = rptSizeList();
+  const fonts = rmFieldHtml("خط العناوين (الفصول والأقسام والجداول والرسوم)", rmFont("fontMain", d.fontHeading)) +
+    rmFieldHtml("خط النص (داخل الجداول والرسوم وشرح الأقسام)", rmFont("fontBody", d.fontBody)) +
+    rmFieldHtml("حجم العناوين الرئيسية", rmPills("sizeMain", rptZ(d.sizeMain), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "عناوين الفصول وعناوين الجداول والرسوم") +
+    rmFieldHtml("حجم العناوين الفرعية", rmPills("sizeSub", rptZ(d.sizeSub), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "عناوين الأقسام والوحدات داخل الفصل") +
+    rmFieldHtml("حجم الشرح والتفاصيل", rmPills("sizeBody", rptZ(d.sizeBody), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "الجمل الشارحة والنصوص تحت العناوين وبطاقات التفاصيل") +
+    rmFieldHtml("حجم الكلام داخل الجداول", rmPills("tableFs", String(Number(d.tableFs) || 12), [["10", "١٠"], ["11", "١١"], ["12", "١٢"], ["13", "١٣"], ["14", "١٤"]])) +
+    `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--rose,#6b2337)">إضافة خط من Google Fonts</summary><div class="rm-row" style="margin-top:8px"><input type="text" class="input" id="rm-font-new" placeholder="اسم الخط بالإنجليزي، مثل: Lalezar" style="width:230px;" dir="ltr" />${pillBtn("إضافة خط", { variant: "ghost", icon: iconPlus(14, INK), action: "rm-font-add" })}</div></details>`;
+  const page = rmFieldHtml("حجم الصفحة", rmPills("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmPills("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]]));
+  return `<div class="card" style="margin-bottom:12px;"><div class="hint">هنا فقط ما يتغيّر في التقرير؛ الباقي ثابت على وضعه المعتمد. ${st.saved ? "✓ تم الحفظ" : "يُحفظ تلقائيًا"}</div></div>` +
+    pageTplCardHtml(true) + card("٢) الخطوط", fonts) + card("٣) الصفحة", page) + card("٤) شكل الجداول", rmFieldHtml("حدود الجداول", rmPills("tableBorders", d.tableBorders || "rows", [["rows", "خطوط بين الصفوف"], ["grid", "شبكة كاملة"], ["none", "بدون"]])) + rmFieldHtml("تلوين الصفوف", rmToggle("zebra", "بالتناوب", d.zebra)) + `<div class="hint">الكلام داخل الجداول في الوسط، ورأس الجدول أسود على وردي فاتح، وألوان الجداول والرسوم تتبع الكليشة أو الخلفية.</div>`);
+}
 function rmPanelHtml(st) {
   const card = (t, h) => (h ? `<div class="rm-sec"><div class="rm-sec-h">${t}</div>${h}</div>` : "");
   if (st.tab === "look") return card("١) الألوان والخطوط", rmPanelHtml0({ ...st, tab: "fonts" })) + (() => { const h = rmPanelHtml0({ ...st, tab: "visuals" }), i = h.indexOf('<div class="rm-group">أ)'); if (i < 0) return card("٢) الجداول والرسوم", h); return card("٢) الجداول", h.slice(i)) + `<details class="rm-sec"><summary class="rm-sec-h" style="cursor:pointer;margin:0">٣) خيارات متقدمة: الرسوم البيانية</summary><div style="margin-top:10px">${h.slice(0, i)}</div></details>`; })();
-  if (st.tab === "page") return card("١) الصفحة", rmPanelHtml0({ ...st, tab: "page" })) + card("٢) الكليشة (رأس وتذييل الصفحة)", rmPanelHtml0({ ...st, tab: "head" })) + card("٣) الغلاف والاعتماد", rmPanelHtml0({ ...st, tab: "cover" }));
+  if (st.tab === "tpl") return card("١) الألوان والخطوط", rmPanelHtml0({ ...st, tab: "fonts", simple: true })) + card("٢) الصفحة", rmPanelHtml0({ ...st, tab: "page" })) + card("٣) الكليشة (رأس وتذييل الصفحة)", rmPanelHtml0({ ...st, tab: "head" })) + `<details class="rm-sec"><summary class="rm-sec-h" style="cursor:pointer;margin:0">٤) خيارات متقدمة — الجداول والرسوم (نادرًا ما تحتاج تغيير)</summary><div style="margin-top:10px">${rmPanelHtml0({ ...st, tab: "visuals" })}</div></details>`;
+  if (st.tab === "page") return `<div class="hint" style="margin-bottom:8px;">الألوان والخطوط والجداول والصفحة والكليشة صارت في «إعدادات الموقع ← قالب الصفحة» وتسري على كل التقارير.</div>` + card("الغلاف والاعتماد", rmPanelHtml0({ ...st, tab: "cover" }));
   return rmPanelHtml0(st);
 }
 function renderReportsManage() {
   { const st0 = rmState(); if (st0.sel !== "unit") { st0.sel = "unit"; st0.draft = null; } }
   const st = rmState();
-  if (st.tab === "fonts" || st.tab === "visuals" || !st.tab) st.tab = "look"; else if (st.tab === "head" || st.tab === "cover") st.tab = "page";
+  if (["look", "fonts", "visuals", "head", "cover", "tpl"].indexOf(st.tab) >= 0 || !st.tab) st.tab = "page";
   const d = st.draft;
   const custom = rptStore().custom;
   const items = [
@@ -9975,7 +10160,7 @@ function renderReportsManage() {
   ];
   const dirty = rmDirty(st);
   const tabs = rmTabsFor(st.sel);
-  if (!tabs.some((t) => t[0] === st.tab)) st.tab = "look";
+  if (!tabs.some((t) => t[0] === st.tab)) st.tab = "page";
   const [w] = rptPageDims(d);
   const wide = window.innerWidth >= 900;
   const dock = st.dock == null ? wide : !!st.dock;
@@ -10022,6 +10207,18 @@ function handleReportsManageAction(action, ds) {
     case "rm-select": S.ui.rmLib = ds.id; st.sel = ds.id; st.draft = null; st.confirmDel = false; st.openCols = null; break;
     case "rm-tab": st.tab = ds.tab; break;
     case "rm-set": rmSetField(ds.key, ds.value); break;
+    case "rm-main-auto": {
+      const url = rptAutoColorUrl(d || {});
+      if (!url) { S.ui.rmColorMsg = "ارفعي صورة كليشة أو خلفية أولًا (من إعدادات الصفحة)."; break; }
+      S.ui.rmColorMsg = "جارٍ قراءة ألوان الكليشة…";
+      rptPaletteFromUrl(url, (pl) => {
+        if (!pl) { S.ui.rmColorMsg = "تعذّر استخراج ألوان واضحة من الصورة، اختاري لونًا يدويًا."; render(); return; }
+        rmSetField("mainColor", pl.main); rmSetField("thColor", "#000000");
+        const st2 = rmState(); if (st2 && st2.draft) { st2.draft.palette = pl.acc; st2.draft.tintBase = pl.tint; st2.draft.chapterBg = mixHex(pl.tint, "#ffffff", 0.55); st2.draft.thBg = mixHex(pl.main, "#ffffff", 0.72); }
+        S.ui.rmColorMsg = "تم تطبيق ألوان الكليشة: الأساس " + pl.main.toUpperCase() + " + " + pl.acc.length + " ألوان مساندة ✓"; render();
+      });
+      break;
+    }
     case "rm-preset": { const pr = RPT_PRESETS[Number(ds.p)]; if (pr) { rmSetField("mainColor", pr.main); rmSetField("chapterBg", pr.chapterBg); rmSetField("thBg", pr.thBg); rmSetField("thColor", pr.main); } break; }
     case "rm-toggle": d[ds.key] = !d[ds.key]; break;
     case "rm-kpipal": d.kpiPal = ds.v; break;
@@ -10450,7 +10647,7 @@ function renderSiteSettingsInner() {
     </div>
 
 
-    <div data-st="page" style="${stH("page")}">${pageTplCardHtml()}</div>
+    <div data-st="page" style="${stH("page")}">${rmTplHtml()}</div>
     <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}${evMigCardHtml()}${indMergeCardHtml()}</div>
 
     </div>
@@ -16964,6 +17161,7 @@ function rptEvidenceGalleryHtml(items) {
   if (!items.length) return emptyHint("لا توجد شواهد مُدخلة بعد.");
   let imgs = 0, files = 0, links = 0;
   const tiles = [];
+  if (goalsFlat.length) tiles.push(tile(4, arabicDigits(avgGoalPct) + "٪", "نسبة تحقق الأهداف"));
   items.forEach((it) => {
     const th = rptEvidenceThumbUrl(it);
     const isLink = /^https?:/i.test(it.fileLink || "");
@@ -18526,15 +18724,23 @@ function improvementPriorityMeta(priority) {
   return { color: SUBTLE, bg: GRAY_BG };
 }
 
-function rptSummaryHeroHtml(progress, nInd, st, nGoals, avgGoal, basicHtml) {
-  const parts = [];
-  if (nInd) { const ok = st.achieved || 0; parts.push(`تحقق ${ok} من ${nInd} مؤشرًا (${Math.round((ok / nInd) * 100)}٪)`); }
-  if (nGoals) parts.push(`وبلغ متوسط تحقق الأهداف التشغيلية ${avgGoal}٪`);
-  const tail = (st.needsAction || 0) + (st.struggling || 0);
-  const sentence = `اكتمل ${progress.percent}٪ من التقرير${parts.length ? "؛ " + parts.join("، ") : ""}${tail ? `. ويحتاج ${tail} من المؤشرات إلى متابعة` : ""}.`;
-  return `<div class="rpt-hero"><div class="rpt-hero-d">${shapeRender("donut", { pct: String(progress.percent), label: "اكتمال التقرير" })}</div><div class="rpt-hero-t"><div class="rpt-insight">${esc(sentence)}</div></div></div>`;
+function rptSumDates(d) {
+  d = d || {};
+  if (!d.startDate) return "";
+  const f = (v) => { const r = v ? sdDateFields(v).date : ""; return r || v || "—"; };
+  return "من " + f(d.startDate) + " إلى " + (d.endDate ? f(d.endDate) : "—");
 }
-function reportSummaryHtml(report, title, basicHtml) {
+function rptSumBarsHtml(items) {
+  const mx = Math.max(1, ...items.map((x) => Number(x.value) || 0));
+  if (!items.some((x) => Number(x.value) > 0)) return "";
+  return `<div class="rs-bars">${items.map((x) => { const v = Number(x.value) || 0, h = v ? Math.max(8, Math.round(v / mx * 80)) : 4; return `<div class="rs-b"><div class="rs-bv">${arabicDigits(v)}</div><div class="rs-bc" style="height:${h}px;background:linear-gradient(180deg,${x.c1},${x.c2})"></div><div class="rs-bl">${esc(x.label)}</div></div>`; }).join("")}</div>`;
+}
+function rptSummaryHeroHtml(progress, ctx) {
+  ctx = ctx || {};
+  const pct = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+  return `<div class="rs-top"><div class="rs-u"><b>${esc(ctx.unitLine || "")}</b>${ctx.dates ? `<div>${esc(ctx.dates)}</div>` : ""}${ctx.prep ? `<div>إعداد: ${esc(ctx.prep)}</div>` : ""}</div><div class="rs-ring" style="background:conic-gradient(var(--rpt-burgundy,#8a3350) 0 ${pct}%,var(--rpt-line,#e3d3cc) 0)"><i>${arabicDigits(pct)}٪<small>اكتمال</small></i></div></div>`;
+}
+function reportSummaryHtml(report, title, basicHtml, ctx) {
   const progress = computeProgress(report);
   const indicators = (report.sections?.kpi?.data?.indicators || []).filter((r) => r.name);
   const statusCounts = { achieved: 0, close: 0, needsAction: 0, struggling: 0, noData: 0 };
@@ -18548,17 +18754,26 @@ function reportSummaryHtml(report, title, basicHtml) {
   const goalLevelCounts = {};
   goalsFlat.forEach((g) => { if (g.level) goalLevelCounts[g.level] = (goalLevelCounts[g.level] || 0) + 1; });
   const avgGoalPct = goalsFlat.length ? Math.round(goalsFlat.reduce((s, g) => s + (Number(g.percentage) || 0), 0) / goalsFlat.length) : 0;
+  const sd = (sid, key) => ((report.sections && report.sections[sid] && report.sections[sid].data) || {})[key] || [];
+  const progs = sd("programs", "programs").filter((x) => x && x.name);
+  const benef = progs.reduce((n, x) => n + (Number(x.actualBeneficiaries) || 0), 0);
+  const openCh = sd("challenges", "challenges").filter((x) => x && x.name && x.stillOngoing !== "لا" && !x.routeDone).length;
+  const opps = sd("improvement", "opportunities").filter((x) => x && x.name).length;
+  const nextN = sd("nextplan", "mainTasks").filter((x) => x && x.name).length;
+  const needInd = (statusCounts.needsAction || 0) + (statusCounts.struggling || 0);
 
-  const RPT_SHADES = ["#4d1827", "#8a3350", "#c26b85", "#d8c4a8", "#a8a29a"];
-  const indicatorPie = indicators.length ? v6ColsHtml([
-    { label: "متحقق", value: statusCounts.achieved, color: RPT_SHADES[0] },
-    { label: "قريب من المستهدف", value: statusCounts.close, color: RPT_SHADES[1] },
-    { label: "يحتاج تدخلاً", value: statusCounts.needsAction, color: RPT_SHADES[2] },
-    { label: "متعثر", value: statusCounts.struggling, color: RPT_SHADES[3] },
-    { label: "بلا بيانات", value: statusCounts.noData, color: RPT_SHADES[4] },
-  ]) || emptyHint("لا توجد مؤشرات بعد.") : emptyHint("لا توجد مؤشرات بعد.");
+  const PAL = [["#4b9a62", "#2f6b3f"], ["#e2c677", "#c9a74f"], ["#e3a65f", "#c9863a"], ["#d05a5a", "#a33333"], ["#c9c3bb", "#a8a29a"]];
+  const mk = (arr) => arr.map((x, i) => ({ label: x[0], value: x[1], c1: PAL[Math.min(i, PAL.length - 1)][0], c2: PAL[Math.min(i, PAL.length - 1)][1] }));
+  const indicatorPie = indicators.length ? rptSumBarsHtml(mk([["متحقق", statusCounts.achieved], ["قريب", statusCounts.close], ["يحتاج تدخلًا", statusCounts.needsAction], ["متعثر", statusCounts.struggling]])) : "";
+  const goalPie = goalsFlat.length ? rptSumBarsHtml(mk(GOAL_LEVELS.map((lvl) => [lvl, goalLevelCounts[lvl] || 0]))) : "";
 
-  const goalPie = goalsFlat.length ? v6ColsHtml(GOAL_LEVELS.map((lvl, i) => ({ label: lvl, value: goalLevelCounts[lvl] || 0, color: RPT_SHADES[i % RPT_SHADES.length] }))) || emptyHint("لا توجد أهداف بعد.") : emptyHint("لا توجد أهداف بعد.");
+  const tile = (n, v, l) => `<div class="rs-k rs-k${n}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
+  const tiles = [];
+  if (goalsFlat.length) tiles.push(tile(4, arabicDigits(avgGoalPct) + "٪", "نسبة تحقق الأهداف"));
+  if (progs.length) { tiles.push(tile(1, arabicDigits(progs.length), "برنامج وعمل")); if (benef) tiles.push(tile(2, arabicDigits(benef.toLocaleString("en-US")).replace(/,/g, "٬"), "مستفيدة")); }
+  if (indicators.length) tiles.push(tile(3, arabicDigits(statusCounts.achieved) + " / " + arabicDigits(indicators.length), "مؤشرات متحققة"));
+
+  const att = [[openCh, "صعوبات مفتوحة"], [opps, "فرص تحسين"], [needInd, "مؤشر يحتاج تدخلًا"], [nextN, "بنود في خطة الفترة القادمة"]].filter((x) => x[0] > 0);
 
   return `
     <div class="rpt-chapter-head">
@@ -18566,17 +18781,13 @@ function reportSummaryHtml(report, title, basicHtml) {
       <h2 class="rpt-chapter-title">${esc(title || "ملخص التقرير")}</h2>
     </div>
     ${rptChSubHtml("summary")}
-    ${basicHtml ? rptSummaryHeroHtml(progress, indicators.length, statusCounts, goalsFlat.length, avgGoalPct, basicHtml) : ""}
-    <div class="stat-grid" style="margin-bottom:16px;">
-      ${statIconCardHtml("نسبة إنجاز التقرير", progress.percent + "٪", iconGauge("var(--rpt-burgundy)", 18), "#fff")}
-      ${statIconCardHtml("عدد المؤشرات", indicators.length, iconDocument(18, "var(--rpt-burgundy)"), "#f4ece4")}
-      ${statIconCardHtml("عدد الأهداف التشغيلية", goalsFlat.length, iconLayers(18, "var(--rpt-burgundy)"), "#f4ece4")}
-      ${statIconCardHtml("متوسط نسبة تحقق الأهداف", avgGoalPct + "٪", iconCheckCircle(18, "var(--rpt-burgundy)"), "#f4ece4")}
-    </div>
-    ${indicatorPie || goalPie ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
-      ${indicatorPie ? `<div><div class="rpt-subheading" style="margin-top:0;">توزيع حالات المؤشرات</div>${indicatorPie}</div>` : ""}
-      ${goalPie ? `<div><div class="rpt-subheading" style="margin-top:0;">توزيع مستويات تحقق الأهداف</div>${goalPie}</div>` : ""}
-    </div>` : ""}`;
+    ${ctx ? rptSummaryHeroHtml(progress, ctx) : ""}
+    ${tiles.length ? `<div class="rs-g4">${tiles.join("")}</div>` : ""}
+    ${indicatorPie || goalPie ? `<div class="rs-sec">
+      ${indicatorPie ? `<div class="rs-card"><div class="rs-ct">توزيع حالات المؤشرات</div>${indicatorPie}</div>` : ""}
+      ${goalPie ? `<div class="rs-card"><div class="rs-ct">توزيع مستويات تحقق الأهداف</div>${goalPie}</div>` : ""}
+    </div>` : ""}
+    ${att.length ? `<div class="rs-att"><div class="rs-ct">ما يحتاج انتباهًا</div><div class="rs-ar">${att.map((x) => `<div class="rs-a"><b>${arabicDigits(x[0])}</b><span>${esc(x[1])}</span></div>`).join("")}</div></div>` : ""}`;
 }
 
 /* يجمع أكثر من قسم تحت عنوان فصل واحد رسمي — إذا كان الفصل يحوي أكثر من قسم،
@@ -18784,7 +18995,7 @@ function fullReportOrPreviewBody(unit, report, afterPage, opts) {
       const extra = rptCustomChartsFor(s, c.key, [{ unit, report }], false); // رسوم مضافة لهذا الفصل
       if (c.special === "summary") {
         const mb = mergeBasic ? sectionBodyOnly({ id: "basic", label: "البيانات الأساسية" }, report.sections && report.sections.basic, report) : "";
-        pg.html += reportSummaryHtml(report, title, mb) + extra; if (mb) pg.ids.push("basic");
+        pg.html += reportSummaryHtml(report, title, mb, { unitLine: (dept ? dept.name + " — " : "") + unit.name, dates: rptSumDates((report.sections && report.sections.basic && report.sections.basic.data) || {}), prep: preparersNames((report.sections && report.sections.basic && report.sections.basic.data) || {}) }) + extra; if (mb) pg.ids.push("basic");
       }
       else if (c.special === "approval") { pg.html += reportApprovalHtml(report, title, s.approvalBoxes, extra); pg.appr = true; }
       else if (c.group) { const gh = rpxGroupHtml(c, title, [{ unit, report }], false, null); pg.html += gh || rvApply(tvApply(rptGroupChapterHtml(c, rptIcon(c.icon), title, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key); pg.ids.push(...c.sections); inPage++; }
@@ -19626,7 +19837,7 @@ function attachFormListeners() {
     if (el.id === "us-img-head" || el.id === "us-img-foot" || el.id === "us-img-bg" || el.id === "us-img-cover") {
       const uid = S.currentUnitId; if (!uid || !(S.isAdmin || isUnitInUserScope(uid))) return;
       const k = { "us-img-head": "head", "us-img-foot": "foot", "us-img-bg": "bg", "us-img-cover": "coverBg" }[el.id];
-      imgDownscale(el.files && el.files[0], (url) => { ulSetImage(uid, k, url); render(); });
+      imgDownscale(el.files && el.files[0], (url) => { ulSetImage(uid, k, url); render(); if (url && !rptAutoColorUrl(rptSettings("final") || {}) ) rptAutoApplyColors(url); });
       return;
     }
     if (el.id === "ul-unit") { S.ui.ulUnit = el.value; render(); return; }
@@ -19999,6 +20210,7 @@ function attachClickListener() {
       case "pg-reload": { S.ui.pgDraft = null; S.ui.pgMsg = ""; render(); break; }
       case "pg-apply": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
+        const oldPg = { ...rptSettings("final") };
         const d = pgDraft();
         const m = RPT_MARGINS[d.margin];
         const patch = {}; PG_KEYS.forEach((k) => { patch[k] = d[k]; });
@@ -20008,6 +20220,7 @@ function attachClickListener() {
         let n = 0;
         ids.forEach((id) => { const cur = rptSettings(id); if (cur) { rptSave(id, { ...cur, ...patch }); n++; } });
         S.ui.pgMsg = "تم تطبيق قالب الصفحة على " + n + " من قوالب التقارير.";
+        { const nu = rptAutoColorUrl(patch), ou = rptAutoColorUrl(oldPg); if (nu && nu !== ou) rptAutoApplyColors(nu); }
         render(); break;
       }
       case "site-banner-set": {
