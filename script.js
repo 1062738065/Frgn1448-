@@ -8379,7 +8379,7 @@ function pageTplCardHtml(lite) {
       <div style="flex:1 1 360px;min-width:0;">
         ${fld("رسم الصفحة (اختيار واحد)", pills("artMode", [["none", "بدون رسم"], ["head", "ترويسة (أعلى الصفحة)"], ["bg", "خلفية (خلف الكتابة)"]]) + `<div class="hint" style="margin-top:6px;">اختاري هل الرسم المرفوع ترويسة أو خلفية. الصورتان تبقيان محفوظتين، والمختار فقط يظهر في التقارير. إذا ما اخترتِ شيئًا يبقى الوضع كما كان.</div>`)}
         ${lite ? "" : fld("اتجاه الصفحة", pills("orient", [["portrait", "طولي"], ["landscape", "عرضي"]]))}
-        ${lite ? "" : fld("الهوامش", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="50" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">لو الكليشة صورة كبيرة، كبّري الهامش الأعلى (مثلًا ٤٠) عشان المحتوى ما يغطيها.</div>` : ""))}
+        ${fld("المسافة بين المحتوى والكليشة (الهوامش)", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="90" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">اختاري «بالمليمتر» ثم كبّري الهامش الأعلى والأسفل حتى لا يغطي الكلام الكليشة (للكليشة ذات الترويسة الكبيرة جرّبي أعلى ٦٠ وأسفل ٢٥).</div>` : ""))}
         ${fld("الخلفية", `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><span style="font-size:12.5px;">لون</span><input type="color" data-pg="paper" value="${/^#[0-9a-fA-F]{6}$/.test(d.paper) ? esc(d.paper) : "#ffffff"}" style="width:56px;height:40px;border:1px solid ${BORDER};border-radius:10px;padding:2px;background:#fff;" /></div>${pgImgRow("pg-img-bg", d.bgImage, "pg-img-clear", "bgImage")}`, "اللون وحده، أو صورة تغطي الصفحة كاملة (وتتقدم على اللون). منفصلة عن الكليشة: استخدمي أحدهما أو الاثنين.")}
         ${fld("حجم صورة الخلفية", pills("bgFit", [["stretch", "تملأ الصفحة كاملة (الصورة كلها تظهر)"], ["cover", "تغطية بدون تمديد (قد يُقص جزء منها)"]]), "الصور المصمَّمة بمقاس A4 تناسب الخيار الأول.")}
         ${fld("خلفية الصفحة الأولى (الغلاف) — اختيارية", pgImgRow("pg-img-cover", d.coverBg, "pg-img-clear", "coverBg"), "إذا ما رفعتي شيئًا يأخذ الغلاف الخلفية العامة.")}
@@ -8953,7 +8953,7 @@ function rptOrdered(defs, s) {
 function rptChapterTitle(def, s) { return ((s.titles || {})[def.key] || "").trim() || def.title; }
 function rptPageDims(s) { const z = rptSizeOf(s.size) || rptSizeOf("A4"); const d = [Number(z.w), Number(z.h)]; return s.orient === "landscape" ? [d[1], d[0]] : d; }
 function rptMargins(s) {
-  if (s.margin === "custom") return [s.mt, s.mb, s.mr, s.ml].map((n) => Math.max(0, Math.min(50, Number(n) || 0)));
+  if (s.margin === "custom") return [s.mt, s.mb, s.mr, s.ml].map((n) => Math.max(0, Math.min(90, Number(n) || 0)));
   return RPT_MARGINS[s.margin] || RPT_MARGINS.normal;
 }
 const rptCssSafe = (v) => String(v == null ? "" : v).replace(/[;"<>{}()\\]/g, "");
@@ -10138,7 +10138,7 @@ function rmTplHtml() {
     `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--rose,#6b2337)">إضافة خط من Google Fonts</summary><div class="rm-row" style="margin-top:8px"><input type="text" class="input" id="rm-font-new" placeholder="اسم الخط بالإنجليزي، مثل: Lalezar" style="width:230px;" dir="ltr" />${pillBtn("إضافة خط", { variant: "ghost", icon: iconPlus(14, INK), action: "rm-font-add" })}</div></details>`;
   const page = rmFieldHtml("حجم الصفحة", rmPills("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmPills("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]]));
   return `<div class="card" style="margin-bottom:12px;"><div class="hint">هنا فقط ما يتغيّر في التقرير؛ الباقي ثابت على وضعه المعتمد. ${st.saved ? "✓ تم الحفظ" : "يُحفظ تلقائيًا"}</div></div>` +
-    pageTplCardHtml(true) + card("٢) الخطوط", fonts) + card("٣) الصفحة", page) + card("٤) شكل الجداول", rmFieldHtml("حدود الجداول", rmPills("tableBorders", d.tableBorders || "rows", [["rows", "خطوط بين الصفوف"], ["grid", "شبكة كاملة"], ["none", "بدون"]])) + rmFieldHtml("تلوين الصفوف", rmToggle("zebra", "بالتناوب", d.zebra)) + `<div class="hint">الكلام داخل الجداول في الوسط، ورأس الجدول أسود على وردي فاتح، وألوان الجداول والرسوم تتبع الكليشة أو الخلفية.</div>`);
+    pageTplCardHtml(true) + `<div class="card" style="padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><div style="font-size:12.5px;color:var(--ink-soft,#6b6168);">رجوع الألوان والخلفية والكليشة كما كانت قبل رفع الصورة</div><button type="button" class="btn ghost" data-action="tpl-colors-only" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة ألوان التقرير فقط (تبقى الكليشة)</button><button type="button" class="btn ghost" data-action="tpl-colors-reset" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة الألوان والخلفية</button></div>` + card("٢) الخطوط", fonts) + card("٣) الصفحة", page) + card("٤) شكل الجداول", rmFieldHtml("حدود الجداول", rmPills("tableBorders", d.tableBorders || "rows", [["rows", "خطوط بين الصفوف"], ["grid", "شبكة كاملة"], ["none", "بدون"]])) + rmFieldHtml("تلوين الصفوف", rmToggle("zebra", "بالتناوب", d.zebra)) + `<div class="hint">الكلام داخل الجداول في الوسط، ورأس الجدول أسود على وردي فاتح، وألوان الجداول والرسوم تتبع الكليشة أو الخلفية.</div>`);
 }
 function rmPanelHtml(st) {
   const card = (t, h) => (h ? `<div class="rm-sec"><div class="rm-sec-h">${t}</div>${h}</div>` : "");
@@ -20208,6 +20208,19 @@ function attachClickListener() {
       }
       case "pg-toggle": { const d = pgDraft(); d[ds.key] = !d[ds.key]; S.ui.pgMsg = ""; render(); break; }
       case "pg-reload": { S.ui.pgDraft = null; S.ui.pgMsg = ""; render(); break; }
+      case "tpl-colors-only": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        const patch = { mainColor: "#6b2337", thColor: "#000000", thBg: mixHex("#6b2337", "#ffffff", 0.72), chapterBg: "#f3e8dd", palette: undefined, tintBase: undefined };
+        ["final", "unit"].concat(rptStore().custom.map((c) => c.id)).forEach((id) => { const cur = rptSettings(id); if (cur) rptSave(id, { ...cur, ...patch }); });
+        S.ui.pgDraft = null; S.ui.pgMsg = "رجعت ألوان التقرير كما كانت، والكليشة باقية ✓"; render(); break;
+      }
+      case "tpl-colors-reset": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        if (!confirm("ترجع الألوان وتُحذف الخلفية والكليشة المرفوعة من كل التقارير. تكملين؟")) break;
+        const patch = { mainColor: "#6b2337", thColor: "#000000", thBg: mixHex("#6b2337", "#ffffff", 0.72), chapterBg: "#f3e8dd", palette: undefined, tintBase: undefined, headImage: "", footImage: "", bgImage: "", coverBg: "" };
+        ["final", "unit"].concat(rptStore().custom.map((c) => c.id)).forEach((id) => { const cur = rptSettings(id); if (cur) rptSave(id, { ...cur, ...patch }); });
+        S.ui.pgDraft = null; S.ui.pgMsg = "رجعت الألوان والخلفية والكليشة ✓"; render(); break;
+      }
       case "pg-apply": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         const oldPg = { ...rptSettings("final") };
@@ -20215,7 +20228,7 @@ function attachClickListener() {
         const m = RPT_MARGINS[d.margin];
         const patch = {}; PG_KEYS.forEach((k) => { patch[k] = d[k]; });
         if (m) { patch.mt = m[0]; patch.mb = m[1]; patch.mr = m[2]; patch.ml = m[3]; }
-        else ["mt", "mb", "mr", "ml"].forEach((k) => { patch[k] = Math.max(0, Math.min(50, Number(d[k]) || 0)); });
+        else ["mt", "mb", "mr", "ml"].forEach((k) => { patch[k] = Math.max(0, Math.min(90, Number(d[k]) || 0)); });
         const ids = ["final", "unit"].concat(rptStore().custom.map((c) => c.id));
         let n = 0;
         ids.forEach((id) => { const cur = rptSettings(id); if (cur) { rptSave(id, { ...cur, ...patch }); n++; } });
