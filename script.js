@@ -9729,11 +9729,15 @@ function rptSplitPages(html) {
   const ev = (root) => Array.from(root.querySelectorAll(".rpt-gscope")).find((x) => { const f = x.querySelector(".rpt-pc-s"); return f && f.textContent.trim() === "الشواهد والمرفقات"; });
   const tools = (root) => Array.from(root.querySelectorAll(".rpt-subheading")).find((x) => x.textContent.trim().startsWith("أدوات قياس غير مرتبطة بعمل"));
   const pst = (root) => Array.from(root.querySelectorAll(".rpt-stats")).find((x) => { const f = x.querySelector("h3"); return f && f.textContent.trim().startsWith("إحصاءات الأعمال والبرامج"); });
+  const gen = (root) => Array.from(root.querySelectorAll(".rpt-subheading")).find((x) => x.textContent.trim().startsWith("تحليل النتائج العام"));
+  const cmpP = (root) => Array.from(root.querySelectorAll(".rpt-pc-s")).find((x) => x.textContent.trim() === "المقارنة بالفترة السابقة");
   let parts = [html];
   if (html.indexOf("أدوات قياس غير مرتبطة بعمل") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, tools, null));
   if (html.indexOf("إحصاءات الأعمال والبرامج") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, pst, null));
   if (html.indexOf("إحصائية الإنجاز") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, ach, null));
   if (html.indexOf("الشواهد والمرفقات") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, ev, "الشواهد والمرفقات"));
+  if (html.indexOf("تحليل النتائج العام") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, gen, null));
+  if (html.indexOf("المقارنة بالفترة السابقة") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, cmpP, null));
   const evSub = (root) => Array.from(root.querySelectorAll(".rpt-subheading")).find((x) => x.textContent.trim() === "الشواهد والمرفقات");
   if (html.indexOf("الشواهد والمرفقات") >= 0) parts = parts.flatMap((x) => rptSplitAt(x, evSub, "الشواهد والمرفقات"));
   return parts;
@@ -12571,6 +12575,32 @@ function pdfSafeColors(root) {
     strProps.forEach((pr) => { const v = cs.getPropertyValue(pr); if (v && v !== "none" && RE.test(v)) { RE.lastIndex = 0; el.style.setProperty(pr, v.replace(RE, (m) => toRgb(m)), "important"); } RE.lastIndex = 0; });
   });
 }
+// b262: صفحة أطول من A4 تُقسَّم على عدة ورقات (بدل ضغطها وتشويهها) عند أنسب صف فارغ، وكل صفحة تُصوَّر دون نسخ بقية الموقع (أسرع)
+function pdfRowBest(cv, y0, y1) {
+  const W = cv.width, h = y1 - y0; if (h < 3) return y1;
+  let data; try { data = cv.getContext("2d").getImageData(0, y0, W, h).data; } catch (e) { return y1; }
+  let best = y1, bs = Infinity;
+  for (let r = h - 1; r >= 1; r--) {
+    let sc = 0; const a = r * W * 4, b = (r - 1) * W * 4;
+    for (let x = Math.round(W * 0.03); x < W * 0.97; x += 3) { const i = x * 4; sc += Math.abs(data[a + i] - data[b + i]) + Math.abs(data[a + i + 1] - data[b + i + 1]) + Math.abs(data[a + i + 2] - data[b + i + 2]); }
+    if (sc < bs) { bs = sc; best = y0 + r; if (sc === 0) break; }
+  }
+  return best;
+}
+function pdfPutCanvas(pdf, canvas, quality, first) {
+  const W = canvas.width, pageH = Math.round(W * 297 / 210);
+  if (canvas.height <= Math.round(pageH * 1.02)) { if (!first) pdf.addPage(); pdf.addImage(canvas.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / W)); return; }
+  let y = 0, fp = first;
+  while (y < canvas.height - 3) {
+    let end = Math.min(canvas.height, y + pageH);
+    if (end < canvas.height) end = pdfRowBest(canvas, Math.max(y + Math.round(pageH * 0.6), end - Math.round(pageH * 0.3)), end);
+    const h = end - y, sl = document.createElement("canvas"); sl.width = W; sl.height = h;
+    const sc = sl.getContext("2d"); sc.fillStyle = "#fff"; sc.fillRect(0, 0, W, h); sc.drawImage(canvas, 0, y, W, h, 0, 0, W, h);
+    if (!fp) pdf.addPage(); fp = false;
+    pdf.addImage(sl.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, 210 * h / W); sl.width = sl.height = 0; y = end;
+  }
+}
+function pdfCloneOnly(i) { return (doc) => { try { doc.querySelectorAll(".a4-page").forEach((el) => { if (el.getAttribute("data-pdfp") !== String(i)) el.remove(); }); const ap = doc.getElementById("app"); if (ap) ap.remove(); } catch (e) { /* تجاهل */ } }; }
 async function upFinalPdfBlob(hq) {
   await loadHtml2Pdf();
   const s = rptSettings("final"), data = aggReportData(s);
@@ -12585,11 +12615,10 @@ async function upFinalPdfBlob(hq) {
     const pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(document.createElement("div")).toPdf().get("pdf");
     const h2c = await loadHtml2Canvas();
     for (let i = 0; i < pages.length; i++) {
-      pages[i].style.margin = "0"; pages[i].style.boxShadow = "none";
-      const canvas = await window.html2canvas(pages[i], { scale: PDF_Q[pdfQKey()][1], useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
+      pages[i].style.margin = "0"; pages[i].style.boxShadow = "none"; pages[i].setAttribute("data-pdfp", String(i));
+      const canvas = await window.html2canvas(pages[i], { scale: PDF_Q[pdfQKey()][1], useCORS: true, backgroundColor: "#ffffff", windowWidth: 794, onclone: pdfCloneOnly(i) });
       if (hq) { const bt = document.querySelector('[data-action="rpt-pdf-final"]'); if (bt) { const tn = Array.from(bt.childNodes).reverse().find((n) => n.nodeType === 3 && n.textContent.trim()); const t = "صفحة " + (i + 1) + " من " + pages.length; if (tn) tn.textContent = t; else bt.append(t); } }
-      if (i > 0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL("image/jpeg", PDF_Q[pdfQKey()][2]), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / canvas.width));
+      pdfPutCanvas(pdf, canvas, PDF_Q[pdfQKey()][2], i === 0 && pdf.getNumberOfPages() <= 1);
       canvas.width = canvas.height = 0;
     }
     return pdf.output("blob");
@@ -18554,13 +18583,13 @@ function rptJourneyCompose(list) {
   const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`, ap = avg(pcts), ar = avg(rates);
   const tiles = progN || toolN ? `<div class="rg-scope"><div class="rg-rk">${multi ? kt(list.length, "عدد الوحدات", "") : ""}${kt(progN, "أعمال وبرامج", "")}${kt(toolN, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}</div></div>` : "";
   const cards = list.map((x) => x.p.cards.split("<!--UT-->").join(tg(x.name))).join("");
-  const ach = multi ? (() => { const bl = list.filter((x) => x.p.ach).map((x) => `<div class="pc-sbs-c"><div style="margin:0 0 4px">${tg(x.name)}</div>${x.p.ach}</div>`); return bl.length ? `<div class="pc-sbs">${bl.join("")}</div>` : ""; })() : list.map((x) => (x.p.ach ? (multi ? `<div style="margin:10px 0 0">${tg(x.name)}</div>` : "") + x.p.ach : "")).join("");
+  const ach = multi ? (() => { const bl = list.filter((x) => x.p.ach).map((x) => `<div class="pc-sbs-c"><div style="margin:0 0 4px">${tg(x.name)}</div><div class="pc-achg">${x.p.ach}</div></div>`); return bl.length ? `<div class="pc-sbs">${bl.join("")}</div>` : ""; })() : list.map((x) => (x.p.ach ? (multi ? `<div style="margin:10px 0 0">${tg(x.name)}</div>` : "") + `<div class="pc-achg">${x.p.ach}</div>` : "")).join("");
   const gtN = list.reduce((a, x) => a + x.p.gt.length, 0), gt = list.map((x) => (x.p.gt.length ? (multi ? `<div style="margin:6px 0 2px">${tg(x.name)}</div>` : "") + x.p.gt.join("") : "")).join("");
   const stats = multi ? (() => { try { return rptStatsMulti(list); } catch (e) { return ""; } })() : list.map((x) => x.p.stats || "").join("");
   const an = list.map((x) => (x.p.anHtml ? (multi ? `<div style="margin:8px 0 2px">${tg(x.name)}</div>` : "") + x.p.anHtml : "")).join("");
   const ev = multi ? rptEvMerge(list.map((x) => ({ name: x.name, html: x.p.evBody }))) : (list[0] && list[0].p.evBody) || "";
   return tiles
-    + (cards ? `<div class="rpt-subheading">رحلة كل عمل: من التنفيذ إلى القياس والشواهد</div>${cards}` : "")
+    + (cards ? `<div class="rpt-subheading">رحلة كل عمل: من التنفيذ إلى القياس والشواهد</div><div class="rpt-jcg">${cards}</div>` : "")
     + (ach.trim() ? `<div class="rpt-subheading">إحصائية الإنجاز (ماذا نعدّ؟)</div>${ach}` : "")
     + (gtN ? `<div class="rpt-subheading">أدوات قياس غير مرتبطة بعمل (${gtN})</div><div style="border:1px dashed var(--rpt-line,#ecdfe3);border-radius:16px;padding:8px 14px;background:var(--rpt-t0,#fcf8f9)">${gt}</div>` : "")
     + stats
@@ -19297,14 +19326,13 @@ async function reportPdfBlob(unit, report, fast) {
     const h2c = await loadHtml2Canvas(); // يُرسم العنصر الأصلي مباشرة (نسخ html2pdf للعنصر يقصّ الصفحة على الآيباد)
     for (let i = 0; i < pages.length; i++) {
       let canvas;
-      if (h2c) canvas = await window.html2canvas(pages[i], { scale: fast ? 1.35 : 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 });
+      pages[i].setAttribute("data-pdfp", String(i));
+      if (h2c) canvas = await window.html2canvas(pages[i], { scale: fast ? 1.35 : 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794, onclone: pdfCloneOnly(i) });
       else {
         pages.forEach((pg, j) => { pg.style.display = j === i ? "" : "none"; });
         canvas = await window.html2pdf().from(host).set({ html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 } }).toCanvas().get("canvas");
       }
-      if (i > 0) pdf.addPage();
-      const hMm = Math.min(297, 210 * canvas.height / canvas.width);
-      pdf.addImage(canvas.toDataURL("image/jpeg", fast ? 0.7 : 0.92), "JPEG", 0, 0, 210, hMm);
+      pdfPutCanvas(pdf, canvas, fast ? 0.7 : 0.92, i === 0 && pdf.getNumberOfPages() <= 1);
       canvas.width = canvas.height = 0;
       await new Promise((r) => setTimeout(r, 30));
     }

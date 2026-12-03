@@ -1935,13 +1935,13 @@ i.pbq-a,.pbq-f.pbq-a{background:var(--rose)}i.pbq-b,.pbq-f.pbq-b{background:var(
 @media(max-width:700px){.pc-row{grid-template-columns:1fr 1fr 1fr .7fr;gap:4px;padding:6px}}
 
 /* b178: جداول إحصائية الإنجاز لكل وحدة جنب بعض والرسم تحت كل جدول */
-.pc-sbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start;margin:6px 0}
+.pc-sbs{display:grid;grid-template-columns:1fr;gap:14px 16px;align-items:start;margin:6px 0}
 .pc-sbs-c{min-width:0;border:1px solid var(--rpt-t1,#f1e3e8);border-radius:14px;padding:8px 10px;background:#fff}
 .pc-sbs-c .rg-tw{overflow:visible}
 .pc-sbs-c .rg-rtb{min-width:0!important;table-layout:auto;font-size:10.5px}
 .pc-sbs-c .rg-rtb th,.pc-sbs-c .rg-rtb td{padding:5px 3px}
 @media(max-width:640px){.pc-sbs{grid-template-columns:1fr}}
-@media print{.pc-sbs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.pc-sbs{grid-template-columns:1fr}}
 
 /* b182: إحصائية الإنجاز داخل كل عمل — قابلة للطي */
 .pc-sec{margin:16px 0 4px;border:1px solid var(--border);border-radius:16px;background:#fff;overflow:hidden}
@@ -2203,3 +2203,11 @@ html body .rpt-wrap table.shp-tbl:not(#z) th,html body .rpt-wrap table.rg-rtb:no
 
 /* b258: الآيباد يطبع الشفاف داخل التدرجات أسود، ويحسب 100vh أطول من الورقة فينتج صفحات زائدة */
 @media print{.rpt-v5 .a4-page:not(.rpt-hasbg){background-image:none!important}}
+
+/* b263: بطاقات الأعمال اثنتان جنب بعض */
+.rpt-jcg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;align-items:start}.rpt-jcg>.rpt-jc{margin:0!important;min-width:0}
+@media (max-width:560px){.rpt-jcg{grid-template-columns:1fr}}
+
+/* b264: جداول إحصائية الإنجاز اثنان جنب بعض */
+.pc-achg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:start}.pc-achg>*{min-width:0}
+@media (max-width:560px){.pc-achg{grid-template-columns:1fr}}
