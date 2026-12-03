@@ -12505,6 +12505,20 @@ function upFinalDecide(approve, note) {
   upSave((cur) => { if (!cur.final) return cur; return { ...cur, final: { ...cur.final, state: approve ? "approved" : "returned", note: approve ? "" : note, decidedAt: at, decidedBy: by } }; });
   if (approve) setTimeout(() => { upArchiveFinal().catch(() => {}); }, 600);
 }
+// html2canvas لا يفهم دوال الألوان الحديثة (color-mix وغيرها تظهر في Safari كـ color(...)): نحوّلها إلى rgba قبل التصوير
+function pdfSafeColors(root) {
+  const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const toRgb = (v) => { try { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = v; cx.fillRect(0, 0, 1, 1); const x = cx.getImageData(0, 0, 1, 1).data; return "rgba(" + x[0] + "," + x[1] + "," + x[2] + "," + (x[3] / 255).toFixed(3) + ")"; } catch (e) { return "rgba(0,0,0,0)"; } };
+  const RE = /(color-mix|color|lab|lch|oklab|oklch|hwb|light-dark)\([^()]*(?:\([^()]*\)[^()]*)*\)/g;
+  const colorProps = ["color", "background-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "outline-color", "text-decoration-color", "caret-color", "column-rule-color", "fill", "stroke"];
+  const strProps = ["background-image", "box-shadow", "text-shadow"];
+  const els = [root, ...root.querySelectorAll("*")];
+  els.forEach((el) => {
+    let cs; try { cs = getComputedStyle(el); } catch (e) { return; }
+    colorProps.forEach((pr) => { const v = cs.getPropertyValue(pr); if (v && /^(color|color-mix|lab|lch|oklab|oklch|hwb|light-dark)\(/.test(v.trim())) el.style.setProperty(pr, toRgb(v), "important"); });
+    strProps.forEach((pr) => { const v = cs.getPropertyValue(pr); if (v && v !== "none" && RE.test(v)) { RE.lastIndex = 0; el.style.setProperty(pr, v.replace(RE, (m) => toRgb(m)), "important"); } RE.lastIndex = 0; });
+  });
+}
 async function upFinalPdfBlob(hq) {
   await loadHtml2Pdf();
   const s = rptSettings("final"), data = aggReportData(s);
@@ -12514,6 +12528,7 @@ async function upFinalPdfBlob(hq) {
   try {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
     await new Promise((r) => setTimeout(r, 400));
+    try { pdfSafeColors(host); } catch (e) { /* تجاهل */ }
     const pages = Array.from(host.querySelectorAll(".a4-page"));
     const pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(document.createElement("div")).toPdf().get("pdf");
     const h2c = await loadHtml2Canvas();
@@ -19213,6 +19228,7 @@ async function reportPdfBlob(unit, report, fast) {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
     await new Promise((r) => setTimeout(r, 400));
     // كل صفحة A4 تُصوَّر وحدها: iOS يعطي صفحة بيضاء إذا كبر القماش (canvas) عن حدّه (~16 مليون بكسل)
+    try { pdfSafeColors(host); } catch (e) { /* تجاهل */ }
     const pages = Array.from(host.querySelectorAll(".a4-page"));
     let pdf = null;
     try { pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(document.createElement("div")).toPdf().get("pdf"); } catch (e) { pdf = null; }
