@@ -2245,3 +2245,6 @@ html body .rpt-head-cont .rpt-chapter-title{font-size:11px!important;color:#9a88
 .pc-chip.on{background:#6b2337;border-color:#6b2337;color:#fff;opacity:1}
 .pc-ind .pc-warn{grid-column:1/-1;font-size:11px;color:#b45309;text-align:right;margin:-2px 0 4px}
 .pc-ind>div>input.input{width:auto}
+
+.rpt-works-tb a.rpt-lk{display:block;color:#6b2337;text-decoration:underline;font-size:10.5px;line-height:1.6;word-break:break-word}
+.rpt-works-tb .rpt-lk0{display:block;font-size:10.5px;line-height:1.6;color:#555}

@@ -9181,6 +9181,10 @@ function rptPageHtml(s, inner, n, total) {
 
 /* ---- سياق الرسم: نوع الرسوم وألوانها وحجمها والأعمدة المخفية — يقرؤه svgBarChart/svgPieChart/reportTable ---- */
 let RPT_CTX = null;
+function rptLinkCell(list, n) {
+  if (!list || !list.length) return n ? fmtNum(n) : "—";
+  return list.slice(0, 6).map((x) => /^https?:\/\//i.test(x.u) ? `<a class="rpt-lk" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.n)}</a>` : `<span class="rpt-lk0">${esc(x.n)}</span>`).join("") + (list.length > 6 ? `<span class="rpt-lk0">+${fmtNum(list.length - 6)}</span>` : "");
+}
 function rptChartMin() { const v = RPT_CTX && RPT_CTX.chartMin; return v == null ? 4 : Number(v) || 0; }
 function rptWithCtx(ctx, fn) { const prev = RPT_CTX; RPT_CTX = ctx; try { return fn(); } finally { RPT_CTX = prev; } }
 function rptChartCtx(s) {
@@ -16552,9 +16556,8 @@ function svToolBlockHtml(t) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="pill-btn pill-primary" data-action="sv-confirm" data-id="${esc(t.id)}">اعتماد وحفظ في الأداة</button><button type="button" class="pill-btn pill-ghost" data-action="sv-cancel" data-id="${esc(t.id)}">إلغاء</button></div>
     </div>` : "";
   return `<div class="subhead">إدخال نتائج الأداة</div>
-    <div class="hint" style="margin-bottom:8px;">أربع طرق: ١) الإدخال اليدوي في الحقول أعلاه. ٢) رابط جدول Google في «رابط نتائجها» ثم «قراءة وتحليل». ٣) ملف Excel أو CSV. ٤) نسخ الجدول ولصقه هنا. في الطرق ٢ و٣ و٤ تظهر معاينة للأعمدة والتنظيف قبل الحفظ.</div>
+    <div class="hint" style="margin-bottom:8px;">أربع طرق: ١) الإدخال اليدوي في الحقول أعلاه. ٢) رابط جدول Google في «رابط نتائجها» ثم زر «قراءة وتحليل من الرابط» تحته. ٣) ملف Excel أو CSV. ٤) نسخ الجدول ولصقه هنا. في الطرق ٢ و٣ و٤ تظهر معاينة للأعمدة والتنظيف قبل الحفظ.</div>
     <div class="field"><label class="field-label">ملف Excel أو CSV</label><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt" data-sv-file="${esc(t.id)}" ${busy ? "disabled" : ""} /></div>
-    <button type="button" class="pill-btn pill-primary" data-action="sv-read-link" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "link" ? "جارٍ القراءة…" : "قراءة وتحليل من الرابط"}</button>
     <div class="field" style="margin-top:10px;"><label class="field-label">أو الصقي الجدول هنا</label><textarea class="input" rows="4" dir="auto" data-sv-paste="${esc(t.id)}" placeholder="انسخي كل الجدول من Google Sheets (مع صف العناوين) والصقيه هنا">${esc(paste)}</textarea></div>
     <button type="button" class="pill-btn pill-ghost" data-action="sv-read-paste" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "paste" ? "جارٍ التحليل…" : "تحليل الجدول الملصق"}</button>
     ${pend}${msgHtml}${res}`;
@@ -16705,6 +16708,7 @@ function toolsSectionHtml(d) {
       ${fieldWrapH("تاريخ التطبيق", "متى طُبقت الأداة",  inp("tools", t.id, "applicationDate", t.applicationDate, "", "date"))}
       ${fieldWrapH("رابط نسخة الأداة", "رابط نموذج الأداة نفسه",  inp("tools", t.id, "toolLink", t.toolLink, "https://..."))}
       ${fieldWrapH("رابط نتائجها", "رابط جدول الردود",  inp("tools", t.id, "resultsLink", t.resultsLink, "https://..."))}
+      ${(() => { const bz = S.ui.svBusy && S.ui.svBusy[t.id]; return `<div style="margin:-4px 0 12px"><button type="button" class="pill-btn pill-primary" data-action="sv-read-link" data-id="${esc(t.id)}" ${bz ? "disabled" : ""}>${bz === "link" ? "جارٍ القراءة…" : "قراءة وتحليل من الرابط"}</button></div>`; })()}
       ${svToolBlockHtml(t)}
       ${svResultBlockHtml(t)}
       <div class="subhead">جودة نتائج الأداة</div>
@@ -18724,14 +18728,14 @@ function rptJourneyParts(report) {
   const wrows = progs.map((p, i) => {
     const nm = p.name.trim(), tg = num(p.targetCount), ac = num(p.actualBeneficiaries);
     let pc = progCountsPct(p); if (pc == null) { const c = numOrNull(p.completionPercent); pc = c == null ? null : Math.round(c); } if (pc == null && tg > 0 && ac != null) pc = Math.min(100, Math.round(ac / tg * 100));
-    return { i, nm, type: p.workType || "", tg, ac, st: p.executionStatus || "", pc, nt: tools.filter((t) => toolIsOf(t, p)).length, ni: inds.filter((r) => indLinkedPrograms([p], r).length).length, ne: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).length, hl: p.highlightResult || "" };
+    return { i, nm, type: p.workType || "", tg, ac, st: p.executionStatus || "", pc, nt: tools.filter((t) => toolIsOf(t, p)).length, tl: tools.filter((t) => toolIsOf(t, p)).map((t) => ({ n: String(t.name || t.toolType || "أداة").trim(), u: String(t.toolLink || t.resultsLink || "").trim() })), el: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).map((it) => ({ n: String(it.name || it.evidenceType || "شاهد").trim(), u: String(it.fileLink || "").trim() })), ni: inds.filter((r) => indLinkedPrograms([p], r).length).length, ne: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).length, hl: p.highlightResult || "" };
   });
   const gt = tools.filter((t) => !progs.some((p) => toolIsOf(t, p)));
   gt.forEach((t) => { const r = num(svResponseRate(t)); if (r != null) rates.push(r); });
   const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
   const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`;
   const ap = avg(pcts), ar = avg(rates);
-  const tiles = progs.length || tools.length ? `<div class="rg-scope"><div class="rg-rk">${kt(progs.length, "أعمال وبرامج", "")}${kt(tools.length, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}</div></div>` : "";
+  const tiles = progs.length || tools.length ? `<div class="rg-scope"><div class="rg-rk">${kt(progs.length, "أعمال وبرامج", "")}${kt(tools.length, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "نسبة الاستجابة", "ok") : ""}</div></div>` : "";
   const cmp = (an.comparisons || []).filter(rptHasValue), anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
   const hasAn = cmp.length || (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim());
   const evBody = (() => { try { return rgEvidenceChapterHtml(report) + rptEvByEntityHtml(report); } catch (e) { return ""; } })();
@@ -18752,7 +18756,7 @@ function rptJourneyCompose(list) {
   const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
   const progN = list.reduce((a, x) => a + x.p.progN, 0), toolN = list.reduce((a, x) => a + x.p.toolN, 0), pcts = list.flatMap((x) => x.p.pcts), rates = list.flatMap((x) => x.p.rates);
   const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`, ap = avg(pcts), ar = avg(rates);
-  const tiles = progN || toolN ? `<div class="rg-scope"><div class="rg-rk">${multi ? kt(list.length, "عدد الوحدات", "") : ""}${kt(progN, "أعمال وبرامج", "")}${kt(toolN, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "متوسط الاستجابة", "ok") : ""}</div></div>` : "";
+  const tiles = progN || toolN ? `<div class="rg-scope"><div class="rg-rk">${multi ? kt(list.length, "عدد الوحدات", "") : ""}${kt(progN, "أعمال وبرامج", "")}${kt(toolN, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "نسبة الاستجابة", "ok") : ""}</div></div>` : "";
   const cards = list.map((x) => x.p.cards.split("<!--UT-->").join(tg(x.name))).join("");
   const ach = multi ? (() => { const bl = list.filter((x) => x.p.ach).map((x) => `<div class="pc-sbs-c"><div style="margin:0 0 4px">${tg(x.name)}</div><div class="pc-achg">${x.p.ach}</div></div>`); return bl.length ? `<div class="pc-sbs">${bl.join("")}</div>` : ""; })() : list.map((x) => (x.p.ach ? (multi ? `<div style="margin:10px 0 0">${tg(x.name)}</div>` : "") + `<div class="pc-achg">${x.p.ach}</div>` : "")).join("");
   const gtN = list.reduce((a, x) => a + x.p.gt.length, 0), gt = list.map((x) => (x.p.gt.length ? (multi ? `<div style="margin:6px 0 2px">${tg(x.name)}</div>` : "") + x.p.gt.join("") : "")).join("");
@@ -18765,7 +18769,7 @@ function rptJourneyCompose(list) {
     if (!all.length) return "";
     const pre = rptAggPre(), F = (v) => (v == null ? "—" : fmtNum(v)), P = (v) => (v == null ? "—" : fmtNum(v) + "٪");
     const col = (v) => (v == null ? "#8a7279" : v >= 90 ? "#1f8a5b" : v >= 70 ? "#c9831a" : "#c0392b");
-    const body = all.map((r, k) => `<tr id="${pre}rpt-prog-${r.i + 1}"><td>${fmtNum(k + 1)}</td><td style="text-align:right;font-weight:700">${esc(r.nm)}${multi && r.unit ? `<br><span class="agg-un">${esc(r.unit)}</span>` : ""}${r.hl ? `<div style="font-weight:400;font-size:10.5px;color:#7d6b72;margin-top:2px">${esc(r.hl)}</div>` : ""}</td><td>${esc(r.type || "—")}</td><td>${F(r.tg)}</td><td style="font-weight:800">${F(r.ac)}</td><td><b style="color:${col(r.pc)}">${P(r.pc)}</b></td><td>${esc(r.st || "—")}</td><td>${r.nt ? fmtNum(r.nt) : "—"}</td><td>${r.ne ? fmtNum(r.ne) : "—"}</td></tr>`).join("");
+    const body = all.map((r, k) => `<tr id="${pre}rpt-prog-${r.i + 1}"><td>${fmtNum(k + 1)}</td><td style="text-align:right;font-weight:700">${esc(r.nm)}${multi && r.unit ? `<br><span class="agg-un">${esc(r.unit)}</span>` : ""}${r.hl ? `<div style="font-weight:400;font-size:10.5px;color:#7d6b72;margin-top:2px">${esc(r.hl)}</div>` : ""}</td><td>${esc(r.type || "—")}</td><td>${F(r.tg)}</td><td style="font-weight:800">${F(r.ac)}</td><td><b style="color:${col(r.pc)}">${P(r.pc)}</b></td><td>${esc(r.st || "—")}</td><td>${rptLinkCell(r.tl, r.nt)}</td><td>${rptLinkCell(r.el, r.ne)}</td></tr>`).join("");
     const sum = (k) => { const v = all.map((r) => r[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
     const pcs = all.map((r) => r.pc).filter((x) => x != null), apc = pcs.length ? Math.round(pcs.reduce((a, b) => a + b, 0) / pcs.length) : null;
     const done = all.filter((r) => /مكتمل|منفّذ|منفذ/.test(r.st)).length;
