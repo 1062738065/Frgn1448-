@@ -573,8 +573,38 @@ const SECTION_FIELD_SCHEMAS = {
 /* نسبتا الحضور والاستمرار: تُحسبان تلقائيًا عند توفر مدخلاتهما، وإلا تبقى القيمة المُدخلة يدويًا كما هي */
 function progPct(a, b) { const x = numOrNull(a), y = numOrNull(b); return x == null || y == null || y <= 0 ? null : Math.round((x / y) * 1000) / 10; }
 /* حقول محسوبة تتحدث أثناء الكتابة بلا إعادة رسم: بدل الحقل بين «مُدخل يدويًا» و«تلقائي» حسب توفر المدخلات */
-const PROG_LIVE_FIELDS = ["attendanceRate", "continuationRate", "costDiff"];
+/* b272: المستهدف والمنجز ونسبة الإنجاز تُحسب تلقائيًا من وحدات العدّ (ماذا نعدّ؟) */
+const BEN_UNITS_DEFAULT = ["طالبة", "مستفيدة"];
+function progBenOn(c) { return c && c.ben != null ? !!c.ben : BEN_UNITS_DEFAULT.indexOf(String((c && c.unit) || "").trim()) !== -1; }
+function progCountsPct(p) {
+  const cs = (Array.isArray(p && p.counts) ? p.counts : []).map((c) => progPct(c && c.done, c && c.target)).filter((v) => v != null);
+  return cs.length ? Math.round(cs.reduce((a, v) => a + Math.min(100, v), 0) / cs.length) : null;
+}
+function progAutoVals(p) {
+  const cs = (Array.isArray(p && p.counts) ? p.counts : []).filter((c) => c && String(c.unit || "").trim() && progBenOn(c));
+  let d = null, t = null;
+  cs.forEach((c) => { const x = numOrNull(c.done), y = numOrNull(c.target); if (x != null) d = (d || 0) + x; if (y != null) t = (t || 0) + y; });
+  return { d, t, pct: progCountsPct(p) };
+}
+function progSync(p) {
+  if (!p || !Array.isArray(p.counts) || !p.counts.length) return p;
+  const a = progAutoVals(p);
+  if (a.d != null) p.actualBeneficiaries = String(a.d);
+  if (a.t != null) p.targetCount = String(a.t);
+  if (a.pct != null) p.completionPercent = String(a.pct);
+  return p;
+}
+const PROG_LIVE_FIELDS = ["attendanceRate", "continuationRate", "costDiff", "targetCount", "actualBeneficiaries", "completionPercent", "attendeesCount"];
 function progLiveInner(fid, p) {
+  if (fid === "targetCount" || fid === "actualBeneficiaries" || fid === "completionPercent" || fid === "attendeesCount") {
+    progSync(p);
+    const a = progAutoVals(p);
+    if (fid === "targetCount" && a.t != null) return { mode: "auto", html: readonlyBox(a.t + " (تلقائي)") };
+    if (fid === "actualBeneficiaries" && a.d != null) return { mode: "auto", html: readonlyBox(a.d + " (تلقائي)") };
+    if (fid === "completionPercent" && a.pct != null) return { mode: "auto", html: readonlyBox(a.pct + "٪ (تلقائي)") };
+    const ph = fid === "attendeesCount" && a.d != null ? String(a.d) : "0";
+    return { mode: "manual", html: inp("programs", p.id, fid, p[fid], ph, "number") };
+  }
   if (fid === "costDiff") return { mode: "auto", html: readonlyBox(SCHEMA_COMPUTED_FIELDS.costDiff(p)) };
   const auto = fid === "attendanceRate" ? programAttendanceAuto(p) : programContinuationAuto(p);
   if (auto != null) return { mode: "auto", html: readonlyBox(auto + "٪ — تُحسب تلقائيًا" + (fid === "attendanceRate" ? " (الحاضرات ÷ المسجلات)" : " (المستمرات ÷ المشاركات عند البداية)")) };
@@ -584,6 +614,7 @@ function progLiveWrap(f, p) { const r = progLiveInner(f.id, p); return `<div dat
 function progLivePatch(el) {
   const box = el.closest(".repeat-item"); if (!box) return;
   const p = findById(getItemList("programs"), el.dataset.id); if (!p) return;
+  progSync(p);
   PROG_LIVE_FIELDS.forEach((fid) => {
     const w = box.querySelector(`[data-live="${fid}"]`); if (!w || (w.contains(el))) return;
     const r = progLiveInner(fid, p);
@@ -720,8 +751,10 @@ const FIELD_HINTS = {
   "programs.executingEntity": "الجهة المسؤولة عن تنفيذ العمل.",
   "programs.participatingEntities": "الجهات الأخرى التي شاركت، إن وُجدت.",
   "programs.responsiblePerson": "اسم المسؤولة عن متابعة تنفيذ العمل.",
-  "programs.completionPercent": "نسبة ما أُنجز من خطة العمل. تُستخدم في رسم اللوحة إذا لم تُدخلي إحصائية الإنجاز.",
-  "programs.attendeesCount": "عدد الحاضرات فعلًا في التنفيذ.",
+  "programs.completionPercent": "تُحسب تلقائيًا من وحدات العدّ (ماذا نعدّ؟). تكتبينها بنفسك فقط إذا لم تضيفي وحدات.",
+  "programs.targetCount": "يُجمع تلقائيًا من مستهدفات وحدات العدّ المختارة «ضمن المستفيدات».",
+  "programs.actualBeneficiaries": "يُجمع تلقائيًا من منجز وحدات العدّ المختارة «ضمن المستفيدات».",
+  "programs.attendeesCount": "عدد الحاضرات فعلًا في التنفيذ (إن تُرك فارغًا يُقترح عدد المستفيدات الفعلي).",
   "programs.attendanceRate": "نسبة الحضور من المسجلات أو المستهدفات.",
   "programs.continuationRate": "نسبة من استمررن إلى نهاية العمل.",
   "programs.approvedCost": "التكلفة المعتمدة في الخطة بالريال.",
@@ -9143,7 +9176,7 @@ function rptPageHtml(s, inner, n, total) {
   const num = rptPageNumText(s, n, total);
   const footImg = lh.foot ? `<div class="rpt-runfoot-img" style="position:absolute;bottom:14mm;left:var(--rpt-ml,15mm);right:var(--rpt-mr,15mm);"><img src="${lh.foot}" alt="" style="display:block;width:100%;max-height:20mm;object-fit:contain;" /></div>` : "";
   const foot = footImg + ((s.showFoot && s.footText) || num ? `<div class="rpt-runfoot"><span>${s.showFoot ? esc(s.footText) : ""}</span><span class="rpt-runfoot-num">${num}</span><span></span></div>` : "");
-  return `<section class="a4-page${s.spine ? " has-spine" : ""}${lh.bg ? " rpt-hasbg" : ""}"${lh.bg ? ` style="background-color:#fff;background-image:url('${lh.bg}');background-size:${rptBgSize(s)};background-position:center;background-repeat:no-repeat;"` : ""}>${s.spine ? `<div class="rpt-spine"></div>` : ""}${s.watermark ? `<div class="rpt-wm" style="background-image:url('${ASSOCIATION_LOGO}')"></div>` : ""}${head}${inner}${foot}</section>`;
+  return `<section class="a4-page${s.spine ? " has-spine" : ""}${lh.bg ? " rpt-hasbg" : ""}${lh.foot ? " rpt-ftimg" : ""}${lh.head ? " rpt-hdimg" : ""}"${lh.bg ? ` style="background-color:#fff;background-image:url('${lh.bg}');background-size:${rptBgSize(s)};background-position:center;background-repeat:no-repeat;"` : ""}>${s.spine ? `<div class="rpt-spine"></div>` : ""}${s.watermark ? `<div class="rpt-wm" style="background-image:url('${ASSOCIATION_LOGO}')"></div>` : ""}${head}${inner}${foot}</section>`;
 }
 
 /* ---- سياق الرسم: نوع الرسوم وألوانها وحجمها والأعمدة المخفية — يقرؤه svgBarChart/svgPieChart/reportTable ---- */
@@ -11489,6 +11522,7 @@ function collectProgramsForUnits(units, yearFilter, onlyDone) {
       if (onlyDone && r.status !== "approved" && r.status !== "completed") return;
       (r.sections?.programs?.data?.programs || []).forEach((p) => {
         if (!p || !String(p.name || "").trim()) return;
+        progSync(p);
         const key = [u.id, String(p.name).trim(), p.workType || "", p.startDate || ""].join("|");
         map.delete(key);
         map.set(key, { unit: u, dept, report: r, year: y, p });
@@ -11514,8 +11548,8 @@ function pcCountBlockHtml(item, d) {
   const open = S.ui && S.ui.pcOpen === item.id;
   const sum = cur.length ? cur.map((x) => esc(x.unit)).join("، ") : "اختاري وحدة أو أكثر";
   const menu = open ? `<div class="pc-menu">${all.map((u) => { const on = cur.some((x) => x.unit === u); return `<button type="button" class="pc-opt${on ? " on" : ""}" data-action="pc-toggle" data-id="${esc(item.id)}" data-unit="${esc(u)}"><span class="bx">${on ? "✓" : ""}</span>${esc(u)}</button>`; }).join("")}<div class="pc-add"><input class="input" id="pc-new-${esc(item.id)}" placeholder="وحدة أخرى، مثال: مدرسة" /><button type="button" class="pill-btn pill-ghost" data-action="pc-add-custom" data-id="${esc(item.id)}">＋ إضافة</button></div><button type="button" class="pill-btn pc-done" data-action="pc-menu" data-id="${esc(item.id)}">تم</button></div>` : "";
-  const rows = cur.map((x) => `<div class="pc-row"><div class="pc-u">${esc(x.unit)}</div>${inpSub("programs", item.id, "counts", x.id, "target", x.target, "0", "number")}${inpSub("programs", item.id, "counts", x.id, "done", x.done, "0", "number")}<div class="pc-pct">${(() => { const r = progPct(x.done, x.target); return r == null ? "—" : r + "٪"; })()}</div></div>${pcIndHtml(item, x)}${pcNamesHtml(item, x)}`).join("");
-  const table = cur.length ? `<div class="pc-table"><div class="pc-row pc-head"><div>ماذا نعدّ؟</div><div>العدد المستهدف</div><div>العدد المنجز الفعلي</div><div>نسبة الإنجاز</div></div>${rows}</div>` : "";
+  const rows = cur.map((x) => `<div class="pc-row"><div class="pc-u">${esc(x.unit)}</div>${inpSub("programs", item.id, "counts", x.id, "target", x.target, "0", "number")}${inpSub("programs", item.id, "counts", x.id, "done", x.done, "0", "number")}<div class="pc-pct">${(() => { const r = progPct(x.done, x.target); return r == null ? "—" : r + "٪"; })()}</div><div><button type="button" class="pc-bx${progBenOn(x) ? " on" : ""}" data-action="pc-ben" data-id="${esc(item.id)}" data-cid="${esc(x.id)}" aria-pressed="${progBenOn(x)}" title="تُحسب ضمن عدد المستفيدات">${progBenOn(x) ? "✓" : ""}</button></div></div>${pcIndHtml(item, x)}${pcNamesHtml(item, x)}`).join("");
+  const table = cur.length ? `<div class="pc-table"><div class="pc-row pc-head"><div>ماذا نعدّ؟</div><div>العدد المستهدف</div><div>العدد المنجز الفعلي</div><div>نسبة الإنجاز</div><div>ضمن المستفيدات</div></div>${rows}</div>` : "";
   return `<div class="field"><label class="field-label">ماذا نعدّ؟ (يمكن اختيار أكثر من وحدة)</label><button type="button" class="pc-dd input" data-action="pc-menu" data-id="${esc(item.id)}"><span>${sum}</span><span>${open ? "▴" : "▾"}</span></button>${menu}</div>${table}`;
 }
 /* ===== إحصائية الإنجاز: جدول في آخر «الأعمال والبرامج» + قائمة الأسماء + المؤشر المرتبط ===== */
@@ -12631,7 +12665,7 @@ function rptPaginateHost(host, s) {
       const pr = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0;
       const limitY = pr.top + LIM - pb;
       let h = findSplit(P, limitY); if (!h) break;
-      for (let k = 0; k < 3; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && pv.matches(HEAD) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
+      for (let k = 0; k < 3; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 45)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
       if (h.getBoundingClientRect().top - pr.top < 230) break;
       P = splitAt(P, h);
     }
@@ -16522,6 +16556,7 @@ async function svReadSheetUrl(url) {
 }
 async function svFileRows(file) {
   if (/\.(xlsx|xls)$/i.test(file.name)) { const X = await impLoadXlsx(); const wb = X.read(await file.arrayBuffer(), { type: "array" }); return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false }).filter((r) => r.some((x) => String(x).trim() !== "")); }
+  if (/\.(docx|pdf)$/i.test(file.name)) { const rows = svParseTable(await stFileToText(file)); if (rows.length < 2) throw new Error("لم أجد جدولًا في الملف. تأكدي أن الحضور في جدول بصف عناوين، أو الصقيه."); return rows; }
   return svParseTable(await file.text());
 }
 /* تنظيف الصفوف قبل التحليل: حذف الصفوف الفارغة والصفوف المتطابقة تمامًا (لصق مكرر) مع إحصاء ما حُذف */
@@ -18415,10 +18450,13 @@ function paBlockHtml(p) {
     </div>`;
   }
   const busy = st.busy;
+  const paTools = (() => { try { const r = getCurrentReportEntry(); const all = (((r && r.sections && r.sections.tools && r.sections.tools.data) || {}).tools) || []; return all.filter((t) => t && toolIsOf(t, p) && numOrNull(t.respondentsCount) != null && numOrNull(t.respondentsCount) > 0); } catch (e) { return []; } })();
+  const toolSug = paTools.length ? `<div class="field"><label class="field-label">أو من استبانة مرتبطة بهذا العمل</label>${paTools.map((t) => `<button type="button" class="pill-btn pill-ghost" style="margin:0 0 6px 6px" data-action="pa-from-tool" data-id="${esc(p.id)}" data-tid="${esc(t.id)}">${esc(t.name || t.toolType || "أداة")}: ${svAr(numOrNull(t.respondentsCount))} مستجيبة ← عدد الحاضرات</button>`).join("")}<div class="hint">يُوضع عدد المستجيبات في «عدد الحاضرات» ويمكنك تعديله بعدها.</div></div>` : "";
   return `<div style="margin:10px 0 14px;padding:12px;border-radius:12px;background:${GRAY_BG};">
     <div style="display:flex;justify-content:space-between;align-items:center;"><div class="subhead" style="margin:0;">استيراد الحضور</div><button type="button" class="pill-btn pill-ghost" data-action="pa-toggle" data-id="${esc(p.id)}">إغلاق</button></div>
     <div class="hint" style="margin:6px 0 8px;">من كشف حضور Excel أو CSV، أو من جدول Google Sheets أو إجابات Google Forms (برابط)، أو بلصق الجدول. صف أول عناوين، وعمود يميّز المستفيدة (هوية/جوال/اسم)، وأعمدة حضور اختيارية (حاضرة/غائبة). تظهر معاينة قبل الحفظ.</div>
-    <div class="field"><label class="field-label">ملف Excel أو CSV</label><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt" data-pa-file="${esc(p.id)}" ${busy ? "disabled" : ""} /></div>
+    <div class="field"><label class="field-label">ملف Excel أو CSV أو Word أو PDF</label><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt,.docx,.pdf" data-pa-file="${esc(p.id)}" ${busy ? "disabled" : ""} /></div>
+    ${toolSug}
     <div class="field"><label class="field-label">أو رابط Google Sheets / Forms</label><div style="display:flex;gap:6px;"><input class="input" dir="ltr" style="flex:1;min-width:0;" placeholder="https://docs.google.com/spreadsheets/..." data-pa-link="${esc(p.id)}" value="${esc(st.link)}" /><button type="button" class="pill-btn pill-primary" data-action="pa-read-link" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>${busy === "link" ? "جارٍ القراءة…" : "قراءة"}</button></div></div>
     <div class="field"><label class="field-label">أو الصقي الجدول هنا</label><textarea class="input" rows="4" dir="auto" data-pa-paste="${esc(p.id)}" placeholder="انسخي الجدول كاملًا مع صف العناوين">${esc(st.text)}</textarea></div>
     <button type="button" class="pill-btn pill-ghost" data-action="pa-read-paste" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>معاينة الجدول الملصق</button>
@@ -18444,6 +18482,12 @@ async function paRun(id, mode, file) {
 function paAction(action, ds) {
   const st = paState(ds.id);
   if (action === "pa-toggle") { st.open = !st.open; if (!st.open) { st.pend = null; st.msg = null; } render(); return true; }
+  if (action === "pa-from-tool") {
+    const p = findById(getItemList("programs"), ds.id), r = getCurrentReportEntry();
+    const t = (((r && r.sections && r.sections.tools && r.sections.tools.data) || {}).tools || []).find((x) => x && x.id === ds.tid);
+    if (p && t && numOrNull(t.respondentsCount) != null) { p.attendeesCount = String(numOrNull(t.respondentsCount)); p.attendImport = { at: Date.now(), unique: numOrNull(t.respondentsCount), dup: 0, rows: numOrNull(t.respondentsCount), srcLabel: "استبانة: " + (t.name || t.toolType || "") }; st.msg = { kind: "ok", text: "وُضع عدد المستجيبات في «عدد الحاضرات»." }; autoSaveSchedule(); }
+    render(); return true;
+  }
   if (action === "pa-read-link") { paRun(ds.id, "link"); return true; }
   if (action === "pa-read-paste") { paRun(ds.id, "paste"); return true; }
   if (action === "pa-cancel") { st.pend = null; st.msg = null; render(); return true; }
@@ -18977,6 +19021,7 @@ function reportSummaryHtml(report, title, basicHtml, ctx) {
   const avgGoalPct = goalsFlat.length ? Math.round(goalsFlat.reduce((s, g) => s + (Number(g.percentage) || 0), 0) / goalsFlat.length) : 0;
   const sd = (sid, key) => ((report.sections && report.sections[sid] && report.sections[sid].data) || {})[key] || [];
   const progs = sd("programs", "programs").filter((x) => x && x.name);
+  progs.forEach(progSync);
   const benef = progs.reduce((n, x) => n + (Number(x.actualBeneficiaries) || 0), 0);
   const openCh = sd("challenges", "challenges").filter((x) => x && x.name && x.stillOngoing !== "لا" && !x.routeDone).length;
   const opps = sd("improvement", "opportunities").filter((x) => x && x.name).length;
@@ -21913,6 +21958,13 @@ function handleReportEditorAction(action, ds) {
     }
     case "pc-sec": { const m = (S.ui.pcSec = S.ui.pcSec || {}); const cs = ((findById(getItemList("programs"), ds.id) || {}).counts || []).filter((x) => x && String(x.unit || "").trim()); const cur = Object.prototype.hasOwnProperty.call(m, ds.id) ? !!m[ds.id] : !cs.length; m[ds.id] = !cur; render(); return true; }
     case "pc-menu": { S.ui.pcOpen = S.ui.pcOpen === ds.id ? null : ds.id; render(); return true; }
+    case "pc-ben": {
+      const it = findById(getItemList("programs"), ds.id); if (!it) return true;
+      const c = (it.counts || []).find((x) => x.id === ds.cid); if (!c) return true;
+      c.ben = !progBenOn(c); progSync(it);
+      if (typeof autoSaveSchedule === "function") autoSaveSchedule();
+      render(); return true;
+    }
     case "pc-toggle": case "pc-add-custom": {
       const it = findById(getItemList("programs"), ds.id); if (!it) return true;
       it.counts = Array.isArray(it.counts) ? it.counts : [];
@@ -21921,6 +21973,7 @@ function handleReportEditorAction(action, ds) {
       const at = it.counts.findIndex((x) => x.unit === unit);
       if (at >= 0 && action === "pc-toggle") it.counts.splice(at, 1);
       else if (at < 0) it.counts.push({ id: uid("pc"), unit, target: "", done: "" });
+      progSync(it);
       if (typeof autoSaveSchedule === "function") autoSaveSchedule();
       render(); return true;
     }
@@ -22024,7 +22077,7 @@ function handleReportEditorAction(action, ds) {
     }
     case "sv-confirm": case "sv-cancel": return svAction(action, ds);
     case "sb-feature": case "sb-copy": case "sb-create": case "sb-q-add": case "sb-q-del": case "sb-q-up": case "sb-q-down": case "sb-status": case "sb-save": case "sb-refresh": return sbAction(action, ds);
-    case "pa-toggle": case "pa-read-link": case "pa-read-paste": case "pa-cancel": case "pa-confirm": return paAction(action, ds);
+    case "pa-toggle": case "pa-from-tool": case "pa-read-link": case "pa-read-paste": case "pa-cancel": case "pa-confirm": return paAction(action, ds);
     case "ind-link-toggle": {
       const row = findById(getItemList("indicators"), ds.id); if (!row) return true;
       indLinkToggle(row, ds.kind, ds.v, rptProgramList(getCurrentReportEntry())); render(); return true;
