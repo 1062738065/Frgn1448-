@@ -2231,3 +2231,17 @@ html body .a4-page .stat-grid .stat-card{box-shadow:0 1px 2px rgba(107,35,55,.14
 .pc-bx.on{background:#6b2337}
 .pc-head>div:last-child{font-size:11px}
 @media(max-width:700px){.pc-table .pc-row{grid-template-columns:1fr 1fr 1fr .7fr .6fr!important}}
+
+/* b274: عنوان الفصل المكرر صغير، وجدول الأعمال */
+html body .rpt-chapter-head.rpt-head-cont{background:none!important;box-shadow:none!important;border:0!important;border-bottom:1px solid #eadfe2!important;border-radius:0!important;padding:0 0 4px!important;min-height:0!important;margin:0 0 8px!important}
+html body .rpt-head-cont .rpt-chapter-icon{display:none!important}
+html body .rpt-head-cont .rpt-chapter-title{font-size:11px!important;color:#9a8890!important;font-weight:700!important;margin:0!important}
+.rpt-works-tb td,.rpt-works-tb th{font-size:11.5px}
+
+.pc-ind>div.pc-chips{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1;align-items:center;justify-content:flex-start}
+.pc-chips-t{width:100%;font-size:11px;color:#8a7279;text-align:right}
+.pc-chip{border:1px solid #d9c9cf;background:#fff;color:#6b2337;border-radius:16px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;opacity:.8}
+.pc-chip.lk{border-color:#c9a45c;background:#fbf5e6;opacity:1}
+.pc-chip.on{background:#6b2337;border-color:#6b2337;color:#fff;opacity:1}
+.pc-ind .pc-warn{grid-column:1/-1;font-size:11px;color:#b45309;text-align:right;margin:-2px 0 4px}
+.pc-ind>div>input.input{width:auto}
