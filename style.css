@@ -2265,3 +2265,5 @@ html body .rpt-head-cont .rpt-chapter-title{font-size:11px!important;color:#9a88
 .pc-ind>div.pc-indrow{display:block;grid-column:1/-1}
 .pc-indsel{width:100%}
 .pc-hl{margin:4px 0 12px;padding:8px 12px;background:#fdf8f5;border-inline-start:3px solid #c9a45c;border-radius:8px;font-size:12px;line-height:1.8;color:#4a1626}
+
+.pc-note{margin:6px 2px 8px;line-height:1.9}

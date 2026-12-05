@@ -576,10 +576,7 @@ function progPct(a, b) { const x = numOrNull(a), y = numOrNull(b); return x == n
 /* b272: المستهدف والمنجز ونسبة الإنجاز تُحسب تلقائيًا من وحدات العدّ (ماذا نعدّ؟) */
 const BEN_UNITS_DEFAULT = ["طالبة", "مستفيدة"];
 function progHasUnits(p) { return !!(p && Array.isArray(p.counts) && p.counts.some((x) => x && String(x.unit || "").trim())); }
-function progMode(p) {
-  if (p && (p.countMode === "one" || p.countMode === "many")) return p.countMode;
-  return p && Array.isArray(p.counts) && p.counts.some((x) => x && String(x.unit || "").trim()) ? "many" : "one";
-}
+function progMode(p) { return progHasUnits(p) ? "many" : "one"; }
 function progBenOn(c) { return c && c.ben != null ? !!c.ben : BEN_UNITS_DEFAULT.indexOf(String((c && c.unit) || "").trim()) !== -1; }
 function progCountsPct(p) {
   if (progMode(p) === "one" && !progHasUnits(p)) return null;
@@ -11646,14 +11643,7 @@ function pcStatsRows(progs, report) {
   const rows = [];
   (progs || []).forEach((p) => {
     const nm = String(p.name || "").trim(); if (!nm) return;
-    if (progMode(p) === "one" && !progHasUnits(p)) {
-      const t1 = numOrNull(p.targetCount), d1 = numOrNull(p.actualBeneficiaries);
-      if (t1 != null || d1 != null) {
-        let ind1 = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind1 = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
-        rows.push({ work: nm, unit: String(p.countUnit || "").trim() || "مستفيدة", t: t1, d: d1, pct: progPct(d1, t1), cid: "one-" + p.id, names: [], cols: [], sibs: [], mode: "num", topic: "", indName: "", kind: "", group: String(p.targetGroup || "").trim(), ind: ind1, first: true });
-      }
-      return;
-    }
+    if (!progHasUnits(p)) return;
     const cs = (Array.isArray(p.counts) ? p.counts.filter((x) => x && String(x.unit || "").trim()) : []).length ? p.counts.filter((x) => x && String(x.unit || "").trim()) : programCounts(p).map((c) => ({ unit: c.unit, target: c.target, done: c.done }));
     let ind = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
     cs.forEach((c, i) => {
@@ -11803,9 +11793,8 @@ function pcNumsHtml(item) {
   return `<div class="subhead">الأرقام العامة للعمل</div><div class="hint" style="margin:0 0 6px">تُحسب تلقائيًا من الوحدات المختارة أعلاه، وإن لم تختاري وحدات فاكتبيها هنا.</div><div class="row-flex">${f("targetCount", "العدد المستهدف")}${f("actualBeneficiaries", "عدد المستفيدات الفعلي")}</div>${f("completionPercent", "نسبة الإنجاز")}`;
 }
 function pcItemStatsHtml(item, d) {
-  const bar = pcModeBar(item);
-  if (progMode(item) === "one") return `<div class="pc-sec pc-modew">${bar}<div class="hint" style="margin:0 12px 8px;line-height:1.8">اختاري وحدة واحدة فقط، وأضيفي لها المؤشر والأسماء ومستوى الإنجاز. وإن لم تختاري وحدة اكتبي المستهدف والمنجز في «الأرقام العامة» تحتها.</div></div>` + pcItemStatsHtml0(item, d) + pcNumsHtml(item);
-  return `<div class="pc-sec pc-modew">${bar}</div>` + pcItemStatsHtml0(item, d) + pcNumsHtml(item);
+  const note = `<div class="hint pc-note">اختاري وحدة عد واحدة أو أكثر. وحدة واحدة تظهر في التقرير بجدول ورسم، وأكثر من وحدة تظهر كل وحدة بصفها ولها مؤشرها وأسماؤها ومستوى إنجازها. وإن لم تختاري وحدات لا تظهر «إحصائية الإنجاز» لهذا العمل، وتكفي «الأرقام العامة» تحتها.</div>`;
+  return note + pcItemStatsHtml0(item, d) + pcNumsHtml(item);
 }
 function pcItemStatsHtml0(item, d) {
   const cs = (Array.isArray(item.counts) ? item.counts : []).filter((x) => x && String(x.unit || "").trim());
