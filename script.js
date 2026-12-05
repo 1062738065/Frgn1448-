@@ -11639,7 +11639,7 @@ function pcStatsRows(progs, report) {
     let ind = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
     cs.forEach((c, i) => {
       const t = numOrNull(c.target), dn = numOrNull(c.done); if (t == null && dn == null) return;
-      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), cid: c.id, names: c.names || [], cols: c.cols || [], sibs: cs.filter((o) => o !== c && o.id).map((o) => ({ id: o.id, unit: String(o.unit).trim() })), mode: (c.names && c.names.length) ? pcNmMode(c) : "num", topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").trim(), kind: String(c.kind || "").trim(), group: String(c.group || p.targetGroup || "").trim(), ind, first: i === 0 });
+      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), cid: c.id, names: c.names || [], cols: c.cols || [], sibs: cs.filter((o) => o !== c && o.id).map((o) => ({ id: o.id, unit: String(o.unit).trim() })), mode: (c.names && c.names.length) ? pcNmMode(c) : "num", topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").replace("__new__", "").trim(), kind: String(c.kind || "").trim(), group: String(c.group || p.targetGroup || "").trim(), ind, first: i === 0 });
     });
   });
   return rows;
@@ -11652,13 +11652,15 @@ function pcIndChoices(item) {
   return { lnk, all };
 }
 function pcIndHtml(item, x) {
-  const id = "pc-ind-" + esc(x.id), tg = String(item.targetGroup || "").trim(), gv = String(x.group || "").trim();
+  const tg = String(item.targetGroup || "").trim(), gv = String(x.group || "").trim();
   const kinds = (() => { const v = x.kind || "", all = v && IND_KINDS.indexOf(v) === -1 ? [...IND_KINDS, v] : IND_KINDS; return `<select class="input" style="flex:1;min-width:140px" ${bindAttrs("programs", item.id, "kind", "counts", x.id)}><option value="">نوع القياس</option>${all.map((o) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`; })();
-  const ch = pcIndChoices(item), cur = String(x.ind || "").trim();
-  const chip = (n, on) => `<button type="button" class="pc-chip${on ? " on" : ""}${ch.lnk.indexOf(n) !== -1 ? " lk" : ""}" data-action="pc-ind-pick" data-id="${esc(item.id)}" data-cid="${esc(x.id)}" data-name="${esc(n)}">${esc(n)}</button>`;
-  const chips = true ? `<div class="pc-chips"><span class="pc-chips-t">${ch.lnk.length ? "مؤشرات هذا العمل (اضغطي للاختيار)" : "لا توجد مؤشرات مرتبطة بهذا العمل — اكتبي اسمًا أو اربطي من «مؤشرات الأداء»"}</span>${ch.lnk.map((n) => chip(n, n === cur)).join("")}${ch.all.slice(0, 12).map((n) => chip(n, n === cur)).join("")}</div>` : "";
+  const ch = pcIndChoices(item), cur = String(x.ind || "").trim(), nw = !!(S.ui.pcIndNew && S.ui.pcIndNew[x.id]);
+  const opt = (n) => `<option value="${esc(n)}"${!nw && n === cur ? " selected" : ""}>${esc(n)}</option>`;
+  const known = ch.lnk.indexOf(cur) !== -1 || ch.all.indexOf(cur) !== -1;
+  const sel = `<select class="input pc-indsel" data-action="pc-ind-sel" data-id="${esc(item.id)}" data-cid="${esc(x.id)}"><option value="">اختاري المؤشر (ماذا نقيس؟)</option>${ch.lnk.length ? `<optgroup label="مؤشرات هذا العمل">${ch.lnk.map(opt).join("")}</optgroup>` : ""}${ch.all.length ? `<optgroup label="مؤشرات أخرى في التقرير">${ch.all.map(opt).join("")}</optgroup>` : ""}${cur && !known ? opt(cur) : ""}<option value="__new__"${nw ? " selected" : ""}>+ إضافة مؤشر جديد…</option></select>`;
+  const newIn = nw ? `<input class="input" ${bindAttrs("programs", item.id, "ind", "counts", x.id)} value="${esc(known ? "" : cur)}" placeholder="اكتبي اسم المؤشر الجديد، مثال: عدد الحافظات في المراكز" />` : "";
   const warn = gv && tg && gv !== tg ? `<div class="pc-warn">⚠ الفئة تختلف عن فئة العمل (${esc(tg)})</div>` : "";
-  return `<div class="pc-ind"><label class="field-label" style="font-size:12px">المؤشر (ماذا نقيس؟)</label>${chips}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${kinds}<input class="input" style="flex:1;min-width:140px" ${bindAttrs("programs", item.id, "group", "counts", x.id)} value="${esc(gv || tg)}" placeholder="الفئة (تتبع فئة العمل)" /></div>${warn}<input class="input" list="${id}" ${bindAttrs("programs", item.id, "ind", "counts", x.id)} value="${esc(x.ind || "")}" placeholder="اختاري مؤشرًا أو اكتبي، مثال: عدد الحافظات في المراكز" /><datalist id="${id}">${pcIndNames().map((n) => `<option value="${esc(n)}">`).join("")}</datalist></div>`;
+  return `<div class="pc-ind"><label class="field-label" style="font-size:12px">المؤشر (ماذا نقيس؟)</label><div class="pc-indrow">${sel}</div>${newIn}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${kinds}<input class="input" style="flex:1;min-width:140px" ${bindAttrs("programs", item.id, "group", "counts", x.id)} value="${esc(gv || tg)}" placeholder="الفئة (تتبع فئة العمل)" /></div>${warn}</div>`;
 }
 const PC_PAL6 = ["#6b2337", "#d3bdc3", "#c9a45c", "#a3405e", "#4a1626", "#8a7279"];
 function pcNamesRowsHtml(r, head, st) {
@@ -11748,7 +11750,7 @@ function pcStatsTableHtml(progs, report) {
     const plain = g.filter((r) => !(r.names || []).length), named = g.filter((r) => (r.names || []).length);
     if (plain.length >= 2) out += mergedHtml(plain); else plain.forEach((r) => { out += one(r); });
     named.forEach((r) => { out += one(r); });
-    try { out += pcAttHtml((progs || []).find((q) => String(q.name || "").trim() === w)); } catch (e) {}
+    try { const pw = (progs || []).find((q) => String(q.name || "").trim() === w); out += pcAttHtml(pw); const hl = pw && String(pw.highlightResult || "").trim(); if (hl) out += `<div class="pc-hl"><b>أبرز نتيجة:</b> ${esc(hl)}</div>`; } catch (e) {}
     return out;
   }).join("");
 }
@@ -19928,6 +19930,17 @@ function attachFormListeners() {
 
   appEl.addEventListener("change", (e) => {
     const t0 = e.target;
+    if (t0 && t0.dataset && t0.dataset.action === "pc-ind-sel") {
+      const it = findById(getItemList("programs"), t0.dataset.id), c = it && (it.counts || []).find((q) => q.id === t0.dataset.cid);
+      if (c) {
+        S.ui.pcIndNew = S.ui.pcIndNew || {};
+        if (t0.value === "__new__") { S.ui.pcIndNew[c.id] = true; c.ind = ""; }
+        else { S.ui.pcIndNew[c.id] = false; c.ind = t0.value; if (t0.value && !String(it.targetGroup || "").trim() && String(c.group || "").trim()) it.targetGroup = c.group; }
+        if (typeof autoSaveSchedule === "function") autoSaveSchedule();
+        render();
+      }
+      return;
+    }
     if (t0 && t0.dataset && t0.dataset.evf) { evdFormInput(t0, false); return; }
     if (t0 && t0.dataset && t0.dataset.action === "og-evt") { (S.ui.ogEvT || (S.ui.ogEvT = {}))[t0.dataset.ogid] = t0.value; render(); return; }
     if (t0 && t0.dataset && t0.dataset.action === "og-evd-pick") {
