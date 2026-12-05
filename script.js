@@ -18868,12 +18868,20 @@ function rptJourneyCompose(list) {
     if (!all.length) return "";
     const pre = rptAggPre(), F = (v) => (v == null ? "—" : fmtNum(v)), P = (v) => (v == null ? "—" : fmtNum(v) + "٪");
     const col = (v) => (v == null ? "#8a7279" : v >= 90 ? "#1f8a5b" : v >= 70 ? "#c9831a" : "#c0392b");
-    const body = all.map((r, k) => `<tr id="${pre}rpt-prog-${r.i + 1}"><td>${fmtNum(k + 1)}</td><td style="text-align:right;font-weight:700">${esc(r.nm)}${multi && r.unit ? `<br><span class="agg-un">${esc(r.unit)}</span>` : ""}${r.hl ? `<div style="font-weight:400;font-size:10.5px;color:#7d6b72;margin-top:2px">${esc(r.hl)}</div>` : ""}</td><td>${esc(r.type || "—")}</td><td>${F(r.tg)}</td><td style="font-weight:800">${F(r.ac)}</td><td><b style="color:${col(r.pc)}">${P(r.pc)}</b></td><td>${esc(r.st || "—")}</td><td>${rptLinkCell(r.tl, r.nt)}</td><td>${rptLinkCell(r.el, r.ne)}</td></tr>${(r.units || []).length > 1 ? r.units.map((q) => `<tr class="rpt-sub"><td></td><td style="text-align:right">${esc(q.u)}</td><td></td><td>${F(q.t)}</td><td>${F(q.d)}</td><td><b style="color:${col(q.pc)}">${P(q.pc)}</b></td><td></td><td></td><td></td></tr>`).join("") : ""}`).join("");
+    const body = all.map((r, k) => {
+      const us = (r.units || []).length > 1 ? r.units : null, rs = us ? us.length : 1, rsp = rs > 1 ? ` rowspan="${rs}"` : "";
+      const nm = `<td${rsp} style="text-align:right;font-weight:700">${esc(r.nm)}${multi && r.unit ? `<br><span class="agg-un">${esc(r.unit)}</span>` : ""}${r.hl ? `<div style="font-weight:400;font-size:10.5px;color:#7d6b72;margin-top:2px">${esc(r.hl)}</div>` : ""}</td>`;
+      const nums = (u, t, d2, pc) => `<td>${esc(u || "—")}</td><td>${F(t)}</td><td style="font-weight:800">${F(d2)}</td><td><b style="color:${col(pc)}">${P(pc)}</b></td>`;
+      const first = us ? nums(us[0].u, us[0].t, us[0].d, us[0].pc) : nums((r.units || [])[0] ? r.units[0].u : "", r.tg, r.ac, r.pc);
+      let h = `<tr class="rpt-wk0" id="${pre}rpt-prog-${r.i + 1}"><td${rsp}>${fmtNum(k + 1)}</td>${nm}<td${rsp}>${esc(r.type || "—")}</td>${first}<td${rsp}>${esc(r.st || "—")}</td><td${rsp}>${rptLinkCell(r.tl, r.nt)}</td><td${rsp}>${rptLinkCell(r.el, r.ne)}</td></tr>`;
+      if (us) h += us.slice(1).map((q) => `<tr class="rpt-sub">${nums(q.u, q.t, q.d, q.pc)}</tr>`).join("");
+      return h;
+    }).join("");
     const sum = (k) => { const v = all.map((r) => r[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
     const pcs = all.map((r) => r.pc).filter((x) => x != null), apc = pcs.length ? Math.round(pcs.reduce((a, b) => a + b, 0) / pcs.length) : null;
     const done = all.filter((r) => /مكتمل|منفّذ|منفذ/.test(r.st)).length;
     const tot = `<tr style="font-weight:800;background:#f6eaee"><td></td><td style="text-align:right">الإجمالي (${fmtNum(all.length)})</td><td></td><td>${F(sum("tg"))}</td><td>${F(sum("ac"))}</td><td>${P(apc)}</td><td>${fmtNum(done)} مكتمل</td><td>${F(sum("nt"))}</td><td>${F(sum("ne"))}</td></tr>`;
-    return `<div class="rg-tw rg-scope"><table class="rg-rtb ind2 rpt-works-tb"><tr><th>م</th><th>العمل / البرنامج</th><th>النوع</th><th>المستهدف</th><th>المنجز</th><th>الإنجاز</th><th>الحالة</th><th>أدوات القياس</th><th>الشواهد</th></tr>${body}${tot}</table></div>`;
+    return `<div class="rg-tw rg-scope"><table class="rg-rtb ind2 rpt-works-tb"><tr><th>م</th><th>العمل / البرنامج</th><th>النوع</th><th>وحدة العد</th><th>المستهدف</th><th>المنجز</th><th>الإنجاز</th><th>الحالة</th><th>أدوات القياس</th><th>الشواهد</th></tr>${body}</table></div>`;
   })();
   const ev = multi ? rptEvMerge(list.map((x) => ({ name: x.name, html: x.p.evBody }))) : (list[0] && list[0].p.evBody) || "";
   return tiles
