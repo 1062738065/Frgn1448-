@@ -7333,7 +7333,7 @@ function olScopeUnitIds(levelId) {
     if (!l || !l.linkKind || !l.linkId) return;
     if (l.linkKind === "unit") { const u = (S.units || []).find((x) => x.id === l.linkId); if (isReal(u)) ids.add(u.id); }
     else if (l.linkKind === "dept") (S.units || []).filter((u) => u.departmentId === l.linkId && isReal(u)).forEach((u) => ids.add(u.id));
-    else if (l.linkKind === "office") officeUnitsBase(l.linkId).filter(isReal).forEach((u) => ids.add(u.id));
+    else if (l.linkKind === "office") { const tr = officeTreeUnits(l.linkId); (tr || officeUnitsBase(l.linkId)).filter(isReal).forEach((u) => ids.add(u.id)); }
   });
   return ids;
 }
@@ -11255,6 +11255,7 @@ function collectAllReportsFlat() {
 // وحدات المكتب = وحداته عبر أقسامه (كما كانت) + كل ما تحته بالهيكل المرن لو المكتب مربوط بالشجرة.
 function officeUnits(officeId) {
   const base = officeUnitsBase(officeId);
+  { const tr = officeTreeUnits(officeId); if (tr) { const ids = new Set(tr.map((u) => u.id)); return base.filter((u) => u.role === "self_report" || ids.has(u.id)).concat(tr.filter((u) => u.status === "active" && !base.some((x) => x.id === u.id))); } }
   const scope = officeScopeIds(officeId);
   const extra = new Set();
   olActive().filter((l) => l.linkKind === "office" && scope.includes(l.linkId)).forEach((l) => olScopeUnitIds(l.id).forEach((id) => extra.add(id)));
