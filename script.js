@@ -571,7 +571,7 @@ const SECTION_FIELD_SCHEMAS = {
 // متاح للإضافة الذاتية من صفحة "إدارة حقول الأقسام" (لا معنى لحقل محسوب بدون
 // دالة حساب مكتوبة له)، لكنه يبقى يشتغل عاديًا للحقول المعرّفة بالكود مسبقًا.
 /* نسبتا الحضور والاستمرار: تُحسبان تلقائيًا عند توفر مدخلاتهما، وإلا تبقى القيمة المُدخلة يدويًا كما هي */
-function progPct(a, b) { const x = numOrNull(a), y = numOrNull(b); return x == null || y == null || y <= 0 ? null : Math.round((x / y) * 1000) / 10; }
+function progPct(a, b) { const x = numOrNull(a), y = numOrNull(b); return x == null || y == null || y <= 0 ? null : Math.round((x / y) * 100); }
 /* حقول محسوبة تتحدث أثناء الكتابة بلا إعادة رسم: بدل الحقل بين «مُدخل يدويًا» و«تلقائي» حسب توفر المدخلات */
 /* b272: المستهدف والمنجز ونسبة الإنجاز تُحسب تلقائيًا من وحدات العدّ (ماذا نعدّ؟) */
 const BEN_UNITS_DEFAULT = ["طالبة", "مستفيدة"];
@@ -8784,7 +8784,7 @@ const RPT_COMMON_DEFAULTS = {
   showHead: false, headRight: "", headLogo: true, headCenter: "", headLeft: "", showFoot: false, footText: "", pageNum: "none",
   order: [], hidden: {}, titles: {}, hiddenCols: {}, limit: 10, perPage: 0, showEmpty: false, worksView: "table", chartMin: "4", namesPerChart: "10",
   charts: {}, thAlign: "center", tdAlign: "center", numCenter: false,
-  thBg: "#f4ece4", thColor: "", gThBg: "", chAlign: "", cvAlign: "", gThColor: "#000000", gTdBg: "#f9f6f7", gTgColor: "", gAcColor: "", gOk: "#1f8a5b", gWr: "#c9831a", gBad: "#c0392b", tableBorders: "rows", zebra: false, tableFs: 12, fontScale: "1",
+  thBg: "#f4ece4", thColor: "", gThBg: "", chAlign: "", cvAlign: "", gThColor: "#000000", gTdBg: "#ffffff", gTgColor: "", gAcColor: "", gOk: "#1f8a5b", gWr: "#c9831a", gBad: "#c0392b", tableBorders: "rows", zebra: false, tableFs: 12, fontScale: "1",
   fontBody: "Almarai", fontTitle: "Amiri", fontHeading: "Cairo", mainColor: "#6b2337", chapterBg: "#f3e8dd",
   showCover: true, showCoverMeta: true, assocName: "جمعية فرقان لتحفيظ القرآن الكريم بالطائف", coverTitle: "", coverSub: "", preparedBy: "",
 };
@@ -9146,7 +9146,7 @@ function rptWrap(s, inner, isPreview) {
   const [w, h] = rptPageDims(s);
   const [t, b, r, l] = rptMargins(s);
   const main = /^#[0-9a-fA-F]{6}$/.test(s.mainColor) ? s.mainColor : "#6b2337";
-  let vars = `--rpt-burgundy:${main};--rpt-t0:${mixHex(main, "#ffffff", 0.96)};--rpt-t1:${mixHex(main, "#ffffff", 0.9)};--rpt-line:${mixHex(main, "#ffffff", 0.82)};--rpt-c1:${mixHex(main, "#ffffff", 0.7)};--rpt-c2:${mixHex(main, "#ffffff", 0.45)};--rpt-c3:${mixHex(main, "#ffffff", 0.2)};--rpt-gl-bg:${s.gThBg ? rptCssSafe(s.gThBg) : (s.thBg && s.thBg !== "#f4ece4" ? rptCssSafe(s.thBg) : mixHex(main, "#ffffff", 0.7))};--rpt-gl-color:${rptCssSafe(s.gThColor || s.thColor || "#000000")};--rpt-g-td:${rptCssSafe(s.gTdBg || "#f9f6f7")};--rpt-g-tg:${s.gTgColor ? rptCssSafe(s.gTgColor) : mixHex(main, "#ffffff", 0.7)};--rpt-g-ac:${s.gAcColor ? rptCssSafe(s.gAcColor) : main};--rpt-g-ok:${rptCssSafe(s.gOk || "#1f8a5b")};--rpt-g-wr:${rptCssSafe(s.gWr || "#c9831a")};--rpt-g-bad:${rptCssSafe(s.gBad || "#c0392b")};--rpt-gh-bg:${rptCssSafe(s.thBg)};--rpt-gh-color:${rptCssSafe(s.thColor || main)};--rpt-burgundy-dark:${mixHex(main, "#000000", 0.25)};--rpt-paper:${rptCssSafe(s.paper)};--rpt-chapter-bg:${rptCssSafe(s.chapterBg)};` +
+  let vars = `--rpt-burgundy:${main};--rpt-t0:${mixHex(main, "#ffffff", 0.96)};--rpt-t1:${mixHex(main, "#ffffff", 0.9)};--rpt-line:${mixHex(main, "#ffffff", 0.82)};--rpt-c1:${mixHex(main, "#ffffff", 0.7)};--rpt-c2:${mixHex(main, "#ffffff", 0.45)};--rpt-c3:${mixHex(main, "#ffffff", 0.2)};--rpt-gl-bg:${s.gThBg ? rptCssSafe(s.gThBg) : (s.thBg && s.thBg !== "#f4ece4" ? rptCssSafe(s.thBg) : mixHex(main, "#ffffff", 0.7))};--rpt-gl-color:${rptCssSafe(s.gThColor || s.thColor || "#000000")};--rpt-g-td:${rptCssSafe(!s.gTdBg || s.gTdBg === "#f9f6f7" ? "#ffffff" : s.gTdBg)};--rpt-g-tg:${s.gTgColor ? rptCssSafe(s.gTgColor) : mixHex(main, "#ffffff", 0.7)};--rpt-g-ac:${s.gAcColor ? rptCssSafe(s.gAcColor) : main};--rpt-g-ok:${rptCssSafe(s.gOk || "#1f8a5b")};--rpt-g-wr:${rptCssSafe(s.gWr || "#c9831a")};--rpt-g-bad:${rptCssSafe(s.gBad || "#c0392b")};--rpt-gh-bg:${rptCssSafe(s.thBg)};--rpt-gh-color:${rptCssSafe(s.thColor || main)};--rpt-burgundy-dark:${mixHex(main, "#000000", 0.25)};--rpt-paper:${rptCssSafe(s.paper)};--rpt-chapter-bg:${rptCssSafe(s.chapterBg)};` +
     `--rpt-font-body:'${rptCssSafe(s.fontBody)}';${s.fontSub ? `--rpt-font-sub:'${rptCssSafe(s.fontSub)}';` : ""}--rpt-font-title:'${rptCssSafe(s.fontTitle)}';--rpt-font-heading:'${rptCssSafe(s.fontHeading)}';` +
     `--rpt-page-w:${w}mm;--rpt-page-h:${h}mm;--rpt-mt:${t}mm;--rpt-mb:${b}mm;--rpt-mr:${r}mm;--rpt-ml:${l}mm;` +
     `--rpt-th-align:${["right", "center", "left"].includes(s.thAlign) ? s.thAlign : "center"};--rpt-td-align:${["right", "center", "left"].includes(s.tdAlign) ? s.tdAlign : "center"};` +
@@ -10242,10 +10242,10 @@ function rmPanelHtml0(st) {
       rmFieldHtml("محاذاة الكلام داخل الجدول", rmPills("tdAlign", d.tdAlign, [["right", "يمين"], ["center", "وسط"], ["left", "يسار"]])) +
       rmFieldHtml("", rmToggle("numCenter", "توسيط الأرقام والنسب تلقائيًا", d.numCenter)) +
       rmFieldHtml("حجم خط الجداول", rmPills("tableFs", d.tableFs, [["10", "10"], ["11", "11"], ["12", "12"], ["13", "13"], ["14", "14"]])) +
-      rmFieldHtml("ألوان رأس الجدول", `<div class="rm-row"><label class="rm-mini">الخلفية${rmColor("thBg", d.thBg)}</label><label class="rm-mini">النص${rmColor("thColor", d.thColor || d.mainColor)}</label></div>`) +
+      rmFieldHtml("ألوان رأس الجدول", `<div class="rm-row"><label class="rm-mini">الخلفية${rmColor("thBg", d.thBg)}</label><label class="rm-mini">النص${rmColor("thColor", d.thColor || d.mainColor)}</label></div>`) + rmFieldHtml("خلفية خلايا الجداول", `<div class="rm-row"><label class="rm-mini">اللون${rmColor("gTdBg", d.gTdBg && d.gTdBg !== "#f9f6f7" ? d.gTdBg : "#ffffff")}</label></div>`, "الأبيض هو الافتراضي، وتنطبق على كل جداول التقرير.") +
       rmFieldHtml("حدود الخلايا", rmPills("tableBorders", d.tableBorders, [["rows", "خطوط بين الصفوف"], ["grid", "شبكة كاملة"], ["none", "بدون"]])) +
       rmFieldHtml("", rmToggle("zebra", "تلوين الصفوف بالتناوب", d.zebra))
-    + `<div class="rm-group">ب) الأهداف التشغيلية (التحليل والجداول)</div>` + rmFieldHtml("رأس الجدول والخلايا", `<div class="rm-row"><label class="rm-mini">الخلفية${rmColor("gThBg", d.gThBg || mixHex(d.mainColor || "#6b2337", "#ffffff", 0.7))}</label><label class="rm-mini">الخط${rmColor("gThColor", d.gThColor || "#000000")}</label><label class="rm-mini">خلفية الخلايا${rmColor("gTdBg", d.gTdBg || "#f9f6f7")}</label></div>`, "المحاذاة وحجم الخط من قسم (أ) تنطبق عليها أيضًا.")
+    + `<div class="rm-group">ب) الأهداف التشغيلية (التحليل والجداول)</div>` + rmFieldHtml("رأس الجدول والخلايا", `<div class="rm-row"><label class="rm-mini">الخلفية${rmColor("gThBg", d.gThBg || mixHex(d.mainColor || "#6b2337", "#ffffff", 0.7))}</label><label class="rm-mini">الخط${rmColor("gThColor", d.gThColor || "#000000")}</label><label class="rm-mini">خلفية الخلايا${rmColor("gTdBg", d.gTdBg && d.gTdBg !== "#f9f6f7" ? d.gTdBg : "#ffffff")}</label></div>`, "المحاذاة وحجم الخط من قسم (أ) تنطبق عليها أيضًا.")
     + rmFieldHtml("ألوان الرسم", `<div class="rm-row"><label class="rm-mini">المستهدف${rmColor("gTgColor", d.gTgColor || mixHex(d.mainColor || "#6b2337", "#ffffff", 0.7))}</label><label class="rm-mini">المتحقق${rmColor("gAcColor", d.gAcColor || d.mainColor || "#6b2337")}</label></div>`)
     + rmFieldHtml("ألوان شريط النسبة", `<div class="rm-row"><label class="rm-mini">متحقق${rmColor("gOk", d.gOk || "#1f8a5b")}</label><label class="rm-mini">جزئي${rmColor("gWr", d.gWr || "#c9831a")}</label><label class="rm-mini">غير متحقق${rmColor("gBad", d.gBad || "#c0392b")}</label></div>`);
   }
@@ -12622,6 +12622,14 @@ function upIsExecDir() {
   } catch (e) { return false; }
 }
 function upRealUnits(list) { return (list || []).filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive"); }
+/* وحدات المكتب كما في الهيكل التنظيمي: ما تحت مستوى المكتب في الشجرة فقط (بدل كل وحدات أقسامه القديمة)؛ إن لم يكن للمكتب أبناء في الشجرة يرجع للسلوك السابق */
+function officeTreeUnits(officeId) {
+  try {
+    const lv = olActive().filter((l) => l.linkKind === "office" && officeScopeIds(officeId).includes(l.linkId)), ids = new Set();
+    lv.forEach((l) => olDescendantIds(l.id).forEach((id) => { const c = olFind(id); if (c && c.linkKind === "unit" && c.linkId) ids.add(c.linkId); }));
+    return ids.size ? (S.units || []).filter((u) => ids.has(u.id)) : null;
+  } catch (e) { return null; }
+}
 function upScope() {
   if (S.isAdmin || upIsSec() || upIsAsst() || upIsExecDir()) return null;
   if (S.isDepartmentUser && S.currentDepartmentId) {
@@ -12630,7 +12638,7 @@ function upScope() {
   }
   if (S.isOfficeUser && S.currentOfficeId) {
     const o = (S.offices || []).find((x) => x.id === S.currentOfficeId);
-    return { key: "office:" + S.currentOfficeId, name: o ? o.name : "المكتب", title: "تقرير المكتب الموحَّد", units: upRealUnits(officeUnits(S.currentOfficeId)) };
+    return { key: "office:" + S.currentOfficeId, name: o ? o.name : "المكتب", title: "تقرير المكتب الموحَّد", units: upRealUnits(officeTreeUnits(S.currentOfficeId) || officeUnits(S.currentOfficeId)) };
   }
   if (S.levelScope && S.levelScope.unitIds) {
     const lv = olFind(S.levelScope.levelId);
@@ -16015,6 +16023,7 @@ function evdJump(target) {
     t = chs.find((c) => { const h = c.querySelector(".rpt-chapter-title"); return h && pick.some((w) => h.textContent.indexOf(w) !== -1); }) || null;
   }
   if (!t) return;
+  try { const ab = t.querySelector && t.querySelector(".rpt-an-body"); if (ab && ab.hidden) { ab.hidden = false; const bt = ab.previousElementSibling; if (bt) bt.textContent = "إخفاء التحليل ▴"; } } catch (e) {}
   t.scrollIntoView({ behavior: "smooth", block: "start" }); t.classList.add("rpt-flash"); setTimeout(() => t.classList.remove("rpt-flash"), 1800);
 }
 // قسم الشواهد في التقرير: شواهد كل هدف، ثم سجل الشواهد (كل شاهد مرة واحدة مع الأهداف المرتبطة به)
@@ -16813,6 +16822,29 @@ function toolsSectionHtml(d) {
   return `${rows}${pillBtn("إضافة أداة قياس", { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: "tools" } })}<div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
 }
 
+/* ---- تحليل لكل عمل أو برنامج: يرتبط بالعمل ويظهر في بطاقته داخل التقرير ---- */
+function programAnalysesFormHtml(d) {
+  const list = d.programAnalyses || [], progs = rptProgramList();
+  const key = (p) => p.id || ("n:" + String(p.name).trim());
+  const items = list.map((a, i) => {
+    const opts = `<option value="">اختاري العمل أو البرنامج</option>` + progs.map((p) => `<option value="${esc(key(p))}" ${a.programId === key(p) ? "selected" : ""}>${esc(String(p.name).trim())}</option>`).join("");
+    return `<div class="repeat-item"><div class="repeat-item-head"><span class="repeat-item-title">تحليل ${i + 1}${a.programId ? " — " + esc((progs.find((p) => key(p) === a.programId) || {}).name || "") : ""}</span>${removeBtn("programAnalyses", a.id)}</div>
+      ${fieldWrap("العمل أو البرنامج المرتبط", `<select class="input" ${bindAttrs("programAnalyses", a.id, "programId")}>${opts}</select>`)}
+      <div class="subhead" style="color:${GREEN}">أبرز نتيجة إيجابية</div>
+      ${fieldWrap("ما النتيجة؟", inp("programAnalyses", a.id, "positiveResult", a.positiveResult))}
+      ${fieldWrap("ما الرقم أو الدليل الذي يثبتها؟", inp("programAnalyses", a.id, "positiveEvidence", a.positiveEvidence))}
+      ${fieldWrap("ما تفسيرها؟", txt("programAnalyses", a.id, "positiveInterpretation", a.positiveInterpretation))}
+      ${fieldWrap("ما أثرها في المستفيدات أو العمل؟", txt("programAnalyses", a.id, "positiveImpact", a.positiveImpact))}
+      <div class="subhead" style="color:${DANGER}">أبرز نتيجة تحتاج إلى تحسين</div>
+      ${fieldWrap("ما النتيجة؟", inp("programAnalyses", a.id, "improvementResult", a.improvementResult))}
+      ${fieldWrap("ما حجم الفجوة؟", inp("programAnalyses", a.id, "improvementGapSize", a.improvementGapSize))}
+      ${fieldWrap("أين ظهر القصور؟", inp("programAnalyses", a.id, "improvementWeaknessLocation", a.improvementWeaknessLocation))}
+      ${fieldWrap("ما الأسباب المحتملة؟", txt("programAnalyses", a.id, "improvementCauses", a.improvementCauses))}
+      ${fieldWrap("ما الإجراء المقترح؟", txt("programAnalyses", a.id, "improvementAction", a.improvementAction))}
+    </div>`;
+  }).join("");
+  return `<div class="subhead">تحليل النتائج لكل عمل أو برنامج</div><div class="hint" style="margin:0 0 8px">اربطي كل تحليل بعمل أو برنامج، فيظهر داخل بطاقته في التقرير. والنموذج أعلاه يبقى التحليل العام للوحدة.</div>${items}${pillBtn("إضافة تحليل لعمل أو برنامج", { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: "programAnalyses" } })}`;
+}
 /* ---- تحليل النتائج ---- */
 function analysisSectionHtml(d) {
   const comparisons = d.comparisons || [];
@@ -16842,6 +16874,7 @@ function analysisSectionHtml(d) {
     ${fieldWrap("أين ظهر القصور؟", inp(null, null, "improvementWeaknessLocation", d.improvementWeaknessLocation))}
     ${fieldWrap("ما الأسباب المحتملة؟", txt(null, null, "improvementCauses", d.improvementCauses))}
     ${fieldWrap("ما الإجراء المقترح؟", txt(null, null, "improvementAction", d.improvementAction))}
+    ${programAnalysesFormHtml(d)}
     <div class="subhead">المقارنة بالفترة السابقة</div>
     ${rows}
     ${pillBtn("إضافة مقارنة", { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: "comparisons" } })}
@@ -17343,6 +17376,7 @@ function statsReportHtml(d) {
 
 /* =============================== Empty-item factories ========================= */
 const EMPTY_ITEM_FACTORY = {
+  programAnalyses: () => ({ id: uid("pan"), programId: "", positiveResult: "", positiveEvidence: "", positiveInterpretation: "", positiveImpact: "", improvementResult: "", improvementGapSize: "", improvementWeaknessLocation: "", improvementCauses: "", improvementAction: "" }),
   preparers: () => ({ id: uid("prp"), name: "", title: "" }),
   statTables: () => ({ id: uid("st"), title: "", n1: "", n2: "", n3: "", unit: "", showPrev: "", showChg: "", pasteMode: "", pasteText: "", rows: [] }),
   programs: () => ({ id: uid("prog"), workType: "", name: "", goal: "", targetGroup: "", targetCount: "", actualBeneficiaries: "", countUnit: "", achievedCount: "", counts: [], startDate: "", endDate: "", location: "", deliveryMode: "", executingEntity: "", participatingEntities: "", responsiblePerson: "", executionStatus: "", completionPercent: "", attendeesCount: "", registeredCount: "", startCount: "", continuingCount: "", attendanceRate: "", continuationRate: "", approvedCost: "", actualCost: "", highlightResult: "" }),
@@ -18796,6 +18830,7 @@ function rptJourneyParts(report) {
   const sec = report.sections || {}, g = (id) => (sec[id] && sec[id].data) || {}, pre = rptAggPre();
   const progs = (g("programs").programs || []).filter((p) => (p.name || "").trim());
   progs.forEach(progSync);
+  const paBody = (p) => { try { const k = p.id || ("n:" + p.name.trim()); return (g("analysis").programAnalyses || []).filter((a) => a && a.programId === k && svAnalysisTextBlocks(a, (l, v) => (String(v || "").trim() ? "1" : "")).length).map((a) => svAnalysisTextBlocks(a, textBlock)).join(""); } catch (e) { return ""; } };
   const inds = (g("kpi").indicators || []).filter((r) => r.name && (r.relatedProgram || (r.programIds && r.programIds.length)));
   const tools = (g("tools").tools || []).filter((t) => t && (t.name || t.toolType || t.analysis));
   const evs = (g("evidence").evidenceItems || []).filter((it) => it && (it.name || it.fileLink || it.evidenceType || it.imageData));
@@ -18819,15 +18854,16 @@ function rptJourneyParts(report) {
     const indHtml = pi.map((r) => { const s2 = computeIndicatorStatus(resolveIndicatorRow(r, findIndicatorDef(r.name))), v = dashIndPct(r); return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11.5px;flex-wrap:wrap"><b style="min-width:120px;flex:1 1 140px">${esc(r.name)}</b>${v != null ? bar(v) : ""}<span style="color:${s2.color};font-weight:700">${v != null ? v + "٪ — " : ""}${esc(s2.label)}</span></div>`; }).join("");
     const meas = (indHtml || pt.length) ? indHtml + pt.map((t) => toolRow(t) + toolDetail(t)).join("") : `<div style="font-size:11.5px;color:#a0929a">لا توجد أداة قياس أو مؤشر مرتبط بهذا العمل</div>`;
     const evH = pe.length ? `<div>${rptEvJump(pre + "rpt-evp-" + (i + 1), `الشواهد والمرفقات (${pe.length}) ↓`, "rpt-ecode")}${pe.slice(0, 4).map((it) => `<span style="font-size:11.5px;margin-inline-start:6px">${esc(it.name || it.evidenceType || "شاهد")}</span>`).join("")}</div>` : `<div style="font-size:11.5px;color:#a0929a">لا توجد شواهد مرتبطة بهذا العمل</div>`;
+    const paH = (() => { const b = paBody(p); return b ? `<div class="rpt-anw"><button type="button" class="rpt-an-btn" data-action="rpt-an-toggle">عرض التحليل ▾</button><div class="rpt-an-body" hidden>${b}</div></div>` : ""; })();
     return `<div class="rpt-jc" id="${pre}rpt-prog-${i + 1}" style="background:#fff;border-radius:22px;box-shadow:0 2px 4px rgba(107,35,55,.04),0 12px 28px rgba(107,35,55,.09);margin:14px 0;overflow:hidden;break-inside:avoid">
       <div style="display:flex;align-items:center;gap:14px;padding:14px 18px;background:linear-gradient(120deg,var(--rpt-t1,#f1e3e8),#fff);flex-wrap:wrap">${pc != null ? ring(pc) : ""}<div style="flex:1;min-width:160px"><div style="font-weight:900;font-size:15px;color:var(--rpt-burgundy-dark,#4a1626)"><!--UT-->${esc(nm)}</div><div style="margin-top:5px">${p.workType ? chip(p.workType, "var(--rpt-burgundy,#7a1f3d)", "#fff") : ""}${p.targetGroup ? chip(p.targetGroup, "var(--rpt-t1,#f1e3e8)", "var(--rpt-burgundy,#7a1f3d)") : ""}${st ? chip(st, done ? "#e3f2ea" : "#f8efd9", done ? "#2f7a52" : "#a9822f") : ""}</div></div>${tg != null || ac != null ? `<div style="text-align:center"><div style="font-size:22px;font-weight:900;color:var(--rpt-burgundy,#7a1f3d)">${ac != null ? esc(String(ac)) : "—"}${tg != null ? `<span style="font-size:12px;color:#8a7279"> / ${esc(String(tg))}</span>` : ""}</div><div style="font-size:10.5px;color:#8a7279">المتحقق / المستهدف</div></div>` : ""}</div>
-      <div style="padding:14px 20px 16px">${step("١", "var(--rpt-burgundy,#7a1f3d)", "القياس", meas, false)}${step("٢", "#2f7a52", "الشواهد والمرفقات", evH, true)}${p.highlightResult ? `<div style="margin-top:10px;background:#f8efd9;border-radius:12px;padding:8px 10px;font-size:11.5px"><b style="color:#a9822f">أبرز نتيجة</b><br>${esc(p.highlightResult)}</div>` : ""}</div></div>`;
+      <div style="padding:14px 20px 16px">${step("١", "var(--rpt-burgundy,#7a1f3d)", "القياس", meas, false)}${step("٢", "#2f7a52", "الشواهد والمرفقات", evH, !paH)}${paH ? step("٣", "#a9822f", "تحليل النتائج", paH, true) : ""}${p.highlightResult ? `<div style="margin-top:10px;background:#f8efd9;border-radius:12px;padding:8px 10px;font-size:11.5px"><b style="color:#a9822f">أبرز نتيجة</b><br>${esc(p.highlightResult)}</div>` : ""}</div></div>`;
   }).join("");
   const wrows = progs.map((p, i) => {
     const nm = p.name.trim(), tg = num(p.targetCount), ac = num(p.actualBeneficiaries);
     let pc = progCountsPct(p); if (pc == null) { const c = numOrNull(p.completionPercent); pc = c == null ? null : Math.round(c); } if (pc == null && tg > 0 && ac != null) pc = Math.min(100, Math.round(ac / tg * 100));
     let units = []; try { units = pcStatsRows([p], report).filter((q) => String(q.unit || "").trim()).map((q) => ({ u: q.unit, t: q.t, d: q.d, pc: q.pct })); } catch (e) {}
-    return { i, nm, units, type: p.workType || "", tg, ac, st: p.executionStatus || "", pc, nt: tools.filter((t) => toolIsOf(t, p)).length, tl: tools.filter((t) => toolIsOf(t, p)).map((t) => ({ n: String(t.name || t.toolType || "أداة").trim(), u: String(t.toolLink || t.resultsLink || "").trim() })), el: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).map((it) => ({ n: String(it.name || it.evidenceType || "شاهد").trim(), u: String(it.fileLink || "").trim() })), ni: inds.filter((r) => indLinkedPrograms([p], r).length).length, ne: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).length, hl: p.highlightResult || "" };
+    return { i, nm, units, an: paBody(p), type: p.workType || "", tg, ac, st: p.executionStatus || "", pc, nt: tools.filter((t) => toolIsOf(t, p)).length, tl: tools.filter((t) => toolIsOf(t, p)).map((t) => ({ n: String(t.name || t.toolType || "أداة").trim(), u: String(t.toolLink || t.resultsLink || "").trim() })), el: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).map((it) => ({ n: String(it.name || it.evidenceType || "شاهد").trim(), u: String(it.fileLink || "").trim() })), ni: inds.filter((r) => indLinkedPrograms([p], r).length).length, ne: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).length, hl: p.highlightResult || "" };
   });
   const gt = tools.filter((t) => !progs.some((p) => toolIsOf(t, p)));
   gt.forEach((t) => { const r = num(svResponseRate(t)); if (r != null) rates.push(r); });
@@ -18873,7 +18909,7 @@ function rptJourneyCompose(list) {
       const nm = `<td${rsp} style="text-align:right;font-weight:700">${esc(r.nm)}${multi && r.unit ? `<br><span class="agg-un">${esc(r.unit)}</span>` : ""}${r.hl ? `<div style="font-weight:400;font-size:10.5px;color:#7d6b72;margin-top:2px">${esc(r.hl)}</div>` : ""}</td>`;
       const nums = (u, t, d2, pc) => `<td>${esc(u || "—")}</td><td>${F(t)}</td><td style="font-weight:800">${F(d2)}</td><td><b style="color:${col(pc)}">${P(pc)}</b></td>`;
       const first = us ? nums(us[0].u, us[0].t, us[0].d, us[0].pc) : nums((r.units || [])[0] ? r.units[0].u : "", r.tg, r.ac, r.pc);
-      let h = `<tr class="rpt-wk0" id="${pre}rpt-prog-${r.i + 1}"><td${rsp}>${fmtNum(k + 1)}</td>${nm}<td${rsp}>${esc(r.type || "—")}</td>${first}<td${rsp}>${esc(r.st || "—")}</td><td${rsp}>${rptLinkCell(r.tl, r.nt)}</td><td${rsp}>${rptLinkCell(r.el, r.ne)}</td></tr>`;
+      let h = `<tr class="rpt-wk0" id="${pre}rpt-prog-${r.i + 1}"><td${rsp}>${fmtNum(k + 1)}</td>${nm}<td${rsp}>${esc(r.type || "—")}</td>${first}<td${rsp}>${esc(r.st || "—")}</td><td${rsp}>${rptLinkCell(r.tl, r.nt)}</td><td${rsp}>${r.an ? rptEvJump(pre + "rpt-an-" + (r.i + 1), "عرض ↓", "rpt-ecode") : "—"}</td><td${rsp}>${rptLinkCell(r.el, r.ne)}</td></tr>`;
       if (us) h += us.slice(1).map((q) => `<tr class="rpt-sub">${nums(q.u, q.t, q.d, q.pc)}</tr>`).join("");
       return h;
     }).join("");
@@ -18881,12 +18917,13 @@ function rptJourneyCompose(list) {
     const pcs = all.map((r) => r.pc).filter((x) => x != null), apc = pcs.length ? Math.round(pcs.reduce((a, b) => a + b, 0) / pcs.length) : null;
     const done = all.filter((r) => /مكتمل|منفّذ|منفذ/.test(r.st)).length;
     const tot = `<tr style="font-weight:800;background:#f6eaee"><td></td><td style="text-align:right">الإجمالي (${fmtNum(all.length)})</td><td></td><td>${F(sum("tg"))}</td><td>${F(sum("ac"))}</td><td>${P(apc)}</td><td>${fmtNum(done)} مكتمل</td><td>${F(sum("nt"))}</td><td>${F(sum("ne"))}</td></tr>`;
-    return `<div class="rg-tw rg-scope"><table class="rg-rtb ind2 rpt-works-tb"><tr><th>م</th><th>العمل / البرنامج</th><th>النوع</th><th>وحدة العد</th><th>المستهدف</th><th>المنجز</th><th>الإنجاز</th><th>الحالة</th><th>أدوات القياس</th><th>الشواهد</th></tr>${body}</table></div>`;
+    return `<div class="rg-tw rg-scope"><table class="rg-rtb ind2 rpt-works-tb"><tr><th>م</th><th>العمل / البرنامج</th><th>النوع</th><th>وحدة العد</th><th>المستهدف</th><th>المنجز</th><th>الإنجاز</th><th>الحالة</th><th>أدوات القياس</th><th>التحليل</th><th>الشواهد</th></tr>${body}</table></div>`;
   })();
   const ev = multi ? rptEvMerge(list.map((x) => ({ name: x.name, html: x.p.evBody }))) : (list[0] && list[0].p.evBody) || "";
   return tiles
     + (asTable && wtab ? `<div class="rpt-subheading">الأعمال والبرامج</div>${wtab}` : (cards ? `<div class="rpt-subheading">رحلة كل عمل: من التنفيذ إلى القياس والشواهد</div><div class="rpt-jcg">${cards}</div>` : ""))
     + (ach.trim() ? `<div class="rpt-subheading">إحصائية الإنجاز (ماذا نعدّ؟)</div>${ach}` : "")
+    + (() => { if (!asTable) return ""; const pr = rptAggPre(), L = list.flatMap((x) => (x.p.wrows || []).filter((r) => r.an).map((r) => ({ ...r, unit: x.name }))); return L.length ? `<div class="rpt-subheading">تحليل النتائج لكل عمل أو برنامج</div>${L.map((r) => `<div class="rpt-anc" id="${pr}rpt-an-${r.i + 1}"><div style="font-weight:800">${esc(r.nm)}${multi && r.unit ? ` <span class="agg-un">${esc(r.unit)}</span>` : ""}</div><button type="button" class="rpt-an-btn" data-action="rpt-an-toggle">عرض التحليل ▾</button><div class="rpt-an-body" hidden>${r.an}</div></div>`).join("")}` : ""; })()
     + (gtN ? `<div class="rpt-subheading">أدوات قياس غير مرتبطة بعمل (${gtN})</div><div style="border:1px dashed var(--rpt-line,#ecdfe3);border-radius:16px;padding:8px 14px;background:var(--rpt-t0,#fcf8f9)">${gt}</div>` : "")
     + stats
     + (an.trim() ? `<div class="rpt-subheading">تحليل النتائج العام</div>${an}` : "")
@@ -20387,6 +20424,8 @@ function attachClickListener() {
 
     const jmp = e.target.closest('[data-action="rpt-jump"]');
     if (jmp) { e.preventDefault(); evdJump(jmp.dataset.target); return; }
+    const anT = e.target.closest('[data-action="rpt-an-toggle"]');
+    if (anT) { const body = anT.nextElementSibling; if (body) { const h = !body.hidden; body.hidden = h; anT.textContent = h ? "عرض التحليل ▾" : "إخفاء التحليل ▴"; } return; }
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const action = btn.dataset.action;
