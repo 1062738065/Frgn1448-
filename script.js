@@ -781,7 +781,27 @@ function renderSchemaFieldHtml(f, arrKey, itemId, value, customOptionsList, item
   const i = h.lastIndexOf("</div>");
   return i < 0 ? h : h.slice(0, i) + `<div class="hint fh-tip">${esc(tip)}</div>` + h.slice(i);
 }
+let __PROG_SEG = false;
+function renderProgramFields(fields, itemId, item, d) {
+  const skip = ["targetCount", "actualBeneficiaries", "completionPercent", "countUnit", "achievedCount"], segs = [];
+  let i = 0, pending = "";
+  while (i < fields.length) {
+    const f = fields[i], next = fields[i + 1];
+    if (skip.indexOf(f.id) !== -1) { if (f.subheadBefore && f.id === "completionPercent") pending += `<div class="subhead">${esc(f.subheadBefore)}</div>`; i += 1; continue; }
+    const pair = f.rowGroup && next && next.rowGroup === f.rowGroup && skip.indexOf(next.id) === -1;
+    const use = pair ? [f, next] : [f]; i += use.length;
+    __PROG_SEG = true; let h = ""; try { h = renderSchemaFieldsHtml(use, "programs", itemId, item, d); } finally { __PROG_SEG = false; }
+    if (pending) { h = pending + h; pending = ""; }
+    segs.push({ id: f.id, h });
+  }
+  const take = (id) => { const k = segs.findIndex((q) => q.id === id); return k >= 0 ? segs.splice(k, 1)[0].h : ""; };
+  let out = ["workType", "name", "goal", "targetGroup"].map(take).join("");
+  out += pcItemStatsHtml(item, d);
+  out += ["attendeesCount", "registeredCount", "attendanceRate"].map(take).join("");
+  return out + segs.map((q) => q.h).join("");
+}
 function renderSchemaFieldsHtml(fields, arrKey, itemId, item, d, subArrKey, subItemId) {
+  if (arrKey === "programs" && !subArrKey && !__PROG_SEG) return renderProgramFields(fields, itemId, item, d);
   let html = "";
   let i = 0;
   while (i < fields.length) {
@@ -805,7 +825,6 @@ function renderSchemaFieldsHtml(fields, arrKey, itemId, item, d, subArrKey, subI
       i += 1;
     }
   }
-  if (arrKey === "programs" && !subArrKey) html += pcItemStatsHtml(item, d);
   return html;
 }
 // عنصر واحد بس يبقى "مفتوح" بالمرة داخل قوائم الأقسام المبنية على المحرك العام —
@@ -11779,10 +11798,14 @@ function pcModeBar(item) {
   const m = progMode(item), b = (v, l) => `<button type="button" class="pc-mb${m === v ? " on" : ""}" data-action="pc-mode" data-id="${esc(item.id)}" data-mode="${v}">${l}</button>`;
   return `<div class="pc-mode"><span class="pc-mode-t">كيف تقيسين هذا العمل؟</span><span class="pc-seg">${b("one", "وحدة عد واحدة")}${b("many", "وحدات عد")}</span></div>`;
 }
+function pcNumsHtml(item) {
+  const f = (id, label) => fieldWrap(label, progLiveWrap({ id }, item));
+  return `<div class="subhead">الأرقام العامة للعمل</div><div class="hint" style="margin:0 0 6px">تُحسب تلقائيًا من الوحدات المختارة أعلاه، وإن لم تختاري وحدات فاكتبيها هنا.</div><div class="row-flex">${f("targetCount", "العدد المستهدف")}${f("actualBeneficiaries", "عدد المستفيدات الفعلي")}</div>${f("completionPercent", "نسبة الإنجاز")}`;
+}
 function pcItemStatsHtml(item, d) {
   const bar = pcModeBar(item);
-  if (progMode(item) === "one") return `<div class="pc-sec pc-modew">${bar}<div class="hint" style="margin:0 12px 8px;line-height:1.8">اختاري وحدة واحدة فقط، وأضيفي لها المؤشر والأسماء ومستوى الإنجاز. وإن لم تختاري وحدة تكفي الحقول أعلاه (المستهدف والمنجز).</div></div>` + pcItemStatsHtml0(item, d);
-  return `<div class="pc-sec pc-modew">${bar}</div>` + pcItemStatsHtml0(item, d);
+  if (progMode(item) === "one") return `<div class="pc-sec pc-modew">${bar}<div class="hint" style="margin:0 12px 8px;line-height:1.8">اختاري وحدة واحدة فقط، وأضيفي لها المؤشر والأسماء ومستوى الإنجاز. وإن لم تختاري وحدة اكتبي المستهدف والمنجز في «الأرقام العامة» تحتها.</div></div>` + pcItemStatsHtml0(item, d) + pcNumsHtml(item);
+  return `<div class="pc-sec pc-modew">${bar}</div>` + pcItemStatsHtml0(item, d) + pcNumsHtml(item);
 }
 function pcItemStatsHtml0(item, d) {
   const cs = (Array.isArray(item.counts) ? item.counts : []).filter((x) => x && String(x.unit || "").trim());
