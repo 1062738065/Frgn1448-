@@ -785,6 +785,15 @@ function renderProgramFields(fields, itemId, item, d) {
   while (i < fields.length) {
     const f = fields[i], next = fields[i + 1];
     if (skip.indexOf(f.id) !== -1) { if (f.subheadBefore && f.id === "completionPercent") pending += `<div class="subhead">${esc(f.subheadBefore)}</div>`; i += 1; continue; }
+    const G3 = { executingEntity: ["executingEntity", "participatingEntities", "responsiblePerson"], approvedCost: ["approvedCost", "actualCost", "costDiff"], attendeesCount: ["attendeesCount", "registeredCount"] };
+    if (G3[f.id]) {
+      const ids = G3[f.id];
+      if (fields.slice(i, i + ids.length).map((q) => q.id).join() === ids.join()) {
+        const heads = fields.slice(i, i + ids.length).map((q) => (q.subheadBefore ? `<div class="subhead">${esc(q.subheadBefore)}</div>` : "")).join("");
+        __PROG_SEG = true; let h3 = ""; try { h3 = fields.slice(i, i + ids.length).map((q) => renderSchemaFieldsHtml([{ ...q, subheadBefore: undefined, rowGroup: undefined }], "programs", itemId, item, d)).join(""); } finally { __PROG_SEG = false; }
+        segs.push({ id: f.id, h: pending + heads + `<div class="row-flex row-3">${h3}</div>` }); pending = ""; i += ids.length; continue;
+      }
+    }
     const pair = f.rowGroup && next && next.rowGroup === f.rowGroup && skip.indexOf(next.id) === -1;
     const use = pair ? [f, next] : [f]; i += use.length;
     __PROG_SEG = true; let h = ""; try { h = renderSchemaFieldsHtml(use, "programs", itemId, item, d); } finally { __PROG_SEG = false; }
@@ -795,6 +804,7 @@ function renderProgramFields(fields, itemId, item, d) {
   let out = ["workType", "name", "goal", "targetGroup"].map(take).join("");
   out += pcItemStatsHtml(item, d);
   out += ["attendeesCount", "registeredCount", "attendanceRate"].map(take).join("");
+  try { out += paBlockHtml(item); } catch (e) {}
   return out + segs.map((q) => q.h).join("");
 }
 function renderSchemaFieldsHtml(fields, arrKey, itemId, item, d, subArrKey, subItemId) {
@@ -846,7 +856,7 @@ function renderSchemaRepeaterHtml(schema, d) {
     const isOpen = (items.length === 1 && schema.arrayKey !== "programs") || item.id === expandedId;
     const head = `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="${esc(schema.arrayKey)}" data-id="${esc(item.id)}"><span class="repeat-item-title">${esc(schema.itemLabel)} ${i + 1}${isOpen ? "" : ` — ${esc(item[schema.fields.find((f) => f.id)?.id] || "")}`}</span>${removeBtn(schema.arrayKey, item.id)}</div>`;
     if (!isOpen) return `<div class="repeat-item">${head}</div>`;
-    return `<div class="repeat-item">${head}${renderSchemaFieldsHtml(schema.fields, schema.arrayKey, item.id, item, d)}${schema.arrayKey === "tools" ? svToolBlockHtml(item) + sbBlockHtml(item) : ""}${schema.arrayKey === "programs" ? paBlockHtml(item) : ""}${schema.arrayKey === "evidenceItems" ? svEvdProgramHtml(item) : ""}</div>`;
+    return `<div class="repeat-item">${head}${renderSchemaFieldsHtml(schema.fields, schema.arrayKey, item.id, item, d)}${schema.arrayKey === "tools" ? svToolBlockHtml(item) + sbBlockHtml(item) : ""}${schema.arrayKey === "evidenceItems" ? svEvdProgramHtml(item) : ""}</div>`;
   }).join("");
   // hint اختياري أعلى القسم (نفس أسلوب التنبيهات المكتوبة يدويًا بأقسام مثل "الشواهد"
   // و"خطة الفترة القادمة")، وحد أقصى/أدنى اختياري لعدد العناصر (maxItems/minItems).
@@ -10632,7 +10642,7 @@ function renderSiteSettingsInner() {
     </div>
 
     <div class="card" data-st="report" style="${stH("report")}margin-bottom:16px;">
-      <div class="subhead" style="margin-top:0;">المسودات والتقرير النهائي</div><div class="subhead" style="margin-top:4px;font-size:13px;">المسودات لإدارة التعليم النسائي</div>
+      <div class="subhead" style="margin-top:0;">المسودات والتقرير النهائي</div><div class="subhead" style="margin-top:4px;">المسودات لإدارة التعليم النسائي</div>
       <div class="hint" style="margin-bottom:10px;">افتراضيًا ما ترى إدارة التعليم النسائي إلا التقارير اللي وصلت لمرحلتها. شغّلي المفتاح لتظهر لها كل التقارير بما فيها المسودات. يطبَّق على إدارة التعليم النسائي فقط، ولا يغيّر أي بيانات.</div>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-action="sd-exec" ${(theme && theme.showDraftsExec) ? "checked" : ""} /> إظهار المسودات لإدارة التعليم النسائي</label>
       <div class="subhead" style="margin-top:16px;">التقرير النهائي للإدارة</div>
@@ -11761,7 +11771,7 @@ function pcStatsTableHtml(progs, report) {
     if (plain.length >= 2) out += mergedHtml(plain); else plain.forEach((r) => { out += one(r); });
     named.forEach((r) => { out += one(r); });
     try { const pw = (progs || []).find((q) => String(q.name || "").trim() === w); out += pcAttHtml(pw); const hl = pw && String(pw.highlightResult || "").trim(); if (hl) out += `<div class="pc-hl"><b>أبرز نتيجة:</b> ${esc(hl)}</div>`; } catch (e) {}
-    return out;
+    return `<div class="pc-wk">${out}</div>`;
   }).join("");
 }
 function pcStatsAggHtml(list) {
@@ -18528,11 +18538,12 @@ function paBlockHtml(p) {
   return `<div style="margin:10px 0 14px;padding:12px;border-radius:12px;background:${GRAY_BG};">
     <div style="display:flex;justify-content:space-between;align-items:center;"><div class="subhead" style="margin:0;">استيراد الحضور</div><button type="button" class="pill-btn pill-ghost" data-action="pa-toggle" data-id="${esc(p.id)}">إغلاق</button></div>
     <div class="hint" style="margin:6px 0 8px;">من كشف حضور Excel أو CSV، أو من جدول Google Sheets أو إجابات Google Forms (برابط)، أو بلصق الجدول. صف أول عناوين، وعمود يميّز المستفيدة (هوية/جوال/اسم)، وأعمدة حضور اختيارية (حاضرة/غائبة). تظهر معاينة قبل الحفظ.</div>
+    <div class="row-flex row-2" style="align-items:flex-start;">
     <div class="field"><label class="field-label">ملف Excel أو CSV أو Word أو PDF</label><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt,.docx,.pdf" data-pa-file="${esc(p.id)}" ${busy ? "disabled" : ""} /></div>
-    ${toolSug}
     <div class="field"><label class="field-label">أو رابط Google Sheets / Forms</label><div style="display:flex;gap:6px;"><input class="input" dir="ltr" style="flex:1;min-width:0;" placeholder="https://docs.google.com/spreadsheets/..." data-pa-link="${esc(p.id)}" value="${esc(st.link)}" /><button type="button" class="pill-btn pill-primary" data-action="pa-read-link" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>${busy === "link" ? "جارٍ القراءة…" : "قراءة"}</button></div></div>
-    <div class="field"><label class="field-label">أو الصقي الجدول هنا</label><textarea class="input" rows="4" dir="auto" data-pa-paste="${esc(p.id)}" placeholder="انسخي الجدول كاملًا مع صف العناوين">${esc(st.text)}</textarea></div>
-    <button type="button" class="pill-btn pill-ghost" data-action="pa-read-paste" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>معاينة الجدول الملصق</button>
+    </div>
+    ${toolSug}
+    <div class="field"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;"><label class="field-label" style="margin:0;">أو الصقي الجدول هنا</label><button type="button" class="pill-btn pill-primary" data-action="pa-read-paste" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>معاينة</button></div><textarea class="input" rows="4" dir="auto" data-pa-paste="${esc(p.id)}" placeholder="انسخي الجدول كاملًا مع صف العناوين">${esc(st.text)}</textarea></div>
     ${msg}${pend}</div>`;
 }
 async function paRun(id, mode, file) {
@@ -18785,7 +18796,8 @@ function rptJourneyParts(report) {
   const wrows = progs.map((p, i) => {
     const nm = p.name.trim(), tg = num(p.targetCount), ac = num(p.actualBeneficiaries);
     let pc = progCountsPct(p); if (pc == null) { const c = numOrNull(p.completionPercent); pc = c == null ? null : Math.round(c); } if (pc == null && tg > 0 && ac != null) pc = Math.min(100, Math.round(ac / tg * 100));
-    return { i, nm, type: p.workType || "", tg, ac, st: p.executionStatus || "", pc, nt: tools.filter((t) => toolIsOf(t, p)).length, tl: tools.filter((t) => toolIsOf(t, p)).map((t) => ({ n: String(t.name || t.toolType || "أداة").trim(), u: String(t.toolLink || t.resultsLink || "").trim() })), el: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).map((it) => ({ n: String(it.name || it.evidenceType || "شاهد").trim(), u: String(it.fileLink || "").trim() })), ni: inds.filter((r) => indLinkedPrograms([p], r).length).length, ne: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).length, hl: p.highlightResult || "" };
+    let units = []; try { units = pcStatsRows([p], report).filter((q) => String(q.unit || "").trim()).map((q) => ({ u: q.unit, t: q.t, d: q.d, pc: q.pct })); } catch (e) {}
+    return { i, nm, units, type: p.workType || "", tg, ac, st: p.executionStatus || "", pc, nt: tools.filter((t) => toolIsOf(t, p)).length, tl: tools.filter((t) => toolIsOf(t, p)).map((t) => ({ n: String(t.name || t.toolType || "أداة").trim(), u: String(t.toolLink || t.resultsLink || "").trim() })), el: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).map((it) => ({ n: String(it.name || it.evidenceType || "شاهد").trim(), u: String(it.fileLink || "").trim() })), ni: inds.filter((r) => indLinkedPrograms([p], r).length).length, ne: evs.filter((it) => String(it.relatedProgram || "").trim() === nm).length, hl: p.highlightResult || "" };
   });
   const gt = tools.filter((t) => !progs.some((p) => toolIsOf(t, p)));
   gt.forEach((t) => { const r = num(svResponseRate(t)); if (r != null) rates.push(r); });
@@ -18826,7 +18838,7 @@ function rptJourneyCompose(list) {
     if (!all.length) return "";
     const pre = rptAggPre(), F = (v) => (v == null ? "—" : fmtNum(v)), P = (v) => (v == null ? "—" : fmtNum(v) + "٪");
     const col = (v) => (v == null ? "#8a7279" : v >= 90 ? "#1f8a5b" : v >= 70 ? "#c9831a" : "#c0392b");
-    const body = all.map((r, k) => `<tr id="${pre}rpt-prog-${r.i + 1}"><td>${fmtNum(k + 1)}</td><td style="text-align:right;font-weight:700">${esc(r.nm)}${multi && r.unit ? `<br><span class="agg-un">${esc(r.unit)}</span>` : ""}${r.hl ? `<div style="font-weight:400;font-size:10.5px;color:#7d6b72;margin-top:2px">${esc(r.hl)}</div>` : ""}</td><td>${esc(r.type || "—")}</td><td>${F(r.tg)}</td><td style="font-weight:800">${F(r.ac)}</td><td><b style="color:${col(r.pc)}">${P(r.pc)}</b></td><td>${esc(r.st || "—")}</td><td>${rptLinkCell(r.tl, r.nt)}</td><td>${rptLinkCell(r.el, r.ne)}</td></tr>`).join("");
+    const body = all.map((r, k) => `<tr id="${pre}rpt-prog-${r.i + 1}"><td>${fmtNum(k + 1)}</td><td style="text-align:right;font-weight:700">${esc(r.nm)}${multi && r.unit ? `<br><span class="agg-un">${esc(r.unit)}</span>` : ""}${r.hl ? `<div style="font-weight:400;font-size:10.5px;color:#7d6b72;margin-top:2px">${esc(r.hl)}</div>` : ""}</td><td>${esc(r.type || "—")}</td><td>${F(r.tg)}</td><td style="font-weight:800">${F(r.ac)}</td><td><b style="color:${col(r.pc)}">${P(r.pc)}</b></td><td>${esc(r.st || "—")}</td><td>${rptLinkCell(r.tl, r.nt)}</td><td>${rptLinkCell(r.el, r.ne)}</td></tr>${(r.units || []).length > 1 ? r.units.map((q) => `<tr class="rpt-sub"><td></td><td style="text-align:right">${esc(q.u)}</td><td></td><td>${F(q.t)}</td><td>${F(q.d)}</td><td><b style="color:${col(q.pc)}">${P(q.pc)}</b></td><td></td><td></td><td></td></tr>`).join("") : ""}`).join("");
     const sum = (k) => { const v = all.map((r) => r[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
     const pcs = all.map((r) => r.pc).filter((x) => x != null), apc = pcs.length ? Math.round(pcs.reduce((a, b) => a + b, 0) / pcs.length) : null;
     const done = all.filter((r) => /مكتمل|منفّذ|منفذ/.test(r.st)).length;
