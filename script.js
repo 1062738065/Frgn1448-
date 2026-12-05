@@ -784,7 +784,7 @@ function renderProgramFields(fields, itemId, item, d) {
   let i = 0, pending = "";
   while (i < fields.length) {
     const f = fields[i], next = fields[i + 1];
-    if (skip.indexOf(f.id) !== -1) { if (f.subheadBefore && f.id === "completionPercent") pending += `<div class="subhead">${esc(f.subheadBefore)}</div>`; i += 1; continue; }
+    if (skip.indexOf(f.id) !== -1) { if (f.subheadBefore && f.id === "completionPercent") pending += `<div class="subhead" style="display:flex;align-items:center;gap:12px;">${esc(f.subheadBefore)}<!--PAB--></div>`; i += 1; continue; }
     const G3 = { executingEntity: ["executingEntity", "participatingEntities", "responsiblePerson"], approvedCost: ["approvedCost", "actualCost", "costDiff"], attendeesCount: ["attendeesCount", "registeredCount"] };
     if (G3[f.id]) {
       const ids = G3[f.id];
@@ -804,7 +804,9 @@ function renderProgramFields(fields, itemId, item, d) {
   let out = ["workType", "name", "goal", "targetGroup"].map(take).join("");
   out += pcItemStatsHtml(item, d);
   out += ["attendeesCount", "registeredCount", "attendanceRate"].map(take).join("");
-  try { out += paBlockHtml(item); } catch (e) {}
+  let pab = { btn: "", body: "" }; try { pab = paBlockHtml(item); } catch (e) {}
+  if (out.indexOf("<!--PAB-->") !== -1) out = out.replace("<!--PAB-->", pab.btn); else out += pab.btn;
+  out += pab.body;
   return out + segs.map((q) => q.h).join("");
 }
 function renderSchemaFieldsHtml(fields, arrKey, itemId, item, d, subArrKey, subItemId) {
@@ -11707,6 +11709,13 @@ function pcNamesRowsHtml(r, head, st) {
     const T = {}, D = {}; names.forEach((n) => { T[String(n.name)] = { v: pcNameT(n) }; D[String(n.name)] = { v: pcNameD(n) }; });
     chart = stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }]);
   }
+  if (yn) {
+    const T0 = {}, D0 = {}, k0 = (r.unit || "العدد") + (r.pct != null ? " " + r.pct + "٪" : "");
+    T0[k0] = { v: r.t == null ? names.length : r.t }; D0[k0] = { v: r.d == null ? 0 : r.d };
+    const lg0 = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6b2337;margin-inline-end:4px"></i>المنجز</span></div>`;
+    const chips0 = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px">${names.map((n) => pcNameD(n) >= 1 ? `<span style="background:#e6f4ec;color:#1f8a5b;border-radius:14px;padding:3px 11px;font-weight:700;font-size:12px">✓ ${esc(n.name)}</span>` : `<span style="background:#fbe9e7;color:#c0392b;border-radius:14px;padding:3px 11px;font-weight:700;font-size:12px">✕ ${esc(n.name)}</span>`).join("")}</div>`;
+    return `<div class="prs-avoid-break">${head}${lg0 + stBarsSvg([k0], [{ label: "المستهدف", map: T0 }, { label: "المنجز", map: D0 }])}${chips0}</div>`;
+  }
   return `<div class="prs-avoid-break">${head}${tbl}${chart}</div>`;
 }
 function pcAttHtml(p) {
@@ -18514,7 +18523,7 @@ function paCompute(rows, idCol) {
 function paBlockHtml(p) {
   const st = paState(p.id), pd = st.pend, sum = p.attendImport;
   const lastTxt = sum ? `<div class="hint">آخر استيراد: ${svAr(sum.unique)} مستفيدة مميزة${sum.dup ? ` (حُذف ${svAr(sum.dup)} تكرار)` : ""} — ${esc(sum.srcLabel || "")}</div>` : "";
-  if (!st.open) return `<div style="margin:6px 0 12px;"><button type="button" class="pill-btn pill-ghost" data-action="pa-toggle" data-id="${esc(p.id)}">استيراد الحضور من ملف أو جدول</button>${lastTxt}</div>`;
+  if (!st.open) return { btn: `<button type="button" class="pill-btn pill-ghost" style="padding:4px 14px;font-size:12px;font-weight:700;min-height:0;line-height:1.5;" data-action="pa-toggle" data-id="${esc(p.id)}">استيراد الحضور من ملف أو جدول</button>`, body: lastTxt ? `<div style="margin:0 0 12px;">${lastTxt}</div>` : "" };
   const msg = st.msg ? `<div class="hint" style="margin-top:8px;color:${st.msg.kind === "err" ? DANGER : GREEN};font-weight:700;">${esc(st.msg.text)}</div>` : "";
   let pend = "";
   if (pd) {
@@ -18535,7 +18544,7 @@ function paBlockHtml(p) {
   const busy = st.busy;
   const paTools = (() => { try { const r = getCurrentReportEntry(); const all = (((r && r.sections && r.sections.tools && r.sections.tools.data) || {}).tools) || []; return all.filter((t) => t && toolIsOf(t, p) && numOrNull(t.respondentsCount) != null && numOrNull(t.respondentsCount) > 0); } catch (e) { return []; } })();
   const toolSug = paTools.length ? `<div class="field"><label class="field-label">أو من استبانة مرتبطة بهذا العمل</label>${paTools.map((t) => `<button type="button" class="pill-btn pill-ghost" style="margin:0 0 6px 6px" data-action="pa-from-tool" data-id="${esc(p.id)}" data-tid="${esc(t.id)}">${esc(t.name || t.toolType || "أداة")}: ${svAr(numOrNull(t.respondentsCount))} مستجيبة ← عدد الحاضرات</button>`).join("")}<div class="hint">يُوضع عدد المستجيبات في «عدد الحاضرات» ويمكنك تعديله بعدها.</div></div>` : "";
-  return `<div style="margin:10px 0 14px;padding:12px;border-radius:12px;background:${GRAY_BG};">
+  return { btn: "", body: `<div style="margin:10px 0 14px;padding:12px;border-radius:12px;background:${GRAY_BG};">
     <div style="display:flex;justify-content:space-between;align-items:center;"><div class="subhead" style="margin:0;">استيراد الحضور</div><button type="button" class="pill-btn pill-ghost" data-action="pa-toggle" data-id="${esc(p.id)}">إغلاق</button></div>
     <div class="hint" style="margin:6px 0 8px;">من كشف حضور Excel أو CSV، أو من جدول Google Sheets أو إجابات Google Forms (برابط)، أو بلصق الجدول. صف أول عناوين، وعمود يميّز المستفيدة (هوية/جوال/اسم)، وأعمدة حضور اختيارية (حاضرة/غائبة). تظهر معاينة قبل الحفظ.</div>
     <div class="row-flex row-2" style="align-items:flex-start;">
@@ -18543,8 +18552,8 @@ function paBlockHtml(p) {
     <div class="field"><label class="field-label">أو رابط Google Sheets / Forms</label><div style="display:flex;gap:6px;"><input class="input" dir="ltr" style="flex:1;min-width:0;" placeholder="https://docs.google.com/spreadsheets/..." data-pa-link="${esc(p.id)}" value="${esc(st.link)}" /><button type="button" class="pill-btn pill-primary" data-action="pa-read-link" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>${busy === "link" ? "جارٍ القراءة…" : "قراءة"}</button></div></div>
     </div>
     ${toolSug}
-    <div class="field"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;"><label class="field-label" style="margin:0;">أو الصقي الجدول هنا</label><button type="button" class="pill-btn pill-primary" data-action="pa-read-paste" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>معاينة</button></div><textarea class="input" rows="4" dir="auto" data-pa-paste="${esc(p.id)}" placeholder="انسخي الجدول كاملًا مع صف العناوين">${esc(st.text)}</textarea></div>
-    ${msg}${pend}</div>`;
+    <div class="field"><div style="display:flex;justify-content:flex-start;align-items:center;gap:10px;margin-bottom:6px;"><label class="field-label" style="margin:0;">أو الصقي الجدول هنا</label><button type="button" class="pill-btn pill-primary" style="padding:4px 14px;font-size:12px;min-height:0;line-height:1.5;" data-action="pa-read-paste" data-id="${esc(p.id)}" ${busy ? "disabled" : ""}>معاينة</button></div><textarea class="input" rows="4" dir="auto" data-pa-paste="${esc(p.id)}" placeholder="انسخي الجدول كاملًا مع صف العناوين">${esc(st.text)}</textarea></div>
+    ${msg}${pend}</div>` };
 }
 async function paRun(id, mode, file) {
   const st = paState(id); st.busy = mode; st.msg = null; st.pend = null; render();
