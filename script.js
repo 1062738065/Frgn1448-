@@ -12056,6 +12056,7 @@ function progBoardHtml(units, kind) {
     } else if (pcol === "a") {
       (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null).forEach((c) => rows.push(ck(`<b>${esc(c.topic || c.unit || "المنجز")}${(c.ind || c.kind || c.group) ? " (" + esc([[c.kind, c.group].filter(Boolean).join(" "), c.ind].filter(Boolean).join(" — ")) + ")" : ""}:</b> منجز ${fmtNum(numOrNull(c.done) || 0)} من ${fmtNum(numOrNull(c.target) || 0)}${progPct(c.done, c.target) != null ? " (" + progPct(c.done, c.target) + "٪)" : ""}`)));
       try { const cs = (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null); if (cs.length) { const nm = cs.map((c, i) => String(c.topic || c.unit || "المنجز") + (cs.filter((z) => (z.topic || z.unit) === (c.topic || c.unit)).length > 1 ? " " + (i + 1) : "")); const mp = (k) => { const o = {}; cs.forEach((c, i) => { o[nm[i]] = { v: numOrNull(c[k]) || 0 }; }); return o; }; rows.push(`<div style="grid-column:1/-1" class="pbq-cap">${stBarsSvg(nm, [{ label: "المستهدف", map: mp("target") }, { label: "المنجز", map: mp("done") }], ["#d3bdc3", "#6b2337"])}${pcLegendHtml()}</div>`); } } catch (e) {}
+      { const ab = pcAttHtml(p); if (ab) rows.push(`<div style="grid-column:1/-1;display:flex;justify-content:flex-start">${ab}</div>`); }
       fieldRows("programs", p).forEach((r) => rows.push(r));
     } else if (!sel.tools.length) {
       rows.push(ck(`<b>القياس:</b> <span class="pbq-no">لا توجد أداة قياس مرتبطة بهذا العمل. اربطيها من «ربط الأداة» في قسم أدوات القياس.</span>`));
@@ -18671,7 +18672,7 @@ function toolIsOf(t, p) {
 }
 function rptMeasureToolHtml(t) {
   const rr = svResponseRate(t);
-  let h = `<div class="rpt-pc-row"><span>${esc(t.name || t.toolType || "أداة")}</span><b>${rr != null && rr !== "" ? "استجابة " + esc(String(rr)) + "٪" : esc(t.resultQuality || "")}</b></div>`;
+  let h = toolRingHtml(t) + `<div class="rpt-pc-row"><span>${esc(t.name || t.toolType || "أداة")}</span><b>${rr != null && rr !== "" ? "استجابة " + esc(String(rr)) + "٪" : esc(t.resultQuality || "")}</b></div>`;
   if (t.resultMain) h += `<div class="rpt-pc-row"><span>نتيجة القياس</span><b>${esc(t.resultMain)}</b></div>`;
   if (t.resultTop || t.resultLow) h += `<div class="rpt-pc-row"><span>${t.resultTop ? "أعلى: " + esc(t.resultTop) : ""}</span><b style="font-weight:600">${t.resultLow ? "أدنى: " + esc(t.resultLow) : ""}</b></div>`;
   if (t.analysis) {
@@ -18741,7 +18742,8 @@ function rptStatsPageHtml(report) {
   const tot = names.reduce((a, n) => a + curMap[n].v, 0);
   const table = `<div class="rg-tw"><table class="rg-rtb ind2"><colgroup><col style="width:6%"><col style="width:44%"><col style="width:20%"><col style="width:15%"><col style="width:15%"></colgroup><tr><th>م</th><th>العمل / البرنامج</th><th>النوع</th><th>المستهدف</th><th>المستفيدات (الحالي)</th></tr>${tb}<tr style="background:#faf3f1;font-weight:800"><td colspan="4">الإجمالي</td><td>${indFmtV(tot)}</td></tr></table></div>`;
   const legend = cols.length > 1 ? `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:4px 0">${cols.map((c, j) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${j === cols.length - 1 ? "#7a1f3d" : j === 0 && cols.length > 2 ? "#e3b6c5" : "#c9708f"};margin-inline-end:4px"></i>${esc(c.label)}</span>`).join("")}</div>` : "";
-  return `<div class="rpt-stats"><h3>إحصاءات الأعمال والبرامج</h3>${table}${allNames.length >= rptChartMin() ? `<div class="rpt-subheading">عدد المستفيدات لكل برنامج${cols.length > 1 ? " (السابق والحالي)" : ""}</div>${legend}${stBarsSvg(allNames, cols)}` : ""}</div>`;
+  if (allNames.length < rptChartMin()) return "";
+  return `<div class="rpt-stats"><h3>إحصاءات الأعمال والبرامج</h3>${allNames.length >= rptChartMin() ? `<div class="rpt-subheading">عدد المستفيدات لكل برنامج${cols.length > 1 ? " (السابق والحالي)" : ""}</div>${legend}${stBarsSvg(allNames, cols)}` : ""}</div>`;
 }
 
 function pbReportChartHtml(report) {
