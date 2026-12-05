@@ -11730,7 +11730,7 @@ function pcStatsTableHtml(progs, report) {
     const T = {}, D = {}, nm = hasN ? cols.map((c) => c.n) : [r.unit || r.work];
     if (hasN) cols.forEach((c) => { T[c.n] = { v: c.t }; D[c.n] = { v: c.d }; }); else { T[nm[0]] = { v: r.t || 0 }; D[nm[0]] = { v: r.d || 0 }; }
     const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6b2337;margin-inline-end:4px"></i>المنجز</span></div>`;
-    return `<div class="prs-avoid-break">${head}${tblRows || tbl}${nm.length >= rptChartMin() ? lg + stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }]) : ""}</div>`;
+    return `<div class="prs-avoid-break">${head}${lg + stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }])}</div>`;
   };
   // b171: برنامج واحد = بطاقة واحدة تضم وحداته
   const order = [], by = {};
@@ -11742,10 +11742,11 @@ function pcStatsTableHtml(progs, report) {
     const ps = g.map((r) => r.pct).filter((v) => v != null), avg = ps.length ? Math.round(ps.reduce((a, v) => a + Math.min(100, v), 0) / ps.length) : null;
     const tr = `<tr><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800;text-align:right">إنجاز العمل</td><td style="${td};background:#efe3e7;color:#6b2337">—</td><td style="${td};background:#efe3e7;color:#6b2337">—</td><td style="${td};background:#efe3e7;color:#6b2337;font-weight:800">${avg == null ? "—" : avg + "٪"}</td></tr>`;
     const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="${th};width:28%">ماذا نعدّ؟</th><th style="${th}">المستهدف</th><th style="${th}">المنجز</th><th style="${th}">الإنجاز</th></tr>${body}</table></div>`;
-    const T = {}, D = {}, nm = g.map((r) => r.unit || r.work);
-    g.forEach((r) => { const k = r.unit || r.work; T[k] = { v: r.t || 0 }; D[k] = { v: r.d || 0 }; });
+    const lab = (r) => (r.unit || r.work) + (r.pct != null ? " " + r.pct + "٪" : "");
+    const T = {}, D = {}, nm = g.map(lab);
+    g.forEach((r) => { const k = lab(r); T[k] = { v: r.t || 0 }; D[k] = { v: r.d || 0 }; });
     const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6b2337;margin-inline-end:4px"></i>المنجز</span></div>`;
-    return `<div class="prs-avoid-break">${hd}${tbl}${nm.length >= rptChartMin() ? lg + stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }]) : ""}</div>`;
+    return `<div class="prs-avoid-break">${hd}${g.length > 1 && avg != null ? `<div class="pc-avg">إنجاز العمل ${P(avg)}</div>` : ""}${lg + stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }])}</div>`;
   }
   return order.map((w) => {
     let g = by[w];
