@@ -2248,3 +2248,16 @@ html body .rpt-head-cont .rpt-chapter-title{font-size:11px!important;color:#9a88
 
 .rpt-works-tb a.rpt-lk{display:block;color:#6b2337;text-decoration:underline;font-size:10.5px;line-height:1.6;word-break:break-word}
 .rpt-works-tb .rpt-lk0{display:block;font-size:10.5px;line-height:1.6;color:#555}
+
+.pc-mode{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px}
+.pc-mode-t{font-size:12.5px;font-weight:800;color:#6b2337}
+.pc-seg{display:inline-flex;border:1px solid #6b2337;border-radius:12px;overflow:hidden}
+.pc-mb{border:0;background:#fff;color:#6b2337;padding:7px 16px;font-size:13px;font-family:inherit;cursor:pointer}
+.pc-mb.on{background:#6b2337;color:#fff}
+.pc-modew{margin-bottom:6px}
+.pc-one{padding:0 12px 4px}
+
+.pc-att{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.pc-att-k{background:#fbf5e6;border:1px solid #ecd9a8;border-radius:10px;padding:5px 12px;text-align:center;min-width:84px}
+.pc-att-k small{display:block;font-size:10.5px;color:#7a5c1e}
+.pc-att-k b{font-size:15px;color:#6b2337}

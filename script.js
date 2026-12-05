@@ -575,12 +575,19 @@ function progPct(a, b) { const x = numOrNull(a), y = numOrNull(b); return x == n
 /* حقول محسوبة تتحدث أثناء الكتابة بلا إعادة رسم: بدل الحقل بين «مُدخل يدويًا» و«تلقائي» حسب توفر المدخلات */
 /* b272: المستهدف والمنجز ونسبة الإنجاز تُحسب تلقائيًا من وحدات العدّ (ماذا نعدّ؟) */
 const BEN_UNITS_DEFAULT = ["طالبة", "مستفيدة"];
+function progHasUnits(p) { return !!(p && Array.isArray(p.counts) && p.counts.some((x) => x && String(x.unit || "").trim())); }
+function progMode(p) {
+  if (p && (p.countMode === "one" || p.countMode === "many")) return p.countMode;
+  return p && Array.isArray(p.counts) && p.counts.some((x) => x && String(x.unit || "").trim()) ? "many" : "one";
+}
 function progBenOn(c) { return c && c.ben != null ? !!c.ben : BEN_UNITS_DEFAULT.indexOf(String((c && c.unit) || "").trim()) !== -1; }
 function progCountsPct(p) {
+  if (progMode(p) === "one" && !progHasUnits(p)) return null;
   const cs = (Array.isArray(p && p.counts) ? p.counts : []).map((c) => progPct(c && c.done, c && c.target)).filter((v) => v != null);
   return cs.length ? Math.round(cs.reduce((a, v) => a + Math.min(100, v), 0) / cs.length) : null;
 }
 function progAutoVals(p) {
+  if (progMode(p) === "one" && !progHasUnits(p)) return { d: null, t: null, pct: null };
   const cs = (Array.isArray(p && p.counts) ? p.counts : []).filter((c) => c && String(c.unit || "").trim() && progBenOn(c));
   let d = null, t = null;
   cs.forEach((c) => { const x = numOrNull(c.done), y = numOrNull(c.target); if (x != null) d = (d || 0) + x; if (y != null) t = (t || 0) + y; });
@@ -597,6 +604,10 @@ function progSync(p) {
 const PROG_LIVE_FIELDS = ["attendanceRate", "continuationRate", "costDiff", "targetCount", "actualBeneficiaries", "completionPercent", "attendeesCount"];
 function progLiveInner(fid, p) {
   if (fid === "targetCount" || fid === "actualBeneficiaries" || fid === "completionPercent" || fid === "attendeesCount") {
+    if (progMode(p) === "one" && !progHasUnits(p) && fid === "completionPercent") {
+      const t1 = numOrNull(p.targetCount), d1 = numOrNull(p.actualBeneficiaries);
+      if (t1 > 0 && d1 != null) { const v1 = Math.round((d1 / t1) * 100); p.completionPercent = String(v1); return { mode: "auto", html: readonlyBox(v1 + "٪ (تلقائي)") }; }
+    }
     progSync(p);
     const a = progAutoVals(p);
     if (fid === "targetCount" && a.t != null) return { mode: "auto", html: readonlyBox(a.t + " (تلقائي)") };
@@ -8743,7 +8754,7 @@ const RPT_COMMON_DEFAULTS = {
   size: "A4", orient: "portrait", margin: "normal", mt: 18, mb: 18, mr: 15, ml: 15,
   paper: "#FFFDF9", bgImage: "", watermark: false, frame: false, spine: false,
   showHead: false, headRight: "", headLogo: true, headCenter: "", headLeft: "", showFoot: false, footText: "", pageNum: "none",
-  order: [], hidden: {}, titles: {}, hiddenCols: {}, limit: 10, perPage: 0, showEmpty: false, worksView: "table", chartMin: "4",
+  order: [], hidden: {}, titles: {}, hiddenCols: {}, limit: 10, perPage: 0, showEmpty: false, worksView: "table", chartMin: "4", namesPerChart: "10",
   charts: {}, thAlign: "center", tdAlign: "center", numCenter: false,
   thBg: "#f4ece4", thColor: "", gThBg: "", chAlign: "", cvAlign: "", gThColor: "#000000", gTdBg: "#f9f6f7", gTgColor: "", gAcColor: "", gOk: "#1f8a5b", gWr: "#c9831a", gBad: "#c0392b", tableBorders: "rows", zebra: false, tableFs: 12, fontScale: "1",
   fontBody: "Almarai", fontTitle: "Amiri", fontHeading: "Cairo", mainColor: "#6b2337", chapterBg: "#f3e8dd",
@@ -9181,6 +9192,7 @@ function rptPageHtml(s, inner, n, total) {
 
 /* ---- سياق الرسم: نوع الرسوم وألوانها وحجمها والأعمدة المخفية — يقرؤه svgBarChart/svgPieChart/reportTable ---- */
 let RPT_CTX = null;
+function stChunkN(def) { const v = RPT_CTX && RPT_CTX.namesPerChart; if (v == null) return def; const n = Number(v); return n > 0 ? n : 9999; }
 function rptLinkCell(list, n) {
   if (!list || !list.length) return n ? fmtNum(n) : "—";
   return list.slice(0, 6).map((x) => /^https?:\/\//i.test(x.u) ? `<a class="rpt-lk" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.n)}</a>` : `<span class="rpt-lk0">${esc(x.n)}</span>`).join("") + (list.length > 6 ? `<span class="rpt-lk0">+${fmtNum(list.length - 6)}</span>` : "");
@@ -9190,7 +9202,7 @@ function rptWithCtx(ctx, fn) { const prev = RPT_CTX; RPT_CTX = ctx; try { return
 function rptChartCtx(s) {
   // s.chartType/chartColors/chartSize = إعدادات عامة قديمة (قبل إعداد كل رسم) — تبقى قيمة افتراضية لما لم يُضبط
   return { orient: s.orient, charts: s.charts || {}, legacy: { type: s.chartType === "hide" ? "hide" : "auto", colors: s.chartColors === "main" ? "main" : "status", size: s.chartSize || "md" }, main: s.mainColor, palette: Array.isArray(s.palette) ? s.palette : null,
-    worksView: s.worksView === "cards" ? "cards" : "table", chartMin: s.chartMin == null ? 4 : Number(s.chartMin) || 0, numCenter: !!s.numCenter, customCharts: s.customCharts || [], sv: { style: s.svStyle, type: s.svType, x: s.svx } };
+    worksView: s.worksView === "cards" ? "cards" : "table", namesPerChart: s.namesPerChart == null ? 10 : Number(s.namesPerChart) || 0, chartMin: s.chartMin == null ? 4 : Number(s.chartMin) || 0, numCenter: !!s.numCenter, customCharts: s.customCharts || [], sv: { style: s.svStyle, type: s.svType, x: s.svx } };
 }
 function rptChartCfg(id) {
   const ctx = RPT_CTX || {};
@@ -10166,6 +10178,7 @@ function rmPanelHtml0(st) {
       <div style="margin-top:12px;display:flex;flex-direction:column;gap:12px;">
         ${rmFieldHtml("", rmToggle("showEmpty", d.showEmpty ? "الأقسام الفارغة تظهر (مكتوب تحتها «لا توجد بيانات»)" : "الأقسام الفارغة لا تظهر", d.showEmpty))}
         ${rmFieldHtml("عرض الأعمال والبرامج", rmPills("worksView", d.worksView === "cards" ? "cards" : "table", [["table", "جدول"], ["cards", "بطاقات"]]), "الجدول: صف لكل عمل بلا تكرار. البطاقات: بطاقة مفصّلة لكل عمل.")}
+        ${rmFieldHtml("عدد الأسماء في الرسم الواحد", rmPills("namesPerChart", String(d.namesPerChart == null ? "10" : d.namesPerChart), [["10", "١٠ (يُقسَّم)"], ["20", "٢٠"], ["30", "٣٠"], ["0", "الكل في رسم واحد"]]), "حين تكثر الأسماء، اجمعيها في رسم واحد بأعمدة عريضة وأسماء مائلة.")}
         ${rmFieldHtml("الرسم الصغير تحت الجداول", rmPills("chartMin", String(d.chartMin == null ? "4" : d.chartMin), [["4", "يُخفى إن قلّت العناصر عن ٤"], ["0", "يبقى دائمًا"]]), "الجدول يكفي حين تكون الأرقام قليلة.")}
         ${rmFieldHtml("عدد الفصول في كل صفحة", rmPills("perPage", d.perPage, [["1", "فصل واحد"], ["2", "فصلان"], ["3", "٣ فصول"], ["0", "متتابعة بلا فواصل"]]), isUnit ? "«ملخص التقرير» دائمًا بصفحة مستقلة." : "")}
       </div>
@@ -11614,6 +11627,14 @@ function pcStatsRows(progs, report) {
   const rows = [];
   (progs || []).forEach((p) => {
     const nm = String(p.name || "").trim(); if (!nm) return;
+    if (progMode(p) === "one" && !progHasUnits(p)) {
+      const t1 = numOrNull(p.targetCount), d1 = numOrNull(p.actualBeneficiaries);
+      if (t1 != null || d1 != null) {
+        let ind1 = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind1 = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
+        rows.push({ work: nm, unit: String(p.countUnit || "").trim() || "مستفيدة", t: t1, d: d1, pct: progPct(d1, t1), cid: "one-" + p.id, names: [], cols: [], sibs: [], mode: "num", topic: "", indName: "", kind: "", group: String(p.targetGroup || "").trim(), ind: ind1, first: true });
+      }
+      return;
+    }
     const cs = (Array.isArray(p.counts) ? p.counts.filter((x) => x && String(x.unit || "").trim()) : []).length ? p.counts.filter((x) => x && String(x.unit || "").trim()) : programCounts(p).map((c) => ({ unit: c.unit, target: c.target, done: c.done }));
     let ind = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
     cs.forEach((c, i) => {
@@ -11667,6 +11688,15 @@ function pcNamesRowsHtml(r, head, st) {
   }
   return `<div class="prs-avoid-break">${head}${tbl}${chart}</div>`;
 }
+function pcAttHtml(p) {
+  if (!p) return "";
+  const n = (v) => numOrNull(v), reg = n(p.registeredCount), att = n(p.attendeesCount);
+  const rate = n(p.attendanceRate) != null ? n(p.attendanceRate) : programAttendanceAuto(p);
+  const cont = n(p.continuationRate) != null ? n(p.continuationRate) : programContinuationAuto(p);
+  const k = (l, v, suf) => (v == null ? "" : `<span class="pc-att-k"><small>${l}</small><b>${indFmtV(v)}${suf || ""}</b></span>`);
+  const h = k("المسجّلات", reg) + k("الحاضرات", att) + k("نسبة الحضور", rate, "٪") + k("الاستمرار", cont, "٪");
+  return h ? `<div class="pc-att">${h}</div>` : "";
+}
 function pcStatsTableHtml(progs, report) {
   const rows = pcStatsRows(progs, report); if (!rows.length) return "";
   const col = (p) => (p == null ? "#8a7279" : p >= 100 ? "#1f8a5b" : p >= 75 ? "#c9831a" : "#c0392b");
@@ -11685,10 +11715,11 @@ function pcStatsTableHtml(progs, report) {
       <tr><td style="${lb}">المستهدف</td>${cols.map((c) => `<td style="${td}">${A(c.t)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.t)}</td></tr>
       <tr><td style="${lb}">المنجز</td>${cols.map((c) => `<td style="${td};font-weight:800">${A(c.d)}</td>`).join("")}<td style="${td};font-weight:800">${A(r.d)}</td></tr>
       <tr><td style="${lb}">النسبة</td>${cols.map((c) => `<td style="${td}">${P(progPct(c.d, c.t))}</td>`).join("")}<td style="${td}">${P(r.pct)}</td></tr></table></div>`;
+    const tblRows = hasN && cols.length > 8 ? `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="width:40%">${esc(r.unit || "الاسم")}</th><th>المستهدف</th><th>المنجز</th><th>النسبة</th></tr>${cols.map((c) => `<tr><td style="${lb}">${esc(c.n)}</td><td>${A(c.t)}</td><td style="font-weight:800">${A(c.d)}</td><td>${P(progPct(c.d, c.t))}</td></tr>`).join("")}<tr style="background:#efe3e7"><td style="${lb};background:#efe3e7">الإجمالي</td><td>${A(r.t)}</td><td style="font-weight:800">${A(r.d)}</td><td>${P(r.pct)}</td></tr></table></div>` : "";
     const T = {}, D = {}, nm = hasN ? cols.map((c) => c.n) : [r.unit || r.work];
     if (hasN) cols.forEach((c) => { T[c.n] = { v: c.t }; D[c.n] = { v: c.d }; }); else { T[nm[0]] = { v: r.t || 0 }; D[nm[0]] = { v: r.d || 0 }; }
     const lg = `<div style="display:flex;gap:12px;justify-content:center;font-size:11px;margin:2px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#d3bdc3;margin-inline-end:4px"></i>المستهدف</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6b2337;margin-inline-end:4px"></i>المنجز</span></div>`;
-    return `<div class="prs-avoid-break">${head}${tbl}${nm.length >= rptChartMin() ? lg + stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }]) : ""}</div>`;
+    return `<div class="prs-avoid-break">${head}${tblRows || tbl}${nm.length >= rptChartMin() ? lg + stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }]) : ""}</div>`;
   };
   // b171: برنامج واحد = بطاقة واحدة تضم وحداته
   const order = [], by = {};
@@ -11717,6 +11748,7 @@ function pcStatsTableHtml(progs, report) {
     const plain = g.filter((r) => !(r.names || []).length), named = g.filter((r) => (r.names || []).length);
     if (plain.length >= 2) out += mergedHtml(plain); else plain.forEach((r) => { out += one(r); });
     named.forEach((r) => { out += one(r); });
+    try { out += pcAttHtml((progs || []).find((q) => String(q.name || "").trim() === w)); } catch (e) {}
     return out;
   }).join("");
 }
@@ -11741,7 +11773,16 @@ function pcStatsAggHtml(list) {
   const chart = nm.length > 1 ? `<div style="font-weight:800;font-size:12.5px;color:#6b2337;margin:8px 0 2px">متوسط الإنجاز لكل وحدة (٪)</div>${stBarsSvg(nm, [{ label: "الإنجاز", map: m }])}` : "";
   return `<div class="prs-avoid-break">${tbl}${chart}</div>`;
 }
+function pcModeBar(item) {
+  const m = progMode(item), b = (v, l) => `<button type="button" class="pc-mb${m === v ? " on" : ""}" data-action="pc-mode" data-id="${esc(item.id)}" data-mode="${v}">${l}</button>`;
+  return `<div class="pc-mode"><span class="pc-mode-t">كيف تقيسين هذا العمل؟</span><span class="pc-seg">${b("one", "وحدة عد واحدة")}${b("many", "وحدات عد")}</span></div>`;
+}
 function pcItemStatsHtml(item, d) {
+  const bar = pcModeBar(item);
+  if (progMode(item) === "one") return `<div class="pc-sec pc-modew">${bar}<div class="hint" style="margin:0 12px 8px;line-height:1.8">اختاري وحدة واحدة فقط، وأضيفي لها المؤشر والأسماء ومستوى الإنجاز. وإن لم تختاري وحدة تكفي الحقول أعلاه (المستهدف والمنجز).</div></div>` + pcItemStatsHtml0(item, d);
+  return `<div class="pc-sec pc-modew">${bar}</div>` + pcItemStatsHtml0(item, d);
+}
+function pcItemStatsHtml0(item, d) {
   const cs = (Array.isArray(item.counts) ? item.counts : []).filter((x) => x && String(x.unit || "").trim());
   const sec = (S.ui.pcSec = S.ui.pcSec || {}), open = Object.prototype.hasOwnProperty.call(sec, item.id) ? !!sec[item.id] : !cs.length;
   const pcts = cs.map((x) => progPct(x.done, x.target)).filter((v) => v != null);
@@ -17089,7 +17130,7 @@ function statsMultiHtml(t) {
   const hd = `<tr>${hasG ? `<th style="min-width:64px">المجموعة</th>` : ""}<th style="text-align:right">${esc(t.unit || "الاسم")}</th>${pers.map((pr) => `<th>${esc(pr.label)}</th>`).join("")}${showC ? `<th>التغير (آخر فترتين)</th>` : ""}</tr>`;
   const names = rows.map((r) => String(r.name)), cols = pers.map((pr) => { const m = {}; rows.forEach((r) => { const v = stPerVal(r, pr.id); if (v != null) m[String(r.name)] = { v }; }); return { label: pr.label, map: m }; });
   const lg = `<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:11px">${pers.map((pr, i) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PC_PAL6[i % 6]};margin-inline-end:4px"></i>${esc(pr.label)}</span>`).join("")}</div>`;
-  let ch = ""; for (let q = 0; q < names.length; q += 10) ch += stBarsSvg(names.slice(q, q + 10), cols, PC_PAL6);
+  let ch = ""; for (let q = 0, cn = stChunkN(10); q < names.length; q += cn) ch += stBarsSvg(names.slice(q, q + cn), cols, PC_PAL6);
   return `<div class="rpt-stats prs-avoid-break" style="margin-bottom:18px"><h3>${esc(t.title || t.n1 || "الإحصاءات")}</h3>${t.n1 ? `<div style="font-size:12px;color:#8a7279;margin-bottom:4px">${esc(t.n1)}</div>` : ""}<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${(() => { const w1 = hasG ? 15 : 0, w2 = 20, rest = (100 - w1 - w2) / (n + (showC ? 1 : 0)); return `<colgroup>${hasG ? `<col style="width:${w1}%">` : ""}<col style="width:${w2}%">${Array(n + (showC ? 1 : 0)).fill(`<col style="width:${rest.toFixed(2)}%">`).join("")}</colgroup>`; })()}${`<thead>${hd}</thead>`}<tbody>${body}</tbody></table></div>${n >= 1 ? lg + ch : ""}</div>`;
 }
 function stUnitsDatalist() {
@@ -17213,7 +17254,7 @@ function stPaste(t) {
   });
   t.pasteText = ""; return added;
 }
-function stBarsFor(names, cols) { let out = ""; for (let s = 0; s < names.length; s += 12) { const ns = names.slice(s, s + 12); out += stBarsSvg(ns, cols); } return out; }
+function stBarsFor(names, cols) { let out = ""; for (let s = 0, cn = stChunkN(12); s < names.length; s += cn) { const ns = names.slice(s, s + cn); out += stBarsSvg(ns, cols); } return out; }
 function statsReportHtml(d) {
   const tabs = (d.statTables || []).filter((t) => (t.rows || []).length);
   if (!tabs.length) return "";
@@ -18593,7 +18634,7 @@ function stProgsOf(r) {
   return out;
 }
 function stBarsSvg(names, cols, palx) {
-  const W = 900, H = 300, pl = 36, pr = 8, pt = 26, pb = 70, gw = (W - pl - pr) / Math.max(2, names.length);
+  const rot = names.length > 12, W = 900, H = rot ? 330 : 300, pl = 36, pr = 8, pt = 26, pb = rot ? 100 : 70, gw = (W - pl - pr) / Math.max(2, names.length);
   const mx = Math.max(1, ...cols.map((c) => Math.max(0, ...names.map((n) => (c.map[n] || {}).v || 0))));
   const Y = (v) => pt + (H - pt - pb) * (1 - v / mx);
   const pal = ["#e6d6db", "#d3bdc3", "#6b2337"], colr = (j, n) => (palx ? palx[j % palx.length] : n === 1 ? pal[2] : j === n - 1 ? pal[2] : j === 0 && n > 2 ? pal[0] : pal[1]);
@@ -18602,6 +18643,7 @@ function stBarsSvg(names, cols, palx) {
   names.forEach((nm, i) => {
     const cx = pl + gw * (i + 0.5), n = cols.length, bw = Math.min(34, (gw - 16) / n - 5), tot = n * bw + (n - 1) * 5;
     cols.forEach((c, j) => { const raw = (c.map[nm] || {}).v; if (raw == null) return; const v = raw || 0, bx = cx - tot / 2 + j * (bw + 5), y = Y(v); s += `<rect x="${bx}" y="${y}" width="${bw}" height="${Math.max(0, Y(0) - y)}" rx="3" fill="${colr(j, n)}"/><text x="${bx + bw / 2}" y="${y - 5}" font-size="11" font-weight="700" text-anchor="middle" fill="#2b1a20">${v}</text>`; });
+    if (rot) { s += `<text transform="translate(${cx + 4},${H - pb + 12}) rotate(-55)" font-size="10.5" text-anchor="start" fill="#2b1a20" style="direction:rtl">${esc(String(nm).length > 24 ? String(nm).slice(0, 23) + "…" : nm)}</text>`; return; }
     const words = String(nm).split(" "), lines = []; let cur = ""; words.forEach((w) => { if ((cur + " " + w).trim().length > 14 && cur) { lines.push(cur); cur = w; } else cur = (cur + " " + w).trim(); }); if (cur) lines.push(cur);
     lines.slice(0, 3).forEach((l, k) => { s += `<text x="${cx}" y="${H - pb + 16 + k * 13}" font-size="11" text-anchor="middle" fill="#2b1a20" style="direction:rtl">${esc(l)}</text>`; });
   });
@@ -21998,6 +22040,13 @@ function handleReportEditorAction(action, ds) {
     }
     case "pc-sec": { const m = (S.ui.pcSec = S.ui.pcSec || {}); const cs = ((findById(getItemList("programs"), ds.id) || {}).counts || []).filter((x) => x && String(x.unit || "").trim()); const cur = Object.prototype.hasOwnProperty.call(m, ds.id) ? !!m[ds.id] : !cs.length; m[ds.id] = !cur; render(); return true; }
     case "pc-menu": { S.ui.pcOpen = S.ui.pcOpen === ds.id ? null : ds.id; render(); return true; }
+    case "pc-mode": {
+      const it = findById(getItemList("programs"), ds.id); if (!it) return true;
+      it.countMode = ds.mode === "one" ? "one" : "many";
+      if (it.countMode === "many") progSync(it);
+      if (typeof autoSaveSchedule === "function") autoSaveSchedule();
+      render(); return true;
+    }
     case "pc-ben": {
       const it = findById(getItemList("programs"), ds.id); if (!it) return true;
       const c = (it.counts || []).find((x) => x.id === ds.cid); if (!c) return true;
@@ -22020,7 +22069,7 @@ function handleReportEditorAction(action, ds) {
       if (action === "pc-add-custom") { const el = document.getElementById("pc-new-" + ds.id); unit = String((el && el.value) || "").trim(); if (!unit) return true; if (S.sectionDraft) { const cu = S.sectionDraft.customCountUnits || []; if (!cu.includes(unit) && !COUNT_UNITS_BASE.includes(unit)) S.sectionDraft.customCountUnits = [...cu, unit]; } }
       const at = it.counts.findIndex((x) => x.unit === unit);
       if (at >= 0 && action === "pc-toggle") it.counts.splice(at, 1);
-      else if (at < 0) it.counts.push({ id: uid("pc"), unit, target: "", done: "" });
+      else if (at < 0) { if (progMode(it) === "one") it.counts = []; it.counts.push({ id: uid("pc"), unit, target: "", done: "" }); }
       progSync(it);
       if (typeof autoSaveSchedule === "function") autoSaveSchedule();
       render(); return true;
