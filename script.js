@@ -11784,7 +11784,7 @@ function pcStatsTableHtml(progs, report) {
     const plain = g.filter((r) => !(r.names || []).length), named = g.filter((r) => (r.names || []).length);
     if (plain.length >= 2) out += mergedHtml(plain); else plain.forEach((r) => { out += one(r); });
     named.forEach((r) => { out += one(r); });
-    try { const pw = (progs || []).find((q) => String(q.name || "").trim() === w); out += pcAttHtml(pw); const hl = pw && String(pw.highlightResult || "").trim(); if (hl) out += `<div class="pc-hl"><b>أبرز نتيجة:</b> ${esc(hl)}</div>`; } catch (e) {}
+    try { const pw = (progs || []).find((q) => String(q.name || "").trim() === w); const att = pcAttHtml(pw); const hl = pw && String(pw.highlightResult || "").trim(); const hh = hl ? `<div class="pc-hl"><b>أبرز نتيجة:</b> ${esc(hl)}</div>` : ""; if (att || hh) out += `<div class="pc-foot">${att}${hh}</div>`; } catch (e) {}
     return `<div class="pc-wk">${out}</div>`;
   }).join("");
 }
@@ -12000,6 +12000,18 @@ function pbResNum(x) {
   if (m && Number(s) <= 100) return Number(s);
   return null;
 }
+function toolRingHtml(t) {
+  const pop = numOrNull(t.populationSize), smp = numOrNull(t.sampleSize), rsp = numOrNull(t.respondentsCount);
+  if (smp == null && rsp == null && pop == null) return "";
+  const pc = (a, b) => (a != null && b ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : null);
+  const pS = pop ? pc(smp, pop) : null, pR = pc(rsp, smp), ar = (r, v, col, w) => { const c = 2 * Math.PI * r; return `<circle cx="70" cy="70" r="${r}" fill="none" stroke="#f0e6e9" stroke-width="${w}"/>` + (v == null ? "" : `<circle cx="70" cy="70" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 70 70)"/>`); };
+  const ar2 = pop ? ar(60, pS, "url(#tgr)", 11) : "";
+  const svg = `<svg viewBox="0 0 140 140" width="150" height="150" style="direction:ltr"><defs><linearGradient id="tgr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e48aa6"/><stop offset="1" stop-color="#6b2337"/></linearGradient></defs>${ar2}${ar(pop ? 44 : 56, pR, "#1f8a5b", pop ? 11 : 14)}<text x="70" y="68" text-anchor="middle" font-size="22" font-weight="800" fill="#2b1a20">${pR == null ? "—" : pR + "٪"}</text><text x="70" y="86" text-anchor="middle" font-size="9.5" fill="#8a7279">نسبة الاستجابة</text></svg>`;
+  const card = (l, v, sub, col) => `<div class="tr-c"><i style="background:${col}"></i><span>${l}</span><b>${fmtNum(v)}</b>${sub ? `<em>${sub}</em>` : ""}</div>`;
+  const cards = (pop != null ? card("حجم المجتمع", pop, "", "#d9c3ca") : "") + (smp != null ? card("حجم العينة", smp, pS != null ? pS + "٪ من المجتمع" : "", "#b0405f") : "") + (rsp != null ? card("المستجيبات", rsp, pR != null ? pR + "٪ من العينة" : "", "#1f8a5b") : "");
+  const chip = t.targetGroup ? `<div class="tr-chip">طُبِّقت على: ${esc(t.targetGroup)}</div>` : "";
+  return `<div class="tr-box"><div class="tr-h"><b>نتيجة القياس — ${esc(t.name || t.toolType || "أداة")}</b>${chip}</div><div class="tr-b">${svg}<div class="tr-cs">${cards}</div></div></div>`;
+}
 function pbToolChart(t) {
   let rows = [];
   try { const a = t.analysis; if (a) rows = svScaleQs(a).map((q) => ({ l: q.t, v: Math.round(svQPct(q)) })).sort((x, y) => y.v - x.v); } catch (e) { rows = []; }
@@ -12043,6 +12055,7 @@ function progBoardHtml(units, kind) {
       rows.push(ck(`<b>قياس عام:</b> هذه أدوات غير مرتبطة بعمل أو برنامج، فلا يوجد لها إنجاز. اضغطي على عمود «نتيجة القياس» لعرضها.`));
     } else if (pcol === "a") {
       (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null).forEach((c) => rows.push(ck(`<b>${esc(c.topic || c.unit || "المنجز")}${(c.ind || c.kind || c.group) ? " (" + esc([[c.kind, c.group].filter(Boolean).join(" "), c.ind].filter(Boolean).join(" — ")) + ")" : ""}:</b> منجز ${fmtNum(numOrNull(c.done) || 0)} من ${fmtNum(numOrNull(c.target) || 0)}${progPct(c.done, c.target) != null ? " (" + progPct(c.done, c.target) + "٪)" : ""}`)));
+      try { const cs = (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null); if (cs.length) { const nm = cs.map((c, i) => String(c.topic || c.unit || "المنجز") + (cs.filter((z) => (z.topic || z.unit) === (c.topic || c.unit)).length > 1 ? " " + (i + 1) : "")); const mp = (k) => { const o = {}; cs.forEach((c, i) => { o[nm[i]] = { v: numOrNull(c[k]) || 0 }; }); return o; }; rows.push(`<div style="grid-column:1/-1" class="pbq-cap">${stBarsSvg(nm, [{ label: "المستهدف", map: mp("target") }, { label: "المنجز", map: mp("done") }], ["#d3bdc3", "#6b2337"])}${pcLegendHtml()}</div>`); } } catch (e) {}
       fieldRows("programs", p).forEach((r) => rows.push(r));
     } else if (!sel.tools.length) {
       rows.push(ck(`<b>القياس:</b> <span class="pbq-no">لا توجد أداة قياس مرتبطة بهذا العمل. اربطيها من «ربط الأداة» في قسم أدوات القياس.</span>`));
@@ -12057,6 +12070,7 @@ function progBoardHtml(units, kind) {
         if (t.resultLow) rows.push(ck(`<b>أدنى نتيجة:</b> ${esc(t.resultLow)}`));
         let sm = ""; try { const o = t.analysis ? svTexts(t) : null; sm = o && o.summary ? String(o.summary).replace(/\s+/g, " ").slice(0, 260) : ""; } catch (e) {}
         if (sm) rows.push(ck(`<b>التحليل:</b> ${esc(sm)}`));
+        const rg = toolRingHtml(t); if (rg) rows.push(`<div style="grid-column:1/-1">${rg}</div>`);
         const ch = pbToolChart(t); if (ch) rows.push(`<div style="grid-column:1/-1">${ch}</div>`);
       });
     }
@@ -18682,7 +18696,7 @@ function stBarsSvg(names, cols, palx) {
   [0, 0.5, 1].forEach((f) => { const v = Math.round(mx * f); s += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ecdfe3"/><text x="${pl - 6}" y="${Y(v) + 4}" font-size="10" text-anchor="end" fill="#8a7279">${v}</text>`; });
   names.forEach((nm, i) => {
     const cx = pl + gw * (i + 0.5), n = cols.length, bw = Math.min(34, (gw - 16) / n - 5), tot = n * bw + (n - 1) * 5;
-    cols.forEach((c, j) => { const raw = (c.map[nm] || {}).v; if (raw == null) return; const v = raw || 0, bx = cx - tot / 2 + j * (bw + 5), y = Y(v); s += `<rect x="${bx}" y="${y}" width="${bw}" height="${Math.max(0, Y(0) - y)}" rx="3" fill="${colr(j, n)}"/><text x="${bx + bw / 2}" y="${y - 5}" font-size="11" font-weight="700" text-anchor="middle" fill="#2b1a20">${v}</text>`; });
+    cols.forEach((c, j) => { const raw = (c.map[nm] || {}).v; if (raw == null) return; const v = raw || 0, bx = cx - tot / 2 + j * (bw + 5), y = v ? Math.min(Y(v), Y(0) - bw) : Y(0); s += `<rect x="${bx}" y="${Y(mx)}" width="${bw}" height="${Math.max(0, Y(0) - Y(mx))}" rx="${bw / 2}" fill="#f5eef0"/><rect x="${bx}" y="${y}" width="${bw}" height="${v ? Math.max(bw, Y(0) - y) : 0}" rx="${bw / 2}" fill="${colr(j, n)}"/><rect x="${bx + bw * 0.2}" y="${y + 3}" width="${Math.max(2, bw * 0.16)}" height="${v ? Math.max(0, Math.max(bw, Y(0) - y) - bw * 0.7) : 0}" rx="${bw * 0.08}" fill="#fff" opacity=".28"/><text x="${bx + bw / 2}" y="${y - 5}" font-size="11" font-weight="700" text-anchor="middle" fill="#2b1a20">${v}</text>`; });
     if (rot) { s += `<text transform="translate(${cx + 4},${H - pb + 12}) rotate(-55)" font-size="10.5" text-anchor="start" fill="#2b1a20" style="direction:rtl">${esc(String(nm).length > 24 ? String(nm).slice(0, 23) + "…" : nm)}</text>`; return; }
     const words = String(nm).split(" "), lines = []; let cur = ""; words.forEach((w) => { if ((cur + " " + w).trim().length > 14 && cur) { lines.push(cur); cur = w; } else cur = (cur + " " + w).trim(); }); if (cur) lines.push(cur);
     lines.slice(0, 3).forEach((l, k) => { s += `<text x="${cx}" y="${H - pb + 16 + k * 13}" font-size="11" text-anchor="middle" fill="#2b1a20" style="direction:rtl">${esc(l)}</text>`; });
