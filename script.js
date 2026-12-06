@@ -11056,10 +11056,14 @@ function toggleDeptCuration(dept, key) {
 }
 // نسخة عامة تأخذ أي قائمة وحدات — تُستخدم لكل من القسم (وحداته) ومكتب الإشراف
 // (وحدات كل أقسامه التابعة، عبر officeUnits).
+let CUR_ONLY_PERIODS = [];
+function upPeriodsOnly() { try { const a = rptSettings("final").periodsOnly; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function curRepList(u) { return ensureUnitReportsLoaded(u.id).filter((r) => !CUR_ONLY_PERIODS.length || CUR_ONLY_PERIODS.includes(reportPeriodType(r))); }
+function upCurationSection(units, fn, act, data, title) { CUR_ONLY_PERIODS = upPeriodsOnly(); try { return curationSectionHtml(units, fn, act, data, title); } finally { CUR_ONLY_PERIODS = []; } }
 function collectCurationCandidatesForUnits(units) {
   const achievements = [], recommendations = [], challenges = [], strengths = [], programsL = [], initiativesL = [], tasksL = [], improvementL = [], impactL = [];
   units.forEach((u) => {
-    ensureUnitReportsLoaded(u.id).forEach((r) => {
+    curRepList(u).forEach((r) => {
       (r.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult).forEach((p) => {
         achievements.push({ key: curationKey("achievement", r.id, p.id), unitName: u.name, text: `${p.name || "عمل"}: ${p.highlightResult}` });
       });
@@ -12813,7 +12817,7 @@ function upPicked(key) { return (upRoot().picks || []).indexOf(key) !== -1; }
 function upTogglePick(key) { upSave((cur) => { const p = (cur.picks || []).slice(); const i = p.indexOf(key); if (i >= 0) p.splice(i, 1); else p.push(key); return { ...cur, picks: p }; }); }
 function upCandidateKeys(units) {
   const out = [];
-  units.forEach((u) => ensureUnitReportsLoaded(u.id).forEach((r) => {
+  units.forEach((u) => ensureUnitReportsLoaded(u.id).filter((r) => !upPeriodsOnly().length || upPeriodsOnly().includes(reportPeriodType(r))).forEach((r) => {
     (r.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult).forEach((p) => out.push({ u, key: curationKey("achievement", r.id, p.id) }));
     (r.sections?.recommendations?.data?.recommendations || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("recommendation", r.id, x.id) }));
     (r.sections?.challenges?.data?.challenges || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("challenge", r.id, x.id) }));
@@ -13096,7 +13100,7 @@ function upSecPanelHtml() {
       <div style="font-size:15px;font-weight:800;">الواصل إليك</div>
       <div style="font-size:12px;color:${SUBTLE};margin-top:2px;">وصلتك ${arrived} حزمة من ${expN}</div>${upPeriodChipsHtml(merges)}${mergeCards}
     </div>${navBtns(0, 2)}` : ""}
-    ${step === 2 ? (okM.length ? curationSectionHtml(units, (k) => picks.indexOf(k) !== -1, "up-pick-toggle", {}, "اختيار البنود للتقرير النهائي").replace('<div class="hint" style="margin-bottom:12px;">', `<div class="hint" style="margin-bottom:6px;">اخترتِ ${pickedN} من ${cands.length} — غير المعلَّم لا يدخل التقرير النهائي (ولا يُحذف من تقرير القسم). ${pillBtn("تعليم ما اعتمدته الأقسام والمكاتب", { variant: "ghost", action: "up-pick-curated" })}</div><div class="hint" style="margin-bottom:12px;">`) : `<div class="card"><div class="hint">لم يصلك تقرير موحَّد بعد، فلا بنود للاختيار.</div></div>`) + navBtns(1, 3) : ""}
+    ${step === 2 ? (okM.length ? upCurationSection(units, (k) => picks.indexOf(k) !== -1, "up-pick-toggle", {}, "اختيار البنود للتقرير النهائي").replace('<div class="hint" style="margin-bottom:12px;">', `<div class="hint" style="margin-bottom:6px;">اخترتِ ${pickedN} من ${cands.length} — غير المعلَّم لا يدخل التقرير النهائي (ولا يُحذف من تقرير القسم). ${pillBtn("تعليم ما اعتمدته الأقسام والمكاتب", { variant: "ghost", action: "up-pick-curated" })}</div><div class="hint" style="margin-bottom:12px;">`) : `<div class="card"><div class="hint">لم يصلك تقرير موحَّد بعد، فلا بنود للاختيار.</div></div>`) + navBtns(1, 3) : ""}
     ${step === 3 ? `<div class="card" style="margin:14px 0;border:1.5px solid ${ROSE};">
       <div style="font-size:15px;font-weight:800;">إصدار التقرير النهائي</div>
       <div class="hint" style="margin:6px 0 10px;">يُرسل لمراجعة مساعدة المدير، والنسخة الجديدة تستبدل القديمة.</div>
