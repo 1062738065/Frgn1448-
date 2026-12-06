@@ -6868,9 +6868,10 @@ function usEntityKind() {
   if (S.isExecutive) return "exec";
   if (S.isDepartmentUser) return "dept";
   if (S.isOfficeUser) return "office";
+  if (typeof upIsSec === "function" && upIsSec()) return "sec";
   return "";
 }
-function usEntityFolderKey(kind) { return kind === "exec" ? "exec" : kind === "office" ? "office:" + S.currentOfficeId : ""; }
+function usEntityFolderKey(kind) { return kind === "exec" ? "exec" : kind === "sec" ? "sec" : kind === "office" ? "office:" + S.currentOfficeId : ""; }
 function usEntityFolderGet(kind) {
   const a = archiveCfg(themeOf(S.siteSettings || {}));
   return kind === "dept" ? ((a.deptFolders || {})[S.currentDepartmentId] || "") : ((a.entityFolders || {})[usEntityFolderKey(kind)] || "");
@@ -6879,13 +6880,13 @@ function usEntityFolderSet(kind, v) {
   saveSiteTheme((th) => { const a = archiveCfg(th); const o = kind === "dept" ? { ...(a.deptFolders || {}) } : { ...(a.entityFolders || {}) }; const k = kind === "dept" ? S.currentDepartmentId : usEntityFolderKey(kind); if (v) o[k] = v; else delete o[k]; return { archive: { ...a, ...(kind === "dept" ? { deptFolders: o } : { entityFolders: o }) } }; });
 }
 function usEntityArchiveHtml(kind) {
-  const nm = kind === "exec" ? "إدارة التعليم النسائي" : kind === "dept" ? "القسم" : "المكتب";
+  const nm = kind === "exec" ? "إدارة التعليم النسائي" : kind === "sec" ? "السكرتارية" : kind === "dept" ? "القسم" : "المكتب";
   const cur = usEntityFolderGet(kind), folder = S.ui.usArFolder != null ? S.ui.usArFolder : cur;
   const bad = folder && !/^https:\/\/[^\s]+$/.test(folder);
   const central = archiveCfg(themeOf(S.siteSettings || {}));
   return `<div class="card" style="margin-bottom:14px;">
     <div style="font-size:14px;font-weight:800;">أرشفة التقارير المعتمدة في Drive</div>
-    <div class="hint" style="margin:4px 0 10px;">بعد الاعتماد النهائي لأي تقرير يتبع ${esc(nm)}، تُحفظ نسخة PDF تلقائيًا في هذا المجلد.</div>
+    <div class="hint" style="margin:4px 0 10px;">${kind === "sec" ? "عند اعتماد التقرير الإداري النهائي تُحفظ نسخة PDF منه تلقائيًا في هذا المجلد، إضافةً إلى المجلد المركزي." : "بعد الاعتماد النهائي لأي تقرير يتبع " + esc(nm) + "، تُحفظ نسخة PDF تلقائيًا في هذا المجلد."}</div>
     <div style="font-size:13px;font-weight:800;">مجلد ${esc(nm)} في Drive</div>
     <div class="hint" style="margin:2px 0 8px;">شاركيه كـ«محرر» مع حساب الإرسال${central.senderEmail ? ": " + esc(central.senderEmail) : ""}.</div>
     <input type="text" class="input" id="us-ar-folder" dir="ltr" value="${esc(folder)}" placeholder="https://drive.google.com/drive/folders/…" style="width:100%;" />
@@ -13006,11 +13007,12 @@ async function upArchiveFinal() {
   const a = archiveCfg(themeOf(S.siteSettings || {}));
   let res;
   if (!a.enabled || !a.drive) return;
-  if (!a.scriptUrl || !archiveFolderId(a.rootFolder)) res = { ok: false, error: "رابط السكربت أو المجلد المركزي غير مضبوط" };
+  const efs = [(a.entityFolders || {}).sec, (a.entityFolders || {}).exec].map((u) => archiveFolderId(u || "")).filter(Boolean);
+  if (!a.scriptUrl || (!archiveFolderId(a.rootFolder) && !efs.length)) res = { ok: false, error: "رابط السكربت أو المجلد المركزي غير مضبوط" };
   else {
     try {
       const pdf = await blobToBase64(await upFinalPdfBlob());
-      const out = await archivePost(a, { action: "saveReport", pdf, rootFolderId: archiveFolderId(a.rootFolder), unitFolders: false, shareEmail: a.senderEmail || "", dept: "التقرير الإداري النهائي", unit: "السكرتارية", period: "التقرير الإداري النهائي", year: "", fileName: "التقرير الإداري النهائي.pdf", status: "approved", reportId: "final-report" });
+      const out = await archivePost(a, { action: "saveReport", pdf, rootFolderId: archiveFolderId(a.rootFolder), extraFolderIds: efs, unitFolders: false, shareEmail: a.senderEmail || "", dept: "التقرير الإداري النهائي", unit: "السكرتارية", period: "التقرير الإداري النهائي", year: "", fileName: "التقرير الإداري النهائي.pdf", status: "approved", reportId: "final-report" });
       res = { ok: true, url: out.url || "" };
     } catch (e) { res = { ok: false, error: (e && e.message) || String(e) }; }
   }
