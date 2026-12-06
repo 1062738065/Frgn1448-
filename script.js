@@ -13770,10 +13770,17 @@ function permButtonsChecklistHtml(allSelected, action) {
   const groups = [];
   const shownCatalog = BUTTON_CATALOG.filter((b) => !CORE_REPORT_BUTTONS.includes(b.id) && !AUTO_BTNS.includes(b.id));
   shownCatalog.forEach((b) => { let g = groups.find((x) => x.name === b.g); if (!g) { g = { name: b.g, items: [] }; groups.push(g); } g.items.push(b); });
+  const autoRow = (txt, why) => `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px;"><span style="width:16px;height:16px;border-radius:4px;background:#2e9e5b;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;">✓</span><span style="flex:1;">${esc(txt)}</span><span style="font-size:10px;font-weight:800;color:#1f7a45;background:#e3f4e9;border-radius:999px;padding:1px 8px;">تلقائي${why ? " — " + esc(why) : ""}</span></div>`;
+  const autoBlock = `<div style="margin-top:10px;padding:8px 10px;border:1px dashed #2e9e5b;border-radius:10px;background:#f1faf4;"><div style="font-size:11px;font-weight:800;color:#1f7a45;margin-bottom:4px;">أزرار تظهر تلقائيًا (لا تحتاج اختيارًا)</div>`
+    + ["متابعة الكتابة", "عرض التقرير", "تنزيل PDF / طباعة", "حذف تقرير (مسودة)", "حفظ القسم كمسودة", "تحديد القسم كمكتمل"].map((t) => autoRow(t, "مع صفحة «تقارير»")).join("")
+    + autoRow("اعتماد / إرسال للمرحلة التالية", "لمن عندها مرحلة في المسار")
+    + autoRow("إعادة التقرير للتعديل (للمراجعة)", "لمن عندها مرحلة في المسار")
+    + autoRow("بانتظار مراجعتي", "لمن عندها مرحلة في المسار")
+    + `</div>`;
   return `<div class="hint" style="margin-bottom:6px;">أزرار «اعتماد/إرسال» و«إعادة للتعديل» تظهر تلقائيًا لمن عندها مرحلة في مسار الاعتماد، وأزرار بطاقة التقرير الأساسية تتبع صفحة التقرير — فلا تحتاج اختيارًا هنا.</div>` + permDropdownChecklistHtml({
     action, selected, total: shownCatalog.length, emptyLabel: "الأزرار",
     renderList: () => groups.map((g) => `<div style="margin-bottom:8px;"><div style="font-size:10.5px;font-weight:800;color:${ROSE};margin-bottom:4px;">${esc(g.name)}</div>${g.items.map((b) => permCheckboxRowHtml(action, b.id, b.label, selected.includes(b.id)) + (b.id.indexOf("chip:") === 0 ? `<div style="padding-inline-start:22px;">${permCheckboxRowHtml(action, "notify:" + b.id, "↳ ينبّه بعدد تقارير هذا الزر (في التنبيهات)", selectedAll.includes("notify:" + b.id))}</div>` : "")).join("")}</div>`).join(""),
-  });
+  }) + autoBlock;
 }
 // الصلاحيات تنحفظ أول ما تتعلّم — والمحرّر يبقى مفتوح
 function permAutoSave() {
