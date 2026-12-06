@@ -4452,11 +4452,13 @@ function dashRoleKind() {
   const ids = [];
   try { const p = S.currentPersonId ? personsList().find((x) => x.id === S.currentPersonId) : null; if (p && p.roleId) ids.push(p.roleId); } catch (e) { /* تجاهل */ }
   try { if (S.currentEntryRoleName) rolesList().filter((r) => r.name === S.currentEntryRoleName).forEach((r) => ids.push(r.id)); } catch (e) { /* تجاهل */ }
+  try { if (S.levelScope && S.levelScope.roleId) ids.push(S.levelScope.roleId); } catch (e) { /* تجاهل */ }
   if (ids.some((id) => map.role_sec && map.role_sec === id)) return "role_sec";
   if (ids.some((id) => map.role_asst && map.role_asst === id)) return "role_asst";
   let pr = "";
   try { const p = S.currentPersonId ? personsList().find((x) => x.id === S.currentPersonId) : null; const r = p ? rolesList().find((x) => x.id === p.roleId) : null; pr = (r && r.name) || ""; } catch (e) { /* تجاهل */ }
-  const n = String(S.currentEntryRoleName || "") + " " + pr + " " + String((S.currentUser && (S.currentUser.roleName || S.currentUser.name)) || "");
+  let lvRole = ""; try { const lr = S.levelScope && S.levelScope.roleId ? rolesList().find((x) => x.id === S.levelScope.roleId) : null; lvRole = (lr && lr.name) || ""; } catch (e) { /* تجاهل */ }
+  const n = String(S.currentEntryRoleName || "") + " " + pr + " " + lvRole + " " + String((S.currentUser && (S.currentUser.roleName || S.currentUser.name)) || "");
   if (/سكرتار/.test(n)) return "role_sec";
   if (/مساعد/.test(n) && /(مدير|إدارة)/.test(n)) return "role_asst";
   return null;
@@ -9336,7 +9338,7 @@ function aggReportYear(s) {
   return null;
 }
 let AGG_PV = false; // معاينة مديرة النظام: تشمل غير المعتمد
-function aggReportData(s) {
+function aggReportData(s, opt) {
   AGG_PV = !!((S.isAdmin && !(S.ui && S.ui.aggAsMgmt)) || (((S.siteSettings || {}).theme || {}).finalShowAll)); const pv = AGG_PV;
   let units = scopeUnitsFilter(S.units.filter((u) => u.status === "active"));
   const scoped = !!(s.scopeLevelId && olFind(s.scopeLevelId));
@@ -9346,6 +9348,7 @@ function aggReportData(s) {
   const year = aggReportYear(s);
   let flat = collectReportsFlatForUnits(units);
   if (year) flat = flat.filter((x) => reportHijriYearNum(x.report) === year);
+  if (opt && opt.term) flat = flat.filter((x) => reportPeriodType(x.report) === "فصلي");
   const exDr = execDraftsOn();
   if (!pv && !exDr) flat = flat.filter((x) => x.report.status === "approved" || x.report.status === "completed"); // التقرير النهائي: فقط ما أنهى مسار الاعتماد
   let depts = scopeDeptsFilter(S.departments.filter((d) => d.status === "active" && !exD.has(d.id)));
@@ -12693,7 +12696,7 @@ function execChapterHtml(num, iconFn, title, bodyHtml) {
 }
 function renderExecutiveFinalReport() {
   const s = rptSettings("final");
-  const data = aggReportData(s);
+  const data = aggReportData(s, { term: true });
   return `
   <div class="page-wrap"><div class="page-inner report">
     ${rptPrintTopBar("التقرير الإداري النهائي", `${data.total} تقرير عبر ${data.unitCount} وحدة`, true)}
@@ -12976,7 +12979,7 @@ function pdfApplyLinks(pdf, q) {
 function pdfCloneOnly(i, st) { return (doc) => { try { doc.querySelectorAll(".a4-page").forEach((el) => { if (el.getAttribute("data-pdfp") !== String(i)) el.remove(); }); const ap = doc.getElementById("app"); if (ap) ap.remove(); if (st) { const pg = doc.querySelector('.a4-page[data-pdfp="' + i + '"]'); if (pg) st.g = pdfGeomOf(pg); } } catch (e) { /* تجاهل */ } }; }
 async function upFinalPdfBlob(hq) {
   await loadHtml2Pdf();
-  const s = rptSettings("final"), data = aggReportData(s);
+  const s = rptSettings("final"), data = aggReportData(s, { term: true });
   const host = document.createElement("div"); host.style.cssText = "width:794px;background:#fff;direction:rtl;"; host.className = "rpt-pdf";
   const outer = document.createElement("div"); outer.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;"; outer.appendChild(host);
   host.innerHTML = rptWrap(s, aggReportDocHtml(s, data)); document.body.appendChild(outer);
@@ -13038,6 +13041,16 @@ function upRefreshBar() {
   if (!dbConnected()) return "";
   return `<div class="no-print" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">${pillBtn(S.ui.upBusy ? "جارٍ التحديث…" : "تحديث", { variant: "ghost", action: "up-refresh" })}<span style="font-size:11px;color:${SUBTLE};">${S.ui.upAt ? "آخر تحديث " + esc(upDate(S.ui.upAt)) : "يتحدّث تلقائيًا عند فتح الصفحة"}</span></div>`;
 }
+function upMergeItemsHtml(m) {
+  const rows = (m.items || []).map((i) => {
+    const u = (S.units || []).find((x) => x.id === i.u), r = ((S.reports || {})[i.u] || []).find((x) => x.id === i.r);
+    if (!u || !r) return "";
+    const pt = reportPeriodType(r), sm = reportStatusMeta(r.status);
+    return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid ${BORDER};"><div style="flex:1 1 180px;min-width:0;"><div style="font-size:13px;font-weight:700;">${esc(u.name)} — ${esc(r.label || "تقرير")}</div><div style="font-size:11.5px;color:${SUBTLE};">${esc(pt || "")}${pt ? " · " : ""}${esc((sm && sm.label) || "")}</div></div>${pillBtn("فتح", { variant: "ghost", action: "view-report-pdf", data: { unitId: u.id, reportId: r.id } })}</div>`;
+  }).join("");
+  const miss = (m.missing || []).length ? `<div class="hint" style="margin-top:6px;">لم يصل بعد: ${(m.missing || []).map(esc).join("، ")}</div>` : "";
+  return `<div style="margin-top:8px;padding:6px 12px;border:1px solid ${BORDER};border-radius:12px;background:#fff;">${rows || `<div class="hint">لا توجد تقارير في هذا التقرير الموحَّد.</div>`}${miss}</div>`;
+}
 function upSecPanelHtml() {
   const root = upRoot(), merges = Object.values(root.merges || {}).sort((a, b) => (b.at || 0) - (a.at || 0));
   const exp = upExpectedKeys(), okM = merges.filter((m) => !m.returned);
@@ -13051,6 +13064,7 @@ function upSecPanelHtml() {
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;"><div style="font-size:13.5px;font-weight:800;">${esc(m.title || "التقرير الموحَّد")} — ${esc(m.name || "")}</div>${m.returned ? badgeHtml("أُعيد للتعديل", DANGER, DANGER_BG) : badgeHtml("النسخة " + m.ver + " · " + upDate(m.at), GREEN, GREEN_BG)}</div>
       <div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">${esc(m.byName || "")} — ${(m.items || []).length} تقرير${(m.missing || []).length ? " — لم يصل: " + esc(m.missing.join("، ")) : ""}</div>
       <div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">${labels.map(esc).join(" · ")}</div>
+      <div style="margin-top:8px;">${pillBtn(S.ui.upMv === m.key ? "إخفاء التقارير" : "عرض التقرير", { variant: "ghost", action: "up-merge-view", data: { key: m.key } })}</div>${S.ui.upMv === m.key ? upMergeItemsHtml(m) : ""}
       ${m.returned ? `<div style="font-size:12px;color:${DANGER};margin-top:6px;">أعدتِه بملاحظة: ${esc(m.returned.note || "")} — بانتظار النسخة الجديدة.</div>` : `<textarea id="up-rn-${esc(m.key)}" rows="2" class="input" style="width:100%;margin-top:8px;" placeholder="ملاحظتك عند الإعادة للتعديل"></textarea><div style="margin-top:6px;">${pillBtn("إعادة للتعديل", { variant: "ghost", action: "up-merge-return", data: { key: m.key } })}</div>`}
     </div>`;
   }).join("") : `<div class="hint" style="margin-top:8px;">لم يصلك أي تقرير موحَّد بعد.</div>`;
@@ -13201,7 +13215,7 @@ function upRuleSummaryHtml() {
   let body = "";
   if (on) {
     try {
-      const s = rptSettings("final"), d = aggReportData(s), fin = upRoot().final;
+      const s = rptSettings("final"), d = aggReportData(s, { term: true }), fin = upRoot().final;
       const lines = [];
       lines.push(`وصل إلى هذا التقرير ${d.total} تقريرًا من ${d.unitCount} وحدة في ${d.deptCount} قسمًا، منها ${d.completed} مكتملًا، بنسبة إنجاز ${d.completionPct}٪.`);
       if (d.deptPerf && d.deptPerf.length) { const best = [...d.deptPerf].sort((a, b) => b.avg - a.avg)[0]; lines.push(`أعلى الأقسام اكتمالًا: ${best.name} بمتوسط ${best.avg}٪.`); }
@@ -19861,7 +19875,7 @@ async function archiveRunTarget(target, unit, report, pdfBlob) {
       const dId = archiveFolderId(((a.deptFolders || {})[unit.departmentId]) || "");
       if (dId && !extra.includes(dId)) extra.push(dId);
       const ef = a.entityFolders || {};
-      [unit.officeId ? ef["office:" + unit.officeId] : "", ef.exec].forEach((u) => { const id = archiveFolderId(u || ""); if (id && !extra.includes(id)) extra.push(id); });
+      [unit.officeId ? ef["office:" + unit.officeId] : "", ef.sec, ef.exec].forEach((u) => { const id = archiveFolderId(u || ""); if (id && !extra.includes(id)) extra.push(id); });
       const rootId = archiveFolderId(a.rootFolder);
       if (!rootId && !extra.length) return { ok: false, error: "لا يوجد مجلد مضبوط: لا مجلد مركزي ولا مجلد للوحدة أو القسم" };
       const pdf = await blobToBase64(pdfBlob || await reportPdfBlob(unit, report, true));
@@ -21111,6 +21125,7 @@ function attachClickListener() {
       case "up-merge-force": upDoMerge(true); S.ui.upMergeConfirm = false; render(); break;
       case "up-merge-cancel": S.ui.upMergeConfirm = false; render(); break;
       case "up-merge-return": { const ta = document.getElementById("up-rn-" + ds.key), note = ta ? ta.value.trim() : ""; if (!note) { alert("اكتبي ملاحظتك أولًا"); break; } upMergeReturn(ds.key, note); render(); break; }
+      case "up-merge-view": S.ui.upMv = S.ui.upMv === ds.key ? "" : ds.key; render(); break;
       case "up-pick-toggle": upTogglePick(ds.key); render(); break;
       case "up-pick-curated": upPickCurated(); render(); break;
       case "up-issue": upIssueFinal(); render(); break;
