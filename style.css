@@ -2317,3 +2317,41 @@ html body .a4-page .pc-sbs-c,html body .a4-page .pc-wk,html body .a4-page .pc-at
 .sidebar-user-block .sidebar-user-name{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;text-align:center!important;line-height:1.5;overflow-wrap:anywhere}
 .sidebar-user-block .sidebar-role-badge{white-space:normal;max-width:100%;text-align:center}
 .sidebar-user-block > div:nth-child(2) > div{text-align:center!important;max-width:100%}
+
+/* b332: الأرشيف — بطاقات ومكتبة */
+.arx-i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+.arx-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,215px));gap:12px;margin-bottom:16px}
+.arx-tile{position:relative;text-align:right;font:inherit;cursor:default;border-radius:20px;padding:16px;background:#fff;border:1px solid #efe1e5;box-shadow:0 4px 14px rgba(122,31,61,.06);display:block;color:inherit}
+button.arx-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}button.arx-tile:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(122,31,61,.12)}
+.arx-tic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:#fff;margin-bottom:12px}
+.arx-tic.g1{background:linear-gradient(135deg,#7a1f3d,#b24a6c)}.arx-tic.g2{background:linear-gradient(135deg,#6b7be0,#8f9cf5)}.arx-tic.g3{background:linear-gradient(135deg,#c06ddf,#e29bf2)}.arx-tic.g4{background:linear-gradient(135deg,#1f8a5b,#4cb98a)}
+.arx-tile b{font-size:26px;display:block;line-height:1.1}.arx-tile span{font-size:12px;color:#85737a;display:block}
+.arx-pb{height:6px;border-radius:3px;background:#f3eef0;margin-top:12px;overflow:hidden}.arx-pb i{display:block;height:100%;background:linear-gradient(90deg,#7a1f3d,#a23a5c)}
+.arx-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 12px}.arx-cnt{color:#85737a;font-weight:600}
+.arx-tog{margin-inline-start:auto;display:inline-flex;border:1px solid #efe1e5;border-radius:12px;overflow:hidden;background:#fff}
+.arx-tog button{padding:7px 16px;font:inherit;font-size:12.5px;font-weight:700;color:#85737a;background:none;border:none;cursor:pointer}.arx-tog button.on{background:#7a1f3d;color:#fff}
+.arx-b{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;white-space:nowrap}.arx-b .arx-i{width:13px;height:13px}
+.arx-b.yes{background:#e6f4ec;color:#1f8a5b}.arx-b.no{background:#f3eef0;color:#94848a}.arx-b.bad{background:#fde6e6;color:#c0392b}.arx-b.wait{background:#fff3d9;color:#b86e00}
+.arx-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #efe1e5;border-radius:12px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;background:#fff;white-space:nowrap;cursor:pointer;color:inherit}
+.arx-btn .arx-i{width:15px;height:15px}
+.arx-btn.p{background:linear-gradient(135deg,#7a1f3d,#a23a5c);color:#fff;border-color:transparent;box-shadow:0 3px 8px rgba(122,31,61,.25)}
+.arx-ib{width:36px;height:36px;border-radius:12px;border:1px solid #efe1e5;background:#fff;display:inline-grid;place-items:center;color:#7a1f3d;cursor:pointer}
+.arx-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.arx-card{background:#fff;border:1px solid #efe1e5;border-radius:20px;box-shadow:0 4px 14px rgba(122,31,61,.06);padding:16px;position:relative;overflow:hidden}
+.arx-card:before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,#7a1f3d,#a23a5c)}
+.arx-card.done:before{background:linear-gradient(90deg,#1f8a5b,#4cb98a)}
+.arx-t{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-top:4px}.arx-t b{font-size:15px}
+.arx-u{font-size:12.5px;color:#85737a;margin-top:3px}
+.arx-ring{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative;font-size:11.5px;font-weight:800;color:#7a1f3d}
+.arx-ring:before{content:"";position:absolute;inset:5px;border-radius:50%;background:#fff}.arx-ring span{position:relative}
+.arx-steps{display:grid;gap:7px;margin:14px 0}
+.arx-stp{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.arx-d{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#f3eef0;color:#bbb}.arx-stp.on .arx-d{background:#1f8a5b;color:#fff}.arx-d .arx-i{width:12px;height:12px;stroke-width:2.6}
+.arx-x{margin-inline-start:auto;font-size:11.5px;color:#85737a}
+.arx-f{display:flex;gap:8px;flex-wrap:wrap;border-top:1px dashed #efe1e5;padding-top:12px}
+.arx-rows{background:#fff;border:1px solid #efe1e5;border-radius:20px;box-shadow:0 4px 14px rgba(122,31,61,.05);overflow:hidden}
+.arx-row{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid #f4eaed;flex-wrap:wrap}.arx-row:last-child{border:none}
+.arx-doc{width:44px;height:52px;border-radius:10px;background:linear-gradient(160deg,#fbeff3,#f3dbe3);display:grid;place-items:center;color:#7a1f3d;flex:none}
+.arx-m{flex:1 1 200px;min-width:0}.arx-m b{font-size:14.5px;display:block}.arx-l{font-size:12px;color:#85737a;margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+.arx-l .arx-i{width:13px;height:13px}
+.arx-st{display:flex;gap:6px;flex-wrap:wrap}.arx-acts{display:flex;gap:6px;align-items:center}

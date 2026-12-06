@@ -11272,29 +11272,40 @@ function renderOfficeArchive() {
   const acfg = archiveCfg(themeOf(S.siteSettings || {}));
   const busyMap = S.ui.arcBusy || {};
   const stCell = (ok, url, busy) => busy ? `<span class="arc-st wait">جارٍ…</span>` : ok === true ? `<span class="arc-st ok">أُرسل ✓</span>${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener" class="arc-lnk">فتح ↗</a>` : ""}` : ok === false ? `<span class="arc-st bad">فشل</span>` : `<span class="arc-st none">لم يُرفع</span>`;
+  const arcView = S.ui.arcView === "list" ? "list" : "cards";
+  const svgI = (n) => ({ eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', down: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/>', cloud: '<path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/>', chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', unit: '<path d="M4 20V8l8-4 8 4v12M9 20v-6h6v6"/>', cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>' }[n] || "");
+  const ico = (n, sz) => `<svg class="arx-i" style="${sz ? "width:" + sz + "px;height:" + sz + "px;" : ""}" viewBox="0 0 24 24" aria-hidden="true">${svgI(n)}</svg>`;
+  const rowInfo = ({ unit, report }) => {
+    const meta = reportStatusMeta(report.status);
+    const dateStr = new Date(report.updatedAt || report.createdAt).toLocaleDateString("ar-SA-u-ca-islamic", { year: "numeric", month: "short", day: "numeric" });
+    const basic = (report.sections && report.sections.basic && report.sections.basic.data) || {};
+    const dr = (report.archive && report.archive.drive) || null, busy = busyMap[report.id];
+    const ids = `data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}"`;
+    const okD = dr ? !!dr.ok : null;
+    const stB = (lbl, ok, url, bz) => bz ? `<span class="arx-b wait">${lbl}: جارٍ…</span>` : ok === true ? `<span class="arx-b yes">${ico("check", 13)}${lbl}${url ? ` <a href="${esc(url)}" target="_blank" rel="noopener" class="arc-lnk">↗</a>` : ""}</span>` : ok === false ? `<span class="arx-b bad">${lbl}: فشل</span>` : `<span class="arx-b no">${lbl}</span>`;
+    const acts = (full) => `<button type="button" class="arx-btn p" data-action="view-report-pdf" ${ids}>${ico("eye")}فتح</button>` + (full
+      ? `<button type="button" class="arx-btn" data-action="arc-dl" ${ids}>${ico("down")}${busy === "dl" ? "جارٍ…" : "تنزيل"}</button><button type="button" class="arx-btn" data-action="arc-up" ${ids}>${ico("cloud")}${dr && dr.ok === false ? "إعادة المحاولة" : "رفع إلى Drive"}</button><button type="button" class="arx-btn" data-action="arc-wa" ${ids}>${ico("chat")}واتساب</button>`
+      : `<button type="button" class="arx-ib" title="تنزيل" aria-label="تنزيل" data-action="arc-dl" ${ids}>${ico("down")}</button><button type="button" class="arx-ib" title="رفع إلى Drive" aria-label="رفع إلى Drive" data-action="arc-up" ${ids}>${ico("cloud")}</button><button type="button" class="arx-ib" title="واتساب" aria-label="واتساب" data-action="arc-wa" ${ids}>${ico("chat")}</button>`);
+    const steps = [["الاعتماد", true, null, false]].concat([["Drive المركزي", okD === true, dr && dr.url, busy === "drive"]]).concat(acfg.unitFolders ? [["Drive الوحدة", okD === true, dr && dr.url, busy === "drive"]] : []);
+    const done = steps.filter((x) => x[1]).length;
+    return { unit, report, meta, dateStr, per: basic.periodType || "", title: report.label || "تقرير", dr, busy, ids, okD, stB, acts, steps, done, search: esc(((report.label || "تقرير") + " " + unit.name + " " + meta.label).toLowerCase()) };
+  };
+  const cardHtml = (x) => {
+    const n = x.steps.length, pc = Math.round((x.done / n) * 100), full = x.done === n;
+    return `<div class="arx-card${full ? " done" : ""}" data-search="${x.search}">
+      <div class="arx-t"><div><b>${esc(x.title)}</b><div class="arx-u">${esc(x.unit.name)}${x.per ? " · " + esc(x.per) : ""}</div></div><div class="arx-ring" style="background:conic-gradient(${full ? "#1f8a5b" : "#6b2337"} 0 ${pc}%,#f3eef0 0);${full ? "color:#1f8a5b;" : ""}"><span>${x.done}/${n}</span></div></div>
+      <div class="arx-u" style="margin-top:6px;">${ico("cal", 13)} اعتُمد ${esc(x.dateStr)}</div>
+      <div class="arx-steps">${x.steps.map((st) => `<div class="arx-stp${st[1] ? " on" : ""}"><span class="arx-d">${ico("check")}</span>${esc(st[0])}<span class="arx-x">${st[3] ? "جارٍ…" : st[1] ? (st[0] === "الاعتماد" ? esc(x.meta.label) : "مرفوع") : "لم يُرفع"}${st[1] && st[2] && st[0] !== "الاعتماد" ? ` <a href="${esc(st[2])}" target="_blank" rel="noopener" class="arc-lnk">فتح ↗</a>` : ""}</span></div>`).join("")}</div>
+      <div class="arx-f">${x.acts(true)}</div></div>`;
+  };
+  const rowHtml = (x) => `<div class="arx-row" data-search="${x.search}"><div class="arx-doc">${ico("file", 22)}</div>
+      <div class="arx-m"><b>${esc(x.title)}</b><div class="arx-l"><span>${ico("unit", 13)} ${esc(x.unit.name)}</span>${x.per ? `<span>${esc(x.per)}</span>` : ""}<span>${ico("cal", 13)} ${esc(x.dateStr)}</span></div></div>
+      <div class="arx-st"><span class="arx-b ap" style="background:${x.meta.bg};color:${x.meta.color};">${ico("check", 13)}${esc(x.meta.label)}</span>${x.steps.slice(1).map((st) => x.stB(st[0], st[1] ? true : (x.dr && x.dr.ok === false ? false : null), st[2], st[3])).join("")}</div>
+      <div class="arx-acts">${x.acts(false)}</div></div>`;
+  const infos = items.map(rowInfo);
   const filesHtml = items.length === 0
     ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تقارير معتمدة بعد.</div>`
-    : `<div class="arc-tbl-wrap" id="archive-grid"><table class="arc-tbl"><thead><tr><th>التقرير</th><th>الوحدة</th><th>الفترة</th><th>تاريخ الاعتماد</th><th>PDF</th><th>Drive المركزي</th>${acfg.unitFolders ? "<th>Drive الوحدة</th>" : ""}<th>الإجراءات</th></tr></thead><tbody>${items.map(({ unit, report }) => {
-        const meta = reportStatusMeta(report.status);
-        const dateStr = new Date(report.updatedAt || report.createdAt).toLocaleDateString("ar-SA-u-ca-islamic", { year: "numeric", month: "short", day: "numeric" });
-        const title = report.label || "تقرير";
-        const basic = (report.sections && report.sections.basic && report.sections.basic.data) || {};
-        const per = basic.periodType || "—";
-        const dr = (report.archive && report.archive.drive) || null;
-        const busy = busyMap[report.id];
-        const ids = `data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}"`;
-        return `<tr class="arc-row" data-search="${esc((title + " " + unit.name + " " + meta.label).toLowerCase())}">
-          <td><b>${esc(title)}</b></td><td>${esc(unit.name)}</td><td>${esc(per)}</td><td>${esc(dateStr)}</td>
-          <td><span class="arc-st ok" style="background:${meta.bg};color:${meta.color};">${esc(meta.label)}</span></td>
-          <td>${stCell(dr ? !!dr.ok : null, dr && dr.url, busy === "drive")}</td>
-          ${acfg.unitFolders ? `<td>${stCell(dr ? !!dr.ok : null, dr && dr.url, busy === "drive")}</td>` : ""}
-          <td><div class="arc-acts">
-            <button type="button" class="pill-btn pill-ghost" data-action="view-report-pdf" ${ids}>فتح</button>
-            <button type="button" class="pill-btn pill-ghost" data-action="arc-dl" ${ids}>${busy === "dl" ? "جارٍ…" : "تنزيل"}</button>
-            <button type="button" class="pill-btn pill-ghost" data-action="arc-up" ${ids}>${dr && dr.ok === false ? "إعادة المحاولة" : "رفع إلى Drive"}</button>
-            <button type="button" class="pill-btn pill-ghost" data-action="arc-wa" ${ids}>واتساب</button>
-          </div></td></tr>`;
-      }).join("")}</tbody></table></div>`;
+    : `<div id="archive-grid">${arcView === "cards" ? `<div class="arx-cards">${infos.map(cardHtml).join("")}</div>` : `<div class="arx-rows">${infos.map(rowHtml).join("")}</div>`}</div>`;
 
   // العمود الجانبي: إحصاءات المستوى الحالي (إجمالي + توزيع الحالات).
   const total = items.length;
@@ -11315,6 +11326,12 @@ function renderOfficeArchive() {
     <div class="arc-card arc-tip">${iconDocument(26, ROSE)}<div>من الجدول: فتح، تنزيل PDF، رفع إلى Drive، أو إرسال رابطه بالواتساب (بعد الرفع).</div></div>
   </div>`;
 
+  const driveN = items.filter(({ report }) => report.archive && report.archive.drive && report.archive.drive.ok === true).length;
+  const arxFolderTiles = folders.map((f, i) => `<button type="button" class="arx-tile" data-action="office-archive-nav" data-year="${esc(f.year)}" data-period="${esc(f.period)}"><div class="arx-tic g${(i % 3) + 2}"><svg class="arx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><b>${f.count}</b><span>${esc(f.name)}</span></button>`).join("");
+  const arxTilesHtml = `<div class="arx-tiles">
+    <div class="arx-tile"><div class="arx-tic g1"><svg class="arx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div><b>${total}</b><span>إجمالي التقارير${folders.length ? " · " + folders.length + " مجلد" : ""}</span><div class="arx-pb"><i style="width:${pct}%;"></i></div><span style="margin-top:4px;">${approved} معتمد (${pct}٪)</span></div>
+    ${arxFolderTiles}
+    <div class="arx-tile"><div class="arx-tic g4"><svg class="arx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/></svg></div><b>${driveN}</b><span>مرفوع إلى Drive</span></div></div>`;
   return `
   <div class="page-wrap"><div class="page-inner">
     ${topBarHtml({ title: "الأرشيف الكامل", subtitle: `المعتمدة فقط — منظَّمة حسب السنة الهجرية ثم الفترة — ${office.name}`,
@@ -11322,10 +11339,9 @@ function renderOfficeArchive() {
     ${usesOfficeScope() ? adminScopeSwitcherHtml("office") : ""}
     <div class="arc-search"><input id="archive-search" class="input" placeholder="ابحثي باسم التقرير أو الوحدة أو الحالة..." /></div>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${crumbs.join("")}</div>
-    <div class="arc-layout">
-      <div class="arc-main">${foldersHtml}${folders.length && items.length ? `<div class="arc-section-title">${selectedYear ? "تقارير " + esc(selectedPeriod || selectedYear) : "أحدث التقارير"}</div>` : ""}${filesHtml}</div>
-      ${side}
-    </div>
+    ${arxTilesHtml}
+    ${items.length ? `<div class="arx-bar"><div class="arc-section-title" style="margin:0;">${selectedYear ? "تقارير " + esc(selectedPeriod || selectedYear) : "كل التقارير المعتمدة"} <span class="arx-cnt">(${total})</span></div><div class="arx-tog"><button type="button" class="${arcView === "cards" ? "on" : ""}" data-action="arc-view" data-v="cards">بطاقات</button><button type="button" class="${arcView === "list" ? "on" : ""}" data-action="arc-view" data-v="list">قائمة</button></div></div>` : ""}
+    ${filesHtml}
   </div></div>`;
 }
 
@@ -17088,27 +17104,38 @@ function toolsSectionHtml(d) {
 }
 
 /* ---- تحليل لكل عمل أو برنامج: يرتبط بالعمل ويظهر في بطاقته داخل التقرير ---- */
+function analysisGeneralHas(d) { return !!(d.generalOn || ["positiveResult", "positiveEvidence", "positiveInterpretation", "positiveImpact", "improvementResult", "improvementGapSize", "improvementWeaknessLocation", "improvementCauses", "improvementAction"].some((k) => String(d[k] || "").trim())); }
 function programAnalysesFormHtml(d) {
   const list = d.programAnalyses || [], progs = rptProgramList();
   const key = (p) => p.id || ("n:" + String(p.name).trim());
-  const items = list.map((a, i) => {
-    const opts = `<option value="">اختاري العمل أو البرنامج</option>` + progs.map((p) => `<option value="${esc(key(p))}" ${a.programId === key(p) ? "selected" : ""}>${esc(String(p.name).trim())}</option>`).join("");
-    return `<div class="repeat-item"><div class="repeat-item-head"><span class="repeat-item-title">تحليل ${i + 1}${a.programId ? " — " + esc((progs.find((p) => key(p) === a.programId) || {}).name || "") : ""}</span>${removeBtn("programAnalyses", a.id)}</div>
-      ${fieldWrap("العمل أو البرنامج المرتبط", `<select class="input" ${bindAttrs("programAnalyses", a.id, "programId")}>${opts}</select>`)}
+  const hasGen = analysisGeneralHas(d);
+  const all = (hasGen ? [{ id: "__general" }] : []).concat(list);
+  const openId = schemaExpandedItemId("analyses", all);
+  const body = (arr, id, a, withProg) => `${withProg ? fieldWrap("العمل أو البرنامج المرتبط", `<select class="input" ${bindAttrs(arr, id, "programId")}>${`<option value="">اختاري العمل أو البرنامج</option>` + progs.map((p) => `<option value="${esc(key(p))}" ${a.programId === key(p) ? "selected" : ""}>${esc(String(p.name).trim())}</option>`).join("")}</select>`) : ""}
       <div class="subhead" style="color:${GREEN}">أبرز نتيجة إيجابية</div>
-      ${fieldWrap("ما النتيجة؟", inp("programAnalyses", a.id, "positiveResult", a.positiveResult))}
-      ${fieldWrap("ما الرقم أو الدليل الذي يثبتها؟", inp("programAnalyses", a.id, "positiveEvidence", a.positiveEvidence))}
-      ${fieldWrap("ما تفسيرها؟", txt("programAnalyses", a.id, "positiveInterpretation", a.positiveInterpretation))}
-      ${fieldWrap("ما أثرها في المستفيدات أو العمل؟", txt("programAnalyses", a.id, "positiveImpact", a.positiveImpact))}
+      ${fieldWrap("ما النتيجة؟", inp(arr, id, "positiveResult", a.positiveResult))}
+      ${fieldWrap("ما الرقم أو الدليل الذي يثبتها؟", inp(arr, id, "positiveEvidence", a.positiveEvidence))}
+      ${fieldWrap("ما تفسيرها؟", txt(arr, id, "positiveInterpretation", a.positiveInterpretation))}
+      ${fieldWrap("ما أثرها في المستفيدات أو العمل؟", txt(arr, id, "positiveImpact", a.positiveImpact))}
       <div class="subhead" style="color:${DANGER}">أبرز نتيجة تحتاج إلى تحسين</div>
-      ${fieldWrap("ما النتيجة؟", inp("programAnalyses", a.id, "improvementResult", a.improvementResult))}
-      ${fieldWrap("ما حجم الفجوة؟", inp("programAnalyses", a.id, "improvementGapSize", a.improvementGapSize))}
-      ${fieldWrap("أين ظهر القصور؟", inp("programAnalyses", a.id, "improvementWeaknessLocation", a.improvementWeaknessLocation))}
-      ${fieldWrap("ما الأسباب المحتملة؟", txt("programAnalyses", a.id, "improvementCauses", a.improvementCauses))}
-      ${fieldWrap("ما الإجراء المقترح؟", txt("programAnalyses", a.id, "improvementAction", a.improvementAction))}
-    </div>`;
+      ${fieldWrap("ما النتيجة؟", inp(arr, id, "improvementResult", a.improvementResult))}
+      ${fieldWrap("ما حجم الفجوة؟", inp(arr, id, "improvementGapSize", a.improvementGapSize))}
+      ${fieldWrap("أين ظهر القصور؟", inp(arr, id, "improvementWeaknessLocation", a.improvementWeaknessLocation))}
+      ${fieldWrap("ما الأسباب المحتملة؟", txt(arr, id, "improvementCauses", a.improvementCauses))}
+      ${fieldWrap("ما الإجراء المقترح؟", txt(arr, id, "improvementAction", a.improvementAction))}`;
+  const head = (id, title, rm) => `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="analyses" data-id="${esc(id)}"><span class="repeat-item-title">${title}</span>${rm}</div>`;
+  const items = all.map((a, i) => {
+    const isOpen = all.length === 1 || a.id === openId;
+    if (a.id === "__general") {
+      const h = head("__general", "التحليل العام للوحدة", `<button type="button" class="icon-remove" data-action="an-general-del">${iconX(12, DANGER)}</button>`);
+      return `<div class="repeat-item">${h}${isOpen ? body(null, null, d, false) : ""}</div>`;
+    }
+    const n = list.indexOf(a) + 1, pn = a.programId ? ((progs.find((p) => key(p) === a.programId) || {}).name || "") : "";
+    const h = head(a.id, `تحليل ${n}${pn ? " — " + esc(pn) : ""}`, removeBtn("programAnalyses", a.id));
+    return `<div class="repeat-item">${h}${isOpen ? body("programAnalyses", a.id, a, true) : ""}</div>`;
   }).join("");
-  return `<div class="subhead">تحليل النتائج لكل عمل أو برنامج</div><div class="hint" style="margin:0 0 8px">اربطي كل تحليل بعمل أو برنامج، فيظهر داخل بطاقته في التقرير. والنموذج أعلاه يبقى التحليل العام للوحدة.</div>${items}${pillBtn("إضافة تحليل لعمل أو برنامج", { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: "programAnalyses" } })}`;
+  return `<div class="subhead">تحليل النتائج</div><div class="hint" style="margin:0 0 8px">أضيفي تحليلًا عامًا للوحدة، أو تحليلًا لعمل أو برنامج بعينه فيظهر داخل بطاقته في التقرير.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">${hasGen ? "" : pillBtn("إضافة تحليل عام", { variant: "ghost", icon: iconPlus(15, ROSE), action: "an-add", data: { k: "general" } })}${pillBtn("إضافة تحليل لعمل أو برنامج", { variant: "ghost", icon: iconPlus(15, ROSE), action: "an-add", data: { k: "program" } })}</div>${items}`;
 }
 /* ---- تحليل النتائج ---- */
 function analysisSectionHtml(d) {
@@ -17128,17 +17155,6 @@ function analysisSectionHtml(d) {
   return `
     ${svFillBlockHtml(d)}
     <div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:9px 12px;margin-bottom:18px;">يظهر هذا القسم بعد إدخال المؤشرات وأدوات القياس.</div>
-    <div class="subhead" style="color:${GREEN}">أبرز نتيجة إيجابية</div>
-    ${fieldWrap("ما النتيجة؟", inp(null, null, "positiveResult", d.positiveResult))}
-    ${fieldWrap("ما الرقم أو الدليل الذي يثبتها؟", inp(null, null, "positiveEvidence", d.positiveEvidence))}
-    ${fieldWrap("ما تفسيرها؟", txt(null, null, "positiveInterpretation", d.positiveInterpretation))}
-    ${fieldWrap("ما أثرها في المستفيدات أو العمل؟", txt(null, null, "positiveImpact", d.positiveImpact))}
-    <div class="subhead" style="color:${DANGER}">أبرز نتيجة تحتاج إلى تحسين</div>
-    ${fieldWrap("ما النتيجة؟", inp(null, null, "improvementResult", d.improvementResult))}
-    ${fieldWrap("ما حجم الفجوة؟", inp(null, null, "improvementGapSize", d.improvementGapSize))}
-    ${fieldWrap("أين ظهر القصور؟", inp(null, null, "improvementWeaknessLocation", d.improvementWeaknessLocation))}
-    ${fieldWrap("ما الأسباب المحتملة؟", txt(null, null, "improvementCauses", d.improvementCauses))}
-    ${fieldWrap("ما الإجراء المقترح؟", txt(null, null, "improvementAction", d.improvementAction))}
     ${programAnalysesFormHtml(d)}
     <div class="subhead">المقارنة بالفترة السابقة</div>
     ${rows}
@@ -20174,7 +20190,7 @@ function attachFormListeners() {
     }
     if (el.id === "archive-search") {
       const q = el.value.trim().toLowerCase();
-      document.querySelectorAll("#archive-grid tr[data-search]").forEach((card) => { card.style.display = !q || (card.dataset.search || "").includes(q) ? "" : "none"; });
+      document.querySelectorAll("#archive-grid [data-search]").forEach((card) => { card.style.display = !q || (card.dataset.search || "").includes(q) ? "" : "none"; });
       return;
     }
     if (el.id === "unit-reports-search") {
@@ -21830,6 +21846,7 @@ function attachClickListener() {
         window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
         break;
       }
+      case "arc-view": S.ui.arcView = ds.v === "list" ? "list" : "cards"; render(); break;
       case "office-archive-nav": {
         S.ui.officeArchiveYear = ds.year || null;
         S.ui.officeArchivePeriod = ds.period || null;
@@ -22542,6 +22559,16 @@ function handleReportEditorAction(action, ds) {
       }
       render(); if (ds.arr === "programs") window.scrollTo(0, 0);
       return true;
+    }
+    case "an-add": {
+      const dd = S.sectionDraft; S.ui.expandedRepeatItem = S.ui.expandedRepeatItem || {};
+      if (ds.k === "general") { dd.generalOn = true; S.ui.expandedRepeatItem.analyses = "__general"; }
+      else { const it = EMPTY_ITEM_FACTORY.programAnalyses(); getItemList("programAnalyses").push(it); S.ui.expandedRepeatItem.analyses = it.id; }
+      render(); return true;
+    }
+    case "an-general-del": {
+      const dd = S.sectionDraft; ["positiveResult", "positiveEvidence", "positiveInterpretation", "positiveImpact", "improvementResult", "improvementGapSize", "improvementWeaknessLocation", "improvementCauses", "improvementAction"].forEach((k) => { dd[k] = ""; }); dd.generalOn = false;
+      render(); return true;
     }
     case "toggle-repeat-item": {
       S.ui.expandedRepeatItem = S.ui.expandedRepeatItem || {};
