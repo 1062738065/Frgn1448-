@@ -2441,7 +2441,7 @@ const BUTTON_CATALOG = [
   { id: "create-new-report", g: "بطاقة التقرير", label: "تقرير جديد (إضافي حتى مع وجود مسودة)", sel: '[data-action="create-new-report"]' },
   { id: "card-preview", g: "بطاقة التقرير", label: "متابعة الكتابة (كانت «معاينة»)", sel: '[data-btn="card-preview"]' },
   { id: "card-view", g: "بطاقة التقرير", label: "عرض التقرير", sel: '[data-btn="card-view"]' },
-  { id: "card-download", g: "بطاقة التقرير", label: "تنزيل PDF / طباعة", sel: '[data-btn="card-download"],[data-action="print-page"]' },
+  { id: "card-download", g: "بطاقة التقرير", label: "تنزيل PDF / طباعة", sel: '[data-btn="card-download"],[data-action="print-page"]:not([data-final])' },
   { id: "share-report", g: "بطاقة التقرير", label: "مشاركة التقرير", sel: '[data-btn="share-report"]' },
   { id: "card-reedit", g: "بطاقة التقرير", label: "إعادة التعديل", sel: '[data-btn="card-reedit"]' },
   { id: "delete-report", g: "بطاقة التقرير", label: "حذف تقرير (مسودة)", sel: '[data-action="confirm-delete-report"],[data-action="delete-report"]' },
@@ -6862,9 +6862,49 @@ function usLevelUnitSwitcherHtml() {
     <select class="input" style="flex:1;min-width:200px;" data-action="scoped-switch-unit"><option value="">— اختاري —</option>${list.map((u) => `<option value="${esc(u.id)}" ${S.currentUnitId === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>
   </div>`;
 }
+// b315: تبويبات الإعدادات تتحدد تلقائيًا من نوع الحساب — المسؤولة تؤشّر صفحة «الإعدادات» فقط
+function usEntityKind() {
+  if (S.isAdmin) return "";
+  if (S.isExecutive) return "exec";
+  if (S.isDepartmentUser) return "dept";
+  if (S.isOfficeUser) return "office";
+  return "";
+}
+function usEntityFolderKey(kind) { return kind === "exec" ? "exec" : kind === "office" ? "office:" + S.currentOfficeId : ""; }
+function usEntityFolderGet(kind) {
+  const a = archiveCfg(themeOf(S.siteSettings || {}));
+  return kind === "dept" ? ((a.deptFolders || {})[S.currentDepartmentId] || "") : ((a.entityFolders || {})[usEntityFolderKey(kind)] || "");
+}
+function usEntityFolderSet(kind, v) {
+  saveSiteTheme((th) => { const a = archiveCfg(th); const o = kind === "dept" ? { ...(a.deptFolders || {}) } : { ...(a.entityFolders || {}) }; const k = kind === "dept" ? S.currentDepartmentId : usEntityFolderKey(kind); if (v) o[k] = v; else delete o[k]; return { archive: { ...a, ...(kind === "dept" ? { deptFolders: o } : { entityFolders: o }) } }; });
+}
+function usEntityArchiveHtml(kind) {
+  const nm = kind === "exec" ? "إدارة التعليم النسائي" : kind === "dept" ? "القسم" : "المكتب";
+  const cur = usEntityFolderGet(kind), folder = S.ui.usArFolder != null ? S.ui.usArFolder : cur;
+  const bad = folder && !/^https:\/\/[^\s]+$/.test(folder);
+  const central = archiveCfg(themeOf(S.siteSettings || {}));
+  return `<div class="card" style="margin-bottom:14px;">
+    <div style="font-size:14px;font-weight:800;">أرشفة التقارير المعتمدة في Drive</div>
+    <div class="hint" style="margin:4px 0 10px;">بعد الاعتماد النهائي لأي تقرير يتبع ${esc(nm)}، تُحفظ نسخة PDF تلقائيًا في هذا المجلد.</div>
+    <div style="font-size:13px;font-weight:800;">مجلد ${esc(nm)} في Drive</div>
+    <div class="hint" style="margin:2px 0 8px;">شاركيه كـ«محرر» مع حساب الإرسال${central.senderEmail ? ": " + esc(central.senderEmail) : ""}.</div>
+    <input type="text" class="input" id="us-ar-folder" dir="ltr" value="${esc(folder)}" placeholder="https://drive.google.com/drive/folders/…" style="width:100%;" />
+    ${bad ? `<div class="hint" style="color:${DANGER};margin-top:4px;">الرابط لازم يبدأ بـ https://</div>` : ""}
+    <div style="margin-top:10px;"><span style="padding:6px 14px;border-radius:999px;background:${!central.enabled ? GRAY_BG : cur ? GREEN_BG : GRAY_BG};color:${!central.enabled ? SUBTLE : cur ? GREEN : SUBTLE};font-size:12px;font-weight:800;">${!central.enabled ? "الأرشفة التلقائية متوقفة من إعدادات الموقع" : cur ? "مفعّل — يُحفظ التقرير في مجلدكم" : "لم يُضبط مجلد بعد"}</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;justify-content:flex-end;">${pillBtn("تجربة الرابط", { variant: "ghost", action: "us-ar-test" })}${pillBtn("حفظ الرابط", { variant: "soft", action: "us-ar-save-entity" })}</div>
+  </div>`;
+}
 function renderUnitSettings() {
+  const ek = usEntityKind();
+  if (ek) {
+    return `<div class="page-wrap"><div class="page-inner narrow">
+      ${topBarHtml({ title: "الإعدادات", subtitle: "الأرشفة في Drive" })}
+      ${S.ui.usMsg ? `<div class="hint good" style="font-weight:700;margin-bottom:10px;">${esc(S.ui.usMsg)}</div>` : ""}
+      ${usEntityArchiveHtml(ek)}
+    </div></div>`;
+  }
   const unit = (S.units || []).find((u) => u.id === S.currentUnitId);
-  const body = !unit ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">اختاري الوحدة أولًا.</div>` : (() => { const t = S.ui.usTab || "sections"; return `<div class="st-tabs" style="margin-bottom:14px;">${[["sections", "الأقسام"], ["path", "المسار"], ["format", "التنسيق"], ["archive", "الأرشفة"]].map(([id, l]) => `<button type="button" class="st-tab${t === id ? " on" : ""}" data-action="us-tab" data-tab="${id}">${l}</button>`).join("")}</div>${t === "path" ? usSkipCardHtml(unit) : t === "format" ? usLetterheadCardHtml(unit) : t === "archive" ? usArchiveCardHtml(unit) : usSectionsCardHtml(unit)}`; })();
+  const body = !unit ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">اختاري الوحدة أولًا.</div>` : (() => { const tabsAll = [["sections", "الأقسام"], ["path", "المسار"], ["format", "التنسيق"], ["archive", "الأرشفة"]]; const tabsMine = (!S.isAdmin && typeof dashRoleKind === "function" && dashRoleKind() === "role_sec") ? tabsAll.filter((x) => x[0] === "archive") : tabsAll; const t0 = S.ui.usTab || "sections"; const t = tabsMine.some((x) => x[0] === t0) ? t0 : tabsMine[0][0]; return `<div class="st-tabs" style="margin-bottom:14px;">${tabsMine.map(([id, l]) => `<button type="button" class="st-tab${t === id ? " on" : ""}" data-action="us-tab" data-tab="${id}">${l}</button>`).join("")}</div>${t === "path" ? usSkipCardHtml(unit) : t === "format" ? usLetterheadCardHtml(unit) : t === "archive" ? usArchiveCardHtml(unit) : usSectionsCardHtml(unit)}`; })();
   return `
   <div class="page-wrap"><div class="page-inner narrow">
     ${topBarHtml({ title: "الإعدادات", subtitle: unit ? unit.name : "" })}
@@ -8477,7 +8517,7 @@ function pageTplCardHtml(lite) {
   </div>`;
 }
 /* ===== الأرشفة وDrive: إعدادات الروابط ومفاتيح التشغيل (تُحفظ مع إعدادات الموقع؛ التنفيذ الفعلي للحفظ في Drive في الدفعة ٤) ===== */
-function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, ...((theme && theme.archive) || {}) }; }
+function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, entityFolders: {}, ...((theme && theme.archive) || {}) }; }
 
 /* ===== نقل «دليل التحقق» القديم إلى «أدلة تحقق الهدف» (معاينة ثم تأكيد؛ لا يحذف القديم) ===== */
 function evMigScan() {
@@ -9907,7 +9947,7 @@ function rptPrintTopBar(title, subtitle, pdfFinal) {
   const readyBtn = rd ? `<a href="${rd.url}" download="${esc(rd.name)}" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#1f8a5b;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;">✓ تنزيل الملف (${rd.mb} م.ب) — اضغطي هنا</a><a href="${rd.url}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#fff;color:#1f8a5b;border:2px solid #1f8a5b;font-weight:800;font-size:13.5px;text-decoration:none;">فتح للطباعة</a>` : "";
   const qSel = pdfFinal ? `<select class="input" data-pdfq="1" aria-label="جودة PDF" style="width:auto;min-height:44px;border-radius:999px;padding:0 12px;font-size:13px;">${Object.keys(PDF_Q).map((k) => `<option value="${k}"${pdfQKey() === k ? " selected" : ""}>جودة: ${PDF_Q[k][0]}</option>`).join("")}</select>` : "";
   const pdfBtn = pdfFinal ? readyBtn + qSel + pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF (A4)", { icon: iconDownload(15, "#fff"), action: "rpt-pdf-final" }) : "";
-  return `<div class="no-print">${topBarHtml({ title, subtitle, right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pdfBtn}${pillBtn(pdfFinal ? "طباعة مباشرة" : "طباعة", { variant: pdfFinal ? "ghost" : undefined, icon: iconDownload(15, pdfFinal ? "#6b2337" : "#fff"), action: "print-page" })}</div>` })}</div>`;
+  return `<div class="no-print">${topBarHtml({ title, subtitle, right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pdfBtn}${pillBtn(pdfFinal ? "طباعة مباشرة" : "طباعة", { variant: pdfFinal ? "ghost" : undefined, icon: iconDownload(15, pdfFinal ? "#6b2337" : "#fff"), action: "print-page", data: pdfFinal ? { final: "1" } : undefined })}</div>` })}</div>`;
 }
 function renderCustomReport(id) {
   const s = rptSettings(id);
@@ -13765,22 +13805,23 @@ function permDropdownTargetArray(key) {
 
 function permButtonsChecklistHtml(allSelected, action) {
   const selectedAll = allSelected || [];
-  const AUTO_BTNS = ["ap-advance", "ap-return"]; // تظهر تلقائيًا لصاحبة المرحلة في المسار — لا تحتاج اختيارًا
+  const AUTO_BTNS = ["ap-advance", "ap-return"];
   const selected = selectedAll.filter((x) => String(x).indexOf("notify:") !== 0 && !AUTO_BTNS.includes(x));
-  const groups = [];
-  const shownCatalog = BUTTON_CATALOG.filter((b) => !CORE_REPORT_BUTTONS.includes(b.id) && !AUTO_BTNS.includes(b.id));
-  shownCatalog.forEach((b) => { let g = groups.find((x) => x.name === b.g); if (!g) { g = { name: b.g, items: [] }; groups.push(g); } g.items.push(b); });
-  const autoRow = (txt, why) => `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px;"><span style="width:16px;height:16px;border-radius:4px;background:#2e9e5b;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;">✓</span><span style="flex:1;">${esc(txt)}</span><span style="font-size:10px;font-weight:800;color:#1f7a45;background:#e3f4e9;border-radius:999px;padding:1px 8px;">تلقائي${why ? " — " + esc(why) : ""}</span></div>`;
-  const autoBlock = `<div style="margin-top:10px;padding:8px 10px;border:1px dashed #2e9e5b;border-radius:10px;background:#f1faf4;"><div style="font-size:11px;font-weight:800;color:#1f7a45;margin-bottom:4px;">أزرار تظهر تلقائيًا (لا تحتاج اختيارًا)</div>`
-    + ["متابعة الكتابة", "عرض التقرير", "تنزيل PDF / طباعة", "حذف تقرير (مسودة)", "حفظ القسم كمسودة", "تحديد القسم كمكتمل"].map((t) => autoRow(t, "مع صفحة «تقارير»")).join("")
-    + autoRow("اعتماد / إرسال للمرحلة التالية", "لمن عندها مرحلة في المسار")
-    + autoRow("إعادة التقرير للتعديل (للمراجعة)", "لمن عندها مرحلة في المسار")
-    + autoRow("بانتظار مراجعتي", "لمن عندها مرحلة في المسار")
-    + `</div>`;
-  return `<div class="hint" style="margin-bottom:6px;">أزرار «اعتماد/إرسال» و«إعادة للتعديل» تظهر تلقائيًا لمن عندها مرحلة في مسار الاعتماد، وأزرار بطاقة التقرير الأساسية تتبع صفحة التقرير — فلا تحتاج اختيارًا هنا.</div>` + permDropdownChecklistHtml({
-    action, selected, total: shownCatalog.length, emptyLabel: "الأزرار",
-    renderList: () => groups.map((g) => `<div style="margin-bottom:8px;"><div style="font-size:10.5px;font-weight:800;color:${ROSE};margin-bottom:4px;">${esc(g.name)}</div>${g.items.map((b) => permCheckboxRowHtml(action, b.id, b.label, selected.includes(b.id)) + (b.id.indexOf("chip:") === 0 ? `<div style="padding-inline-start:22px;">${permCheckboxRowHtml(action, "notify:" + b.id, "↳ ينبّه بعدد تقارير هذا الزر (في التنبيهات)", selectedAll.includes("notify:" + b.id))}</div>` : "")).join("")}</div>`).join(""),
-  }) + autoBlock;
+  const pick = BUTTON_CATALOG.filter((b) => !CORE_REPORT_BUTTONS.includes(b.id) && !AUTO_BTNS.includes(b.id));
+  const colOf = (b) => b.id.indexOf("chip:") === 0 ? 3 : (b.g === "بطاقة التقرير" ? 1 : 2);
+  const autoChip = (txt, why) => `<div style="display:flex;align-items:flex-start;gap:7px;padding:4px 6px;margin:2px 0;border-radius:8px;background:#e3f4e9;font-size:11.5px;"><span style="color:#1f7a45;font-weight:800;">⚙</span><span style="flex:1;">${esc(txt)}<div style="font-size:10px;color:#1f7a45;font-weight:700;">${esc(why)}</div></span></div>`;
+  const WP = "تلقائي مع صفحة «تقارير»", WS = "تلقائي لمن عندها مرحلة في المسار";
+  const col = (title, color, inner) => `<div style="border:1px solid ${color};border-top:4px solid ${color};border-radius:10px;padding:8px;background:#fff;min-width:0;"><div style="font-size:12px;font-weight:800;margin-bottom:6px;color:#333;">${esc(title)}</div>${inner}</div>`;
+  const rows = (n) => pick.filter((b) => colOf(b) === n).map((b) => permCheckboxRowHtml(action, b.id, b.label.replace(/^زر «(.*)»$/, "$1"), selected.includes(b.id))).join("");
+  const chips = pick.filter((b) => colOf(b) === 3);
+  const notifyRows = chips.map((b) => permCheckboxRowHtml(action, "notify:" + b.id, b.label.replace(/^زر «(.*)»$/, "$1"), selectedAll.includes("notify:" + b.id))).join("");
+  const c1 = rows(1) + autoChip("متابعة الكتابة", WP) + autoChip("عرض التقرير", WP) + autoChip("تنزيل PDF / طباعة", WP) + autoChip("حذف تقرير (مسودة)", WP);
+  const c2 = rows(2) + autoChip("حفظ القسم كمسودة", WP) + autoChip("تحديد القسم كمكتمل", WP) + autoChip("اعتماد / إرسال للمرحلة التالية", WS) + autoChip("إعادة التقرير للتعديل", WS);
+  const c3 = rows(3) + autoChip("بانتظار مراجعتي", WS);
+  const c4 = `<div style="font-size:10.5px;color:${SUBTLE};margin-bottom:4px;">أشّري لتظهر دائرة عدد التقارير في التنبيهات</div>` + notifyRows;
+  return `<div style="font-size:11.5px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><b>${selected.length} من ${pick.length} أزرار محددة</b><span style="background:#e3f4e9;color:#1f7a45;border-radius:999px;padding:1px 8px;font-weight:700;">⚙ = تظهر تلقائيًا، لا تحتاج تأشير</span></div>`
+    + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">`
+    + col("بطاقة التقرير", "#e08a9a", c1) + col("داخل التقرير وإرساله", "#6aa6e0", c2) + col("فلاتر القائمة", "#e0b24a", c3) + col("ينبّه بعدد التقارير", "#8f7fe0", c4) + `</div>`;
 }
 // الصلاحيات تنحفظ أول ما تتعلّم — والمحرّر يبقى مفتوح
 function permAutoSave() {
@@ -19827,6 +19868,8 @@ async function archiveRunTarget(target, unit, report, pdfBlob) {
       if (uId) extra.push(uId);
       const dId = archiveFolderId(((a.deptFolders || {})[unit.departmentId]) || "");
       if (dId && !extra.includes(dId)) extra.push(dId);
+      const ef = a.entityFolders || {};
+      [unit.officeId ? ef["office:" + unit.officeId] : "", ef.exec].forEach((u) => { const id = archiveFolderId(u || ""); if (id && !extra.includes(id)) extra.push(id); });
       const rootId = archiveFolderId(a.rootFolder);
       if (!rootId && !extra.length) return { ok: false, error: "لا يوجد مجلد مضبوط: لا مجلد مركزي ولا مجلد للوحدة أو القسم" };
       const pdf = await blobToBase64(pdfBlob || await reportPdfBlob(unit, report, true));
@@ -20943,6 +20986,7 @@ function attachClickListener() {
       case "us-tab": S.ui.usTab = ds.tab; S.ui.usArFolder = null; render(); break;
       case "us-ar-toggle": { const u = S.currentUnitId; if (!u) break; { const el0 = document.getElementById("us-ar-folder"); if (el0) S.ui.usArFolder = el0.value; } usArchiveSet(u, { on: !usArchiveGet(u).on }); S.ui.usMsg = ""; render(); break; }
       case "us-ar-save": { const u = S.currentUnitId, el = document.getElementById("us-ar-folder"); const v = el ? el.value.trim() : ""; if (!u) break; if (v && !/^https:\/\/[^\s]+$/.test(v)) { S.ui.usArFolder = v; S.ui.usMsg = ""; render(); break; } S.ui.usArFolder = null; usArchiveSet(u, { folder: v }); S.ui.usMsg = v ? "تم حفظ رابط المجلد." : "تم حذف رابط المجلد."; render(); break; }
+      case "us-ar-save-entity": { const k = usEntityKind(), el = document.getElementById("us-ar-folder"); const v = el ? el.value.trim() : ""; if (!k) break; if (v && !/^https:\/\/[^\s]+$/.test(v)) { S.ui.usArFolder = v; S.ui.usMsg = ""; render(); break; } S.ui.usArFolder = null; usEntityFolderSet(k, v); S.ui.usMsg = v ? "تم حفظ رابط المجلد." : "تم حذف رابط المجلد."; render(); break; }
       case "us-ar-test": { const el = document.getElementById("us-ar-folder"); const v = el ? el.value.trim() : ""; if (!/^https:\/\/drive\.google\.com\/[^\s]+$/.test(v)) { alert("الرابط لازم يكون رابط مجلد من Drive ويبدأ بـ https://drive.google.com/"); break; } window.open(v, "_blank", "noopener"); break; }
       case "site-tab": {
         S.ui.siteTab = ds.tab;
