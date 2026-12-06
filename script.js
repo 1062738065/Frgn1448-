@@ -9360,7 +9360,8 @@ function aggReportData(s, opt) {
   };
   const finalUnits = units.filter((u) => u.role !== "admin" && u.role !== "executive" && u.role !== "self_report");
   const lim = Math.max(1, Number(s.limit) || 10);
-  const curated = (x, kind, id) => (upPicksOn() && !pv) ? upPicked(curationKey(kind, x.report.id, id)) : isItemCurated(x.unit, curationKey(kind, x.report.id, id));
+  const secStrict = !pv && upIsSec();
+  const curated = (x, kind, id) => ((upPicksOn() && !pv) || secStrict) ? upPicked(curationKey(kind, x.report.id, id)) : isItemCurated(x.unit, curationKey(kind, x.report.id, id));
   const sortCurated = (arr) => [...arr].sort((a, b) => (b.curated ? 1 : 0) - (a.curated ? 1 : 0));
   const total = flat.length;
   const completed = flat.filter((x) => x.report.status === "completed").length;
@@ -9368,17 +9369,17 @@ function aggReportData(s, opt) {
   const startDates = dates.map((d) => d.startDate).filter(Boolean).sort();
   const endDates = dates.map((d) => d.endDate).filter(Boolean).sort();
   const indicators = [];
-  flat.forEach((x) => (x.report.sections?.kpi?.data?.indicators || []).filter((r) => r.name).forEach((row) => indicators.push({ ...row, unitName: x.unit.name, unitId: x.unit.id, _rep: x.report })));
+  flat.forEach((x) => (x.report.sections?.kpi?.data?.indicators || []).filter((r) => r.name && (!secStrict || upPicked(curationKey("kpi", x.report.id, "all")))).forEach((row) => indicators.push({ ...row, unitName: x.unit.name, unitId: x.unit.id, _rep: x.report })));
   const achievements = [];
   flat.forEach((x) => (x.report.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult && (pv || curated(x, "achievement", p.id))).forEach((p) => achievements.push({ unitName: x.unit.name, name: p.name, highlightResult: p.highlightResult, curated: curated(x, "achievement", p.id) })));
   const strengths = [];
   flat.forEach((x) => (x.report.sections?.strengths?.data?.strengths || []).filter((it) => pv || (!it.routeDone && curated(x, "strength", it.id))).forEach((it) => strengths.push({ unitName: x.unit.name, name: it.name, area: it.area, curated: curated(x, "strength", it.id) })));
   const severityRank = { "حرج": 3, "مرتفع": 2, "متوسط": 1, "منخفض": 0 };
   const challenges = [];
-  flat.forEach((x) => (x.report.sections?.challenges?.data?.challenges || []).filter((c) => routeLevelOf("challenges", c) === "exec" && c.stillOngoing !== "لا" && !c.routeDone).forEach((c) => challenges.push({ ...c, unitName: x.unit.name, _u: x.unit.id, _r: x.report.id, curated: curated(x, "challenge", c.id) })));
+  flat.forEach((x) => (x.report.sections?.challenges?.data?.challenges || []).filter((c) => routeLevelOf("challenges", c) === "exec" && c.stillOngoing !== "لا" && !c.routeDone && (!secStrict || curated(x, "challenge", c.id))).forEach((c) => challenges.push({ ...c, unitName: x.unit.name, _u: x.unit.id, _r: x.report.id, curated: curated(x, "challenge", c.id) })));
   const priorityRank = { "عاجلة": 3, "عالية": 2, "متوسطة": 1, "منخفضة": 0 };
   const recs = [];
-  flat.forEach((x) => (x.report.sections?.recommendations?.data?.recommendations || []).filter((r) => pv || (!r.routeDone && (routeLevelOf("recommendations", r) === "exec" || curated(x, "recommendation", r.id)))).forEach((r) => recs.push({ ...r, unitName: x.unit.name, _u: x.unit.id, _r: x.report.id, curated: true })));
+  flat.forEach((x) => (x.report.sections?.recommendations?.data?.recommendations || []).filter((r) => pv || (!r.routeDone && (secStrict ? curated(x, "recommendation", r.id) : (routeLevelOf("recommendations", r) === "exec" || curated(x, "recommendation", r.id))))).forEach((r) => recs.push({ ...r, unitName: x.unit.name, _u: x.unit.id, _r: x.report.id, curated: true })));
   const initiatives = [];
   flat.forEach((x) => (x.report.sections?.initiatives?.data?.initiatives || []).filter((it) => pv || curated(x, "initiative", it.id)).forEach((it) => initiatives.push({ ...it, unitName: x.unit.name })));
   const nextTasks = [];
@@ -9403,7 +9404,7 @@ function aggReportData(s, opt) {
     recs: [...recs].sort((a, b) => (b.curated ? 1 : 0) - (a.curated ? 1 : 0) || (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0)).slice(0, lim),
     initiatives: initiatives.filter((it) => it.scalability).slice(0, lim),
     nextTasks: nextTasks.slice(0, lim * 2),
-    goalsHtml: () => aggGoalsChapterBody(flat), hasGoals: () => aggGoalsRows(flat).length > 0,
+    goalsHtml: () => aggGoalsChapterBody(secStrict ? flat.filter((x) => upPicked(curationKey("goals", x.report.id, "all"))) : flat), hasGoals: () => aggGoalsRows(secStrict ? flat.filter((x) => upPicked(curationKey("goals", x.report.id, "all"))) : flat).length > 0,
     yearCompareHtml: () => cmpChapterBody(finalUnits),
     statsAllHtml: () => statsCmpCardHtml(finalUnits, "admin", true) || emptyHint("لا توجد إحصاءات أو مقارنات مُدخلة بعد."),
     programsHtml: () => programsReportChapterBody(finalUnits, year, !pv),
@@ -9785,6 +9786,7 @@ function aggSelectedReport(unit, report) {
     const secs = { ...(report.sections || {}) };
     const picked = (kind, it) => it && it.id && (upPicksOn() ? upPicked(curationKey(kind, report.id, it.id)) : isItemCurated(unit, curationKey(kind, report.id, it.id)));
     const keepProgs = [];
+    if (upIsSec() && !AGG_PV) { if (!upPicked(curationKey("goals", report.id, "all"))) delete secs.goals; if (!upPicked(curationKey("kpi", report.id, "all"))) delete secs.kpi; }
     Object.keys(AGG_SEL_KINDS).forEach((sid) => {
       const [owner, kind, arrKey] = AGG_SEL_KINDS[sid], sec = secs[owner]; if (!sec || !sec.data || !Array.isArray(sec.data[arrKey])) return;
       const arr = sec.data[arrKey].filter((it) => {
@@ -13101,7 +13103,7 @@ function upSecPanelHtml() {
   const exp = upExpectedKeys(), okM = merges.filter((m) => !m.returned);
   const expN = Math.max(exp.length, merges.length), arrived = okM.length;
   const units = upSecUnits(), cands = upCandidateKeys(units), picks = root.picks || [];
-  const pickedN = cands.filter((c) => picks.indexOf(c.key) !== -1).length;
+  const pickedN = picks.length;
   const fin = root.final || null;
   const mergeCards = merges.length ? merges.map((m) => {
     const labels = (m.items || []).slice(0, 6).map((i) => { const u = (S.units || []).find((x) => x.id === i.u); const r = ((S.reports || {})[i.u] || []).find((x) => x.id === i.r); return (u ? u.name : "") + (r ? " — " + (r.label || "") : ""); });
@@ -13124,12 +13126,13 @@ function upSecPanelHtml() {
       <div style="font-size:15px;font-weight:800;">الواصل إليك</div>
       <div style="font-size:12px;color:${SUBTLE};margin-top:2px;">وصلتك ${arrived} حزمة من ${expN}</div>${upPeriodChipsHtml(merges)}${mergeCards}
     </div>${navBtns(0, 2)}` : ""}
+    ${step === 2 ? `<div class="card" style="margin-bottom:12px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><div class="hint" style="flex:1;margin:0;">الاختيار صار من صفحة «محتوى التقارير»، تقرئين تقرير كل وحدة وتختارين منه.</div>${pillBtn("فتح محتوى التقارير", { action: "rc-open" })}</div></div>` : ""}
     ${step === 2 ? (okM.length ? upCurationSection(units, (k) => picks.indexOf(k) !== -1, "up-pick-toggle", {}, "اختيار البنود للتقرير النهائي").replace('<div class="hint" style="margin-bottom:12px;">', `<div class="hint" style="margin-bottom:6px;">اخترتِ ${pickedN} من ${cands.length} — غير المعلَّم لا يدخل التقرير النهائي (ولا يُحذف من تقرير القسم). ${pillBtn("تعليم ما اعتمدته الأقسام والمكاتب", { variant: "ghost", action: "up-pick-curated" })}</div><div class="hint" style="margin-bottom:12px;">`) : `<div class="card"><div class="hint">لم يصلك تقرير موحَّد بعد، فلا بنود للاختيار.</div></div>`) + navBtns(1, 3) : ""}
     ${step === 3 ? `<div class="card" style="margin:14px 0;border:1.5px solid ${ROSE};">
       <div style="font-size:15px;font-weight:800;">إصدار التقرير النهائي</div>
       <div class="hint" style="margin:6px 0 10px;">يُرسل لمراجعة مساعدة المدير، والنسخة الجديدة تستبدل القديمة.</div>
       ${pillBtn(fin ? "إصدار نسخة جديدة" : "إصدار التقرير النهائي", { action: "up-issue", disabled: !okM.length })}${finBox}
-    </div>${navBtns(2, 0)}<div class="hint" style="margin-bottom:10px;">التقرير أدناه يعكس ما اخترتِه${(rptSettings("final").periodsOnly || []).length ? " — للفترات: " + rptSettings("final").periodsOnly.map(esc).join("، ") + " فقط" : ""}.</div>` : ""}</div>`;
+    </div>${navBtns(2, 0)}${pickedN ? "" : `<div class="card" style="margin:10px 0;"><div style="font-size:13.5px;font-weight:800;">لا يوجد تقرير بعد</div><div class="hint" style="margin-top:4px;">لم تختاري أي بند. ارجعي للخطوة ٢ واختاري البنود، وبعدها يظهر التقرير هنا.</div></div>`}<div class="hint" style="margin-bottom:10px;${pickedN ? "" : "display:none;"}">التقرير أدناه يعكس ما اخترتِه${(rptSettings("final").periodsOnly || []).length ? " — للفترات: " + rptSettings("final").periodsOnly.map(esc).join("، ") + " فقط" : ""}.</div>` : ""}</div>`;
 }
 function upAsstPanelCore() {
   const fin = upRoot().final || null;
@@ -13170,7 +13173,7 @@ function upFinalTopHtml() {
   if (upIsExecDir()) { const fin = upRoot().final; if (fin && fin.state !== "approved") return upRefreshBar() + `<div class="card no-print" style="margin-bottom:14px;"><div class="hint">التقرير النهائي ${fin.state === "returned" ? "أُعيد للسكرتارية للتعديل" : "قيد مراجعة مساعدة المدير"} — يظهر هنا بعد الاعتماد النهائي.</div></div>`; }
   return "";
 }
-function upFinalHideDoc() { if (upIsSec()) return (Number(S.ui.upStep) || 1) !== 3; if (!upIsExecDir()) return false; const fin = upRoot().final; return !!(fin && fin.state !== "approved"); }
+function upFinalHideDoc() { if (upIsSec()) return (Number(S.ui.upStep) || 1) !== 3 || !upPicksOn(); if (!upIsExecDir()) return false; const fin = upRoot().final; return !!(fin && fin.state !== "approved"); }
 /* ---- قرارات إدارة التعليم النسائي على البنود المرفوعة إليها ---- */
 const UP_DEC = { processing: ["قيد المعالجة", "#a8691f", "#fbf3e6"], solved: ["تم الحل", "#1f7a45", "#e9f6ee"], unsolvable: ["تعذّر الحل", "#c0392b", "#fbe9e6"] };
 function upDecKey(uId, rId, sid, itId) { return [uId, rId, sid, itId].join("|"); }
@@ -13202,6 +13205,7 @@ function rcStatusOf(sid, it) {
   return ["مرفوع لمستوى أعلى", "#8B4A73", "#f3e9ef"];
 }
 function renderReportsContent() {
+  if (upIsSec()) return renderReportsContentSec();
   const units = upRealUnits(scopeUnitsFilter((S.units || []).filter((u) => u.status === "active")));
   const secs = ["programs", "strengths", "challenges", "improvement", "initiatives", "impact", "recommendations", "nextplan"];
   const blocks = secs.map((sid) => {
@@ -13220,6 +13224,59 @@ function renderReportsContent() {
     return `<details style="margin-bottom:12px;"><summary style="cursor:pointer;font-size:15px;font-weight:800;padding:8px 0;">${esc(label)} <span style="font-size:12px;color:${SUBTLE};font-weight:600;">(${rows.length})</span></summary>${rows.length ? rows.map(card).join("") : emptyHint("لا توجد بنود.")}</details>`;
   }).join("");
   return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "محتوى التقارير", subtitle: units.length + " وحدة — للاطلاع فقط، يشمل ما تم حله", right: pillBtn("خروج", { variant: "danger", icon: iconLogout(15, DANGER), action: "logout" }) })}${blocks}</div></div>`;
+}
+
+/* b331: «محتوى التقارير» للسكرتارية — اختيار ما يدخل التقرير النهائي */
+function rcSecReports() {
+  const out = [], per = upPeriodsOnly(), pk = (S.ui && S.ui.rcPkg) || "";
+  Object.values(upRoot().merges || {}).filter((m) => !m.returned && (!pk || m.key === pk)).forEach((m) => (m.items || []).forEach((i) => {
+    const u = (S.units || []).find((x) => x.id === i.u); if (!u) return;
+    const r = ensureUnitReportsLoaded(i.u).find((x) => x.id === i.r); if (!r) return;
+    if (r.status !== "approved" && r.status !== "completed") return;
+    if (per.length && !per.includes(reportPeriodType(r))) return;
+    if (!out.some((o) => o.r.id === r.id)) out.push({ u, r, m });
+  }));
+  return out;
+}
+function renderReportsContentSec() {
+  const merges = Object.values(upRoot().merges || {}).filter((m) => !m.returned);
+  const rows = rcSecReports(), picks = upRoot().picks || [], pk = (S.ui && S.ui.rcPkg) || "", per = upPeriodsOnly();
+  const on = (k) => picks.indexOf(k) !== -1;
+  const openBtn = (x) => pillBtn("فتح التقرير", { variant: "ghost", action: "view-report-pdf", data: { unitId: x.u.id, reportId: x.r.id } });
+  const rowHtml = (key, x, text, extra) => `<div style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;background:${on(key) ? GREEN_BG : "#fff"};border:1px solid ${on(key) ? GREEN : BORDER};margin-bottom:6px;">
+      <button type="button" data-action="up-pick-toggle" data-key="${esc(key)}" style="flex-shrink:0;background:none;border:none;cursor:pointer;padding:2px;">${on(key) ? iconCheckCircle(18, GREEN) : iconCircle(18, SUBTLE)}</button>
+      <div style="flex:1;min-width:0;font-size:12.5px;"><b>${esc(x.u.name)}</b> — ${esc(text || "—")}${extra ? `<div style="font-size:11px;color:${SUBTLE};margin-top:2px;">${extra}</div>` : ""}</div>${openBtn(x)}</div>`;
+  const block = (title, items) => items.length ? `<div class="card" style="margin-bottom:12px;"><div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:8px;">${esc(title)}</div>${items.join("")}</div>` : "";
+  const goalsItems = [], kpiItems = [];
+  rows.forEach((x) => {
+    const gn = dashOpGoals(x.r).length, kn = (x.r.sections?.kpi?.data?.indicators || []).filter((i) => i && i.name).length;
+    if (gn) goalsItems.push(rowHtml(curationKey("goals", x.r.id, "all"), x, "الأهداف والمستهدفات (" + gn + " هدف)", "تدخل كاملة بجدولها ورسمها"));
+    if (kn) kpiItems.push(rowHtml(curationKey("kpi", x.r.id, "all"), x, "المؤشرات (" + kn + " مؤشر)", "تدخل كاملة بجدولها ورسومها"));
+  });
+  const ach = [], kinds = [];
+  const lbl = (sid) => ((SECTIONS || []).find((z) => z.id === sid) || {}).label || sid;
+  const by = { achievement: [] }; Object.keys(AGG_SEL_KINDS).forEach((sid) => { by[sid] = []; });
+  rows.forEach((x) => {
+    (x.r.sections?.programs?.data?.programs || []).filter((q) => q && q.highlightResult && String(q.name || "").trim() && !q.routeDone).forEach((q) => by.achievement.push(rowHtml(curationKey("achievement", x.r.id, q.id), x, q.name, esc(q.highlightResult))));
+    Object.keys(AGG_SEL_KINDS).forEach((sid) => {
+      const [owner, kind, arrKey] = AGG_SEL_KINDS[sid];
+      ((x.r.sections && x.r.sections[owner] && x.r.sections[owner].data && x.r.sections[owner].data[arrKey]) || []).forEach((it) => {
+        if (!it || !it.id || it.routeDone) return;
+        const t = routeItemTitle(it); if (!String(t || "").trim()) return;
+        by[sid].push(rowHtml(curationKey(kind, x.r.id, it.id), x, t, ""));
+      });
+    });
+  });
+  const order = [["achievement", "أبرز الإنجازات"], ["strengths", null], ["challenges", null], ["recommendations", null], ["programs", null], ["initiatives", null], ["nextplan", "أولويات الفترة القادمة"], ["improvement", null], ["impact", null]];
+  const typed = order.map(([sid, t]) => block(t || lbl(sid), by[sid] || [])).join("");
+  const pkgChips = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;align-items:center;"><span style="font-size:12px;color:${SUBTLE};">الحزمة:</span>${[{ key: "", title: "الكل" }, ...merges.map((m) => ({ key: m.key, title: m.name || m.title || "حزمة" }))].map((m) => `<button type="button" data-action="rc-pkg" data-k="${esc(m.key)}" style="padding:4px 12px;border-radius:999px;border:1px solid ${pk === m.key ? ROSE : BORDER};background:${pk === m.key ? ROSE : "#fff"};color:${pk === m.key ? "#fff" : "inherit"};font-size:12px;cursor:pointer;">${esc(m.title)}</button>`).join("")}</div>`;
+  const total = Object.keys(by).reduce((n, k) => n + by[k].length, 0) + goalsItems.length + kpiItems.length;
+  const picked = rows.reduce((n, x) => n + (on(curationKey("goals", x.r.id, "all")) ? 1 : 0) + (on(curationKey("kpi", x.r.id, "all")) ? 1 : 0), 0) + upCandidateKeys(rows.map((x) => x.u)).filter((c) => on(c.key) && rows.some((x) => c.key.split(":")[1] === x.r.id)).length;
+  const body = !merges.length ? `<div class="card"><div class="hint">لم يصلك تقرير موحَّد بعد، فلا بنود للاختيار.</div></div>`
+    : !total ? `<div class="card"><div class="hint">لا توجد تقارير معتمدة${per.length ? " للفترة: " + per.map(esc).join("، ") : ""} في هذه الحزم.</div></div>`
+    : block("الأهداف والمستهدفات", goalsItems) + block("المؤشرات", kpiItems) + typed;
+  return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "محتوى التقارير", subtitle: "اختاري ما يدخل التقرير الإداري النهائي — المعتمد فقط" + (per.length ? " — الفترة: " + per.join("، ") : ""), right: pillBtn("خروج", { variant: "danger", icon: iconLogout(15, DANGER), action: "logout" }) })}
+    <div class="card" style="margin-bottom:12px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b style="font-size:13.5px;">اخترتِ ${picked} عنصرًا</b><span class="hint" style="flex:1;margin:0;">غير المعلَّم لا يدخل التقرير. الأقسام الفارغة لا تظهر.</span>${pillBtn("التقرير النهائي", { action: "rc-go-final" })}</div>${pkgChips}</div>${body}</div></div>`;
 }
 function renderExecDecisions() {
   const units = upRealUnits(S.units), rows = inboxItems("executive", units), dec = upRoot().decisions || {};
@@ -21173,6 +21230,9 @@ function attachClickListener() {
       case "up-merge-return": { const ta = document.getElementById("up-rn-" + ds.key), note = ta ? ta.value.trim() : ""; if (!note) { alert("اكتبي ملاحظتك أولًا"); break; } upMergeReturn(ds.key, note); render(); break; }
       case "up-step": S.ui.upStep = Number(ds.n) || 1; render(); try { window.scrollTo(0, 0); } catch (e) { /* تجاهل */ } break;
       case "up-per": S.ui.upPer = ds.p || ""; render(); break;
+      case "rc-open": S.view = "reports-content"; render(); break;
+      case "rc-pkg": S.ui.rcPkg = ds.k || ""; render(); break;
+      case "rc-go-final": S.ui.upStep = 3; S.view = "executive-final-report"; render(); break;
       case "up-merge-view": S.ui.upMv = S.ui.upMv === ds.key ? "" : ds.key; render(); break;
       case "up-pick-toggle": upTogglePick(ds.key); render(); break;
       case "up-pick-curated": upPickCurated(); render(); break;
