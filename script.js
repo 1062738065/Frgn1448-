@@ -13763,28 +13763,18 @@ function pagesChecklistHtml(selected, action) {
     if (!g) { g = { name: p.group, pages: [] }; groups.push(g); }
     g.pages.push(p);
   });
-  const total = groups.reduce((sum, g) => sum + g.pages.length, 0) + sensitivePages.length;
-  return permDropdownChecklistHtml({
-    action, selected, total, emptyLabel: "صفحات",
-    renderList: () => `
-      <div style="font-size:10.5px;font-weight:800;color:${ROSE};margin-bottom:6px;">صفحات عامة (آمنة لأي حساب)</div>
-      ${groups.map((g) => `
-        <div style="margin-bottom:10px;">
-          <div style="font-size:10.5px;font-weight:800;color:${SUBTLE};margin-bottom:6px;">${esc(PAGE_GROUP_LABELS[g.name] || (g.name === "standalone" ? "أخرى" : g.name))}</div>
-          <div style="display:flex;flex-direction:column;gap:2px;">
-            ${g.pages.map((p) => permCheckboxRowHtml(action, p.id, p.label, selected.includes(p.id))).join("")}
-          </div>
-        </div>`).join("")}
-      ${sensitivePages.length ? `
-      <div style="margin-top:6px;padding-top:10px;border-top:1.5px dashed ${DANGER};">
-        <div style="font-size:10.5px;font-weight:800;color:${DANGER};margin-bottom:2px;">⚠️ صفحات إدارية حسّاسة</div>
-        <div style="font-size:10px;color:${SUBTLE};margin-bottom:6px;">تتحكم بإعدادات الموقع أو الحسابات أو الهيكل التنظيمي نفسه — امنحيها بحذر شديد، وفقط لمن تثقين بها فعلًا.</div>
-        <div style="display:flex;flex-direction:column;gap:2px;">
-          ${sensitivePages.map((p) => permCheckboxRowHtml(action, p.id, p.label, selected.includes(p.id))).join("")}
-        </div>
-      </div>` : ""}
-    `,
-  });
+  const all = groups.reduce((a, g) => a.concat(g.pages), []).concat(sensitivePages);
+  const total = all.length;
+  const onCount = all.filter((p) => selected.includes(p.id)).length;
+  const COLORS = ["#e08a9a", "#6aa6e0", "#e0b24a", "#8f7fe0", "#4fb58a", "#e0875a"];
+  const gname = (g) => PAGE_GROUP_LABELS[g.name] || (g.name === "standalone" ? "أخرى" : g.name);
+  const labelCount = {}; all.forEach((p) => { labelCount[p.label] = (labelCount[p.label] || 0) + 1; });
+  const rowFor = (p, g) => permCheckboxRowHtml(action, p.id, labelCount[p.label] > 1 && g ? p.label + " (" + gname(g) + ")" : p.label, selected.includes(p.id));
+  const col = (title, color, inner, cnt) => `<div style="border:1px solid ${color};border-top:4px solid ${color};border-radius:10px;padding:8px;background:#fff;min-width:0;"><div style="font-size:12px;font-weight:800;margin-bottom:6px;color:#333;display:flex;justify-content:space-between;gap:6px;"><span>${esc(title)}</span><span style="font-size:10.5px;color:${SUBTLE};font-weight:700;">${cnt}</span></div>${inner}</div>`;
+  const cols = groups.map((g, k) => col(gname(g), COLORS[k % COLORS.length], g.pages.map((p) => rowFor(p, g)).join(""), g.pages.filter((p) => selected.includes(p.id)).length + "/" + g.pages.length));
+  if (sensitivePages.length) cols.push(col("صفحات حساسة (للمسؤولات فقط)", DANGER, sensitivePages.map((p) => rowFor(p, null)).join(""), sensitivePages.filter((p) => selected.includes(p.id)).length + "/" + sensitivePages.length));
+  return `<div style="font-size:11.5px;margin-bottom:8px;"><b>${onCount} من ${total} صفحات محددة</b> <span style="color:${SUBTLE};">— إذا تُركت فارغة فلن يرى هذا الدور أي صفحة</span></div>`
+    + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">${cols.join("")}</div>`;
 }
 // يرجع المصفوفة الحية (نفس المرجع المستخدم أصلًا بكل حالة toggle-*) بالاعتماد
 // على اسم الـ action — يخدم "تحديد الكل"/"إلغاء الكل" بدون تكرار منطق الحفظ.
@@ -13807,7 +13797,7 @@ function permButtonsChecklistHtml(allSelected, action) {
   const selectedAll = allSelected || [];
   const AUTO_BTNS = ["ap-advance", "ap-return"];
   const selected = selectedAll.filter((x) => String(x).indexOf("notify:") !== 0 && !AUTO_BTNS.includes(x));
-  const pick = BUTTON_CATALOG.filter((b) => !CORE_REPORT_BUTTONS.includes(b.id) && !AUTO_BTNS.includes(b.id));
+  const pick = BUTTON_CATALOG.filter((b) => !CORE_REPORT_BUTTONS.includes(b.id) && !AUTO_BTNS.includes(b.id) && b.id !== "chip:" + MINE_TAB_ID);
   const colOf = (b) => b.id.indexOf("chip:") === 0 ? 3 : (b.g === "بطاقة التقرير" ? 1 : 2);
   const autoChip = (txt, why) => `<div style="display:flex;align-items:flex-start;gap:7px;padding:4px 6px;margin:2px 0;border-radius:8px;background:#e3f4e9;font-size:11.5px;"><span style="color:#1f7a45;font-weight:800;">⚙</span><span style="flex:1;">${esc(txt)}<div style="font-size:10px;color:#1f7a45;font-weight:700;">${esc(why)}</div></span></div>`;
   const WP = "تلقائي مع صفحة «تقارير»", WS = "تلقائي لمن عندها مرحلة في المسار";
@@ -13817,9 +13807,9 @@ function permButtonsChecklistHtml(allSelected, action) {
   const notifyRows = chips.map((b) => permCheckboxRowHtml(action, "notify:" + b.id, b.label.replace(/^زر «(.*)»$/, "$1"), selectedAll.includes("notify:" + b.id))).join("");
   const c1 = rows(1) + autoChip("متابعة الكتابة", WP) + autoChip("عرض التقرير", WP) + autoChip("تنزيل PDF / طباعة", WP) + autoChip("حذف تقرير (مسودة)", WP);
   const c2 = rows(2) + autoChip("حفظ القسم كمسودة", WP) + autoChip("تحديد القسم كمكتمل", WP) + autoChip("اعتماد / إرسال للمرحلة التالية", WS) + autoChip("إعادة التقرير للتعديل", WS);
-  const c3 = rows(3) + autoChip("بانتظار مراجعتي", WS);
+  const c3 = rows(3) + autoChip("بانتظار مراجعتي", WS) + `<div style="padding-inline-start:6px;margin-top:-2px;">${permCheckboxRowHtml(action, "notify:chip:" + MINE_TAB_ID, "ينبّه بعدد التقارير (في التنبيهات)", selectedAll.includes("notify:chip:" + MINE_TAB_ID))}</div>`;
   const c4 = `<div style="font-size:10.5px;color:${SUBTLE};margin-bottom:4px;">أشّري لتظهر دائرة عدد التقارير في التنبيهات</div>` + notifyRows;
-  return `<div style="font-size:11.5px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><b>${selected.length} من ${pick.length} أزرار محددة</b><span style="background:#e3f4e9;color:#1f7a45;border-radius:999px;padding:1px 8px;font-weight:700;">⚙ = تظهر تلقائيًا، لا تحتاج تأشير</span></div>`
+  return `<div style="font-size:11.5px;margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><b>${pick.filter((b) => selected.includes(b.id)).length} من ${pick.length} أزرار محددة</b><span style="background:#e3f4e9;color:#1f7a45;border-radius:999px;padding:1px 8px;font-weight:700;">⚙ = تظهر تلقائيًا، لا تحتاج تأشير</span></div>`
     + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">`
     + col("بطاقة التقرير", "#e08a9a", c1) + col("داخل التقرير وإرساله", "#6aa6e0", c2) + col("فلاتر القائمة", "#e0b24a", c3) + col("ينبّه بعدد التقارير", "#8f7fe0", c4) + `</div>`;
 }
