@@ -9009,7 +9009,7 @@ function rptStore() {
 function rptNormalize(s) {
   ["hidden", "titles", "hiddenCols", "colsShow", "levelHidden", "levelCols", "tv", "secView"].forEach((k) => { if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {}; });
   if (!Array.isArray(s.order)) s.order = [];
-  if (!Array.isArray(s.periodsOnly)) s.periodsOnly = [];
+  if (!Array.isArray(s.periodsOnly)) s.periodsOnly = ["فصلي"];
   if (!Array.isArray(s.statsCards)) s.statsCards = [];
   if (!s.excl || typeof s.excl !== "object" || Array.isArray(s.excl)) s.excl = {};
   ["units", "depts"].forEach((k) => { if (!Array.isArray(s.excl[k])) s.excl[k] = []; });
@@ -9803,6 +9803,26 @@ function aggSelectedReport(unit, report) {
     return { ...report, sections: secs };
   } catch (e) { return report; }
 }
+// يحذف الفصول التي ليس فيها إلا عبارة «لا توجد …» (قسم فارغ) من التقرير الإداري النهائي؛ يرجع null إذا صارت الصفحة بلا محتوى.
+function rptDropEmptyChapters(html) {
+  if (!/rpt-chapter/.test(html)) return html;
+  const root = document.createElement("div"); root.innerHTML = html;
+  const chs = [...root.querySelectorAll("section.rpt-chapter")]; if (!chs.length) return html;
+  let changed = 0;
+  chs.forEach((sec) => {
+    const body = sec.querySelector(".rpt-chapter-body"); if (!body) return;
+    [...body.querySelectorAll(".hint")].forEach((h) => {
+      if (!/^\s*لا توجد/.test(h.textContent)) return;
+      const pv = h.previousElementSibling; if (pv && pv.matches(".subhead,.rpt-subheading,.agg-unit-h")) pv.remove();
+      h.remove(); changed++;
+    });
+    if (body.querySelector("table,img,svg,canvas,li,.card,.rg-eg,.igx-flow")) return;
+    const clone = body.cloneNode(true); clone.querySelectorAll(".hint,.agg-unit-h,.rpt-subheading,.subhead").forEach((n) => n.remove());
+    if (!clone.textContent.trim()) { sec.remove(); changed++; }
+  });
+  if (!changed) return html;
+  return root.querySelector("section.rpt-chapter") ? root.innerHTML : null;
+}
 function aggUnitStylePages(data) { window.__rptAgg = true; try { return aggUnitStylePages0(data); } finally { window.__rptAgg = false; } }
 function aggUnitStylePages0(data) {
   let ents = (data.flat || []).filter((e) => e && e.unit && e.report); if (!ents.length) return [];
@@ -9924,11 +9944,14 @@ function aggReportDocHtml(s, data) {
       if (c.key === "closing") closingPage = pages.length - 1;
       RPT_CTX.section = c.key;
       const extra = rptCustomChartsFor(s, c.key, data.flat || [], true);
-      pages[pages.length - 1] += rpxApplyChapter(rvApply(tvApply(execChapterHtml(i + 1, rptIcon(c.icon), rptChapterTitle(c, s), extra + (c.custom ? aggCustomChapterBody(c.custom, data) : aggChapterBody(c.key, data, s))), "fr:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key]))), s, c.key), c.custom ? null : (c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key])), data.flat || []);
+      const bodyH = c.custom ? aggCustomChapterBody(c.custom, data) : aggChapterBody(c.key, data, s);
+      if (!c.custom && !extra && /^\s*<div class="hint">\s*لا توجد[^<]*<\/div>\s*$/.test(String(bodyH || ""))) { RPT_CTX.section = null; return; } // قسم فارغ: لا يظهر
+      pages[pages.length - 1] += rpxApplyChapter(rvApply(tvApply(execChapterHtml(i + 1, rptIcon(c.icon), rptChapterTitle(c, s), extra + bodyH), "fr:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key]))), s, c.key), c.custom ? null : (c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key])), data.flat || []);
       RPT_CTX.section = null;
       if (uStyle && !uDone && c.key === "summary") { uDone = true; try { aggUnitStylePages(data).forEach((h) => pages.push(h)); forceNew = true; } catch (e) { console.error(e); } }
     });
     if (per === 1) { const np = []; pages.forEach((x, k) => { const parts = k === closingPage ? [x] : rptSplitPages(x); if (parts.length > 1 && closingPage > k) closingPage += parts.length - 1; parts.forEach((y) => np.push(y)); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
+    try { const kept = []; let nc = closingPage; pages.forEach((x, k) => { const h = k === closingPage ? x : rptDropEmptyChapters(x); if (h !== null) { if (k === closingPage) nc = kept.length; kept.push(h); } }); if (kept.length) { pages.length = 0; kept.forEach((x) => pages.push(x)); closingPage = closingPage >= 0 ? nc : closingPage; } } catch (e) { console.error(e); }
     const stBody = statsPageBodyHtml(s, data.flat || []);
     if (stBody) { const stH = execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody); if (closingPage >= 0) pages.splice(closingPage, 0, stH); else pages.push(stH); } // قبل صفحة الاعتماد
     if (s.chartsPage === true) { const cp = chartsSummaryPages(pages.join(""), s.chartsTitle || "الرسوم البيانية"); if (cp.length) { const ci = closingPage >= 0 ? pages.findIndex((x, k) => k > closingPage - 1 && /rpt-closing|اعتماد/.test("")) : -1; const at = closingPage >= 0 ? closingPage + (stBody ? 1 : 0) : pages.length; pages.splice(at, 0, ...cp); } }
@@ -11057,9 +11080,10 @@ function toggleDeptCuration(dept, key) {
 // نسخة عامة تأخذ أي قائمة وحدات — تُستخدم لكل من القسم (وحداته) ومكتب الإشراف
 // (وحدات كل أقسامه التابعة، عبر officeUnits).
 let CUR_ONLY_PERIODS = [];
+let CUR_ONLY_OK = false;
 function upPeriodsOnly() { try { const a = rptSettings("final").periodsOnly; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-function curRepList(u) { return ensureUnitReportsLoaded(u.id).filter((r) => !CUR_ONLY_PERIODS.length || CUR_ONLY_PERIODS.includes(reportPeriodType(r))); }
-function upCurationSection(units, fn, act, data, title) { CUR_ONLY_PERIODS = upPeriodsOnly(); try { return curationSectionHtml(units, fn, act, data, title); } finally { CUR_ONLY_PERIODS = []; } }
+function curRepList(u) { return ensureUnitReportsLoaded(u.id).filter((r) => (!CUR_ONLY_PERIODS.length || CUR_ONLY_PERIODS.includes(reportPeriodType(r))) && (!CUR_ONLY_OK || r.status === "approved" || r.status === "completed")); }
+function upCurationSection(units, fn, act, data, title) { CUR_ONLY_PERIODS = upPeriodsOnly(); CUR_ONLY_OK = true; try { return curationSectionHtml(units, fn, act, data, title); } finally { CUR_ONLY_PERIODS = []; CUR_ONLY_OK = false; } }
 function collectCurationCandidatesForUnits(units) {
   const achievements = [], recommendations = [], challenges = [], strengths = [], programsL = [], initiativesL = [], tasksL = [], improvementL = [], impactL = [];
   units.forEach((u) => {
@@ -11082,7 +11106,7 @@ function collectCurationCandidatesForUnits(units) {
     });
   });
   units.forEach((u) => {
-    ensureUnitReportsLoaded(u.id).forEach((r) => {
+    curRepList(u).forEach((r) => {
       (r.sections?.programs?.data?.programs || []).filter((p) => p && String(p.name || "").trim()).forEach((p) => programsL.push({ key: curationKey("program", r.id, p.id), unitName: u.name, text: `${p.name}${p.highlightResult ? ": " + p.highlightResult : ""}` }));
       (r.sections?.initiatives?.data?.initiatives || []).forEach((it) => { if (routeLevelOf("initiatives", it) !== "unit") return; initiativesL.push({ key: curationKey("initiative", r.id, it.id), unitName: u.name, text: it.name }); });
       (r.sections?.nextplan?.data?.mainTasks || []).forEach((t) => tasksL.push({ key: curationKey("task", r.id, t.id), unitName: u.name, text: t.name }));
@@ -11098,7 +11122,7 @@ function collectCurationCandidatesForUnits(units) {
 function curationSectionHtml(units, isCuratedFn, toggleAction, toggleData, blockTitle) {
   const { achievements, recommendations, challenges, strengths, programsL, initiativesL, tasksL, improvementL, impactL } = collectCurationCandidatesForUnits(units);
   const dataAttrs = Object.entries(toggleData || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
-  const renderList = (items, emptyMsg) => items.length === 0 ? emptyHint(emptyMsg) : items.map((it) => `
+  const renderList = (items, emptyMsg) => items.length === 0 ? "" : items.map((it) => `
     <div style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;background:${isCuratedFn(it.key) ? GREEN_BG : "#fff"};border:1px solid ${isCuratedFn(it.key) ? GREEN : BORDER};margin-bottom:6px;">
       <button type="button" data-action="${esc(toggleAction)}" data-key="${esc(it.key)}" ${dataAttrs} style="flex-shrink:0;background:none;border:none;cursor:pointer;padding:2px;">
         ${isCuratedFn(it.key) ? iconCheckCircle(18, GREEN) : iconCircle(18, SUBTLE)}
@@ -11109,15 +11133,15 @@ function curationSectionHtml(units, isCuratedFn, toggleAction, toggleData, block
     <div class="card" style="margin-top:18px;">
       <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:6px;">${blockTitle ? esc(blockTitle) : "اعتماد أبرز النتائج والتوصيات"}</div>
       <div class="hint" style="margin-bottom:12px;">علّمي أهم ما يستحق الوصول للإدارة العليا — العناصر المعتمدة تظهر أولاً بالملخص التنفيذي والتقرير الإداري النهائي.</div>
-      <div class="subhead">أبرز الإنجازات</div>${renderList(achievements, "لا توجد إنجازات بارزة مُدخلة بعد.")}
-      <div class="subhead">نقاط القوة</div>${renderList(strengths, "لا توجد نقاط قوة مُدخلة بعد.")}
-      <div class="subhead">التوصيات</div>${renderList(recommendations, "لا توجد توصيات مُدخلة بعد.")}
-      <div class="subhead">التحديات</div>${renderList(challenges, "لا توجد تحديات مُدخلة بعد.")}
-      <div class="subhead">الأعمال والبرامج</div>${renderList(programsL, "لا توجد أعمال أو برامج مُدخلة بعد.")}
-      <div class="subhead">المبادرات والممارسات النوعية</div>${renderList(initiativesL, "لا توجد مبادرات مُدخلة بعد.")}
-      <div class="subhead">أولويات الفترة القادمة</div>${renderList(tasksL, "لا توجد أولويات مُدخلة بعد.")}
-      <div class="subhead">فرص التحسين</div>${renderList(improvementL, "لا توجد فرص تحسين مُدخلة بعد.")}
-      <div class="subhead">الأثر وقصص النجاح</div>${renderList(impactL, "لا توجد قصص أثر مُدخلة بعد.")}
+      ${achievements.length ? `<div class="subhead">أبرز الإنجازات</div>` : ""}${renderList(achievements, "")}
+      ${strengths.length ? `<div class="subhead">نقاط القوة</div>` : ""}${renderList(strengths, "")}
+      ${recommendations.length ? `<div class="subhead">التوصيات</div>` : ""}${renderList(recommendations, "")}
+      ${challenges.length ? `<div class="subhead">التحديات</div>` : ""}${renderList(challenges, "")}
+      ${programsL.length ? `<div class="subhead">الأعمال والبرامج</div>` : ""}${renderList(programsL, "")}
+      ${initiativesL.length ? `<div class="subhead">المبادرات والممارسات النوعية</div>` : ""}${renderList(initiativesL, "")}
+      ${tasksL.length ? `<div class="subhead">أولويات الفترة القادمة</div>` : ""}${renderList(tasksL, "")}
+      ${improvementL.length ? `<div class="subhead">فرص التحسين</div>` : ""}${renderList(improvementL, "")}
+      ${impactL.length ? `<div class="subhead">الأثر وقصص النجاح</div>` : ""}${renderList(impactL, "")}
     </div>`;
 }
 function deptCurationSectionHtml(dept, blockTitle) {
@@ -12817,7 +12841,7 @@ function upPicked(key) { return (upRoot().picks || []).indexOf(key) !== -1; }
 function upTogglePick(key) { upSave((cur) => { const p = (cur.picks || []).slice(); const i = p.indexOf(key); if (i >= 0) p.splice(i, 1); else p.push(key); return { ...cur, picks: p }; }); }
 function upCandidateKeys(units) {
   const out = [];
-  units.forEach((u) => ensureUnitReportsLoaded(u.id).filter((r) => !upPeriodsOnly().length || upPeriodsOnly().includes(reportPeriodType(r))).forEach((r) => {
+  units.forEach((u) => ensureUnitReportsLoaded(u.id).filter((r) => (!upPeriodsOnly().length || upPeriodsOnly().includes(reportPeriodType(r))) && (r.status === "approved" || r.status === "completed")).forEach((r) => {
     (r.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult).forEach((p) => out.push({ u, key: curationKey("achievement", r.id, p.id) }));
     (r.sections?.recommendations?.data?.recommendations || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("recommendation", r.id, x.id) }));
     (r.sections?.challenges?.data?.challenges || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("challenge", r.id, x.id) }));
