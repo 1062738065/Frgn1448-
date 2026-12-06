@@ -13041,15 +13041,25 @@ function upRefreshBar() {
   if (!dbConnected()) return "";
   return `<div class="no-print" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">${pillBtn(S.ui.upBusy ? "جارٍ التحديث…" : "تحديث", { variant: "ghost", action: "up-refresh" })}<span style="font-size:11px;color:${SUBTLE};">${S.ui.upAt ? "آخر تحديث " + esc(upDate(S.ui.upAt)) : "يتحدّث تلقائيًا عند فتح الصفحة"}</span></div>`;
 }
+function upStepperHtml(step) {
+  const st = [[1, "١ الواصل إليك"], [2, "٢ اختيار البنود"], [3, "٣ الإصدار"]];
+  return `<div style="display:flex;gap:8px;margin-bottom:12px;">${st.map(([n, l]) => `<button type="button" data-action="up-step" data-n="${n}" style="flex:1;padding:9px 10px;border-radius:12px;border:1px solid ${step === n ? ROSE : BORDER};background:${step === n ? ROSE : "#fff"};color:${step === n ? "#fff" : INK};font-weight:700;font-size:13px;cursor:pointer;">${l}</button>`).join("")}</div>`;
+}
+function upPeriodChipsHtml(merges) {
+  const types = [...new Set(merges.flatMap((m) => (m.items || []).map((i) => reportPeriodType(((S.reports || {})[i.u] || []).find((x) => x.id === i.r)) || "")).filter(Boolean))];
+  if (!types.length) return "";
+  const cur = S.ui.upPer || "";
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">${["", ...types].map((t) => `<button type="button" data-action="up-per" data-p="${esc(t)}" style="padding:4px 12px;border-radius:999px;border:1px solid ${cur === t ? ROSE : BORDER};background:${cur === t ? ROSE : "#fff"};color:${cur === t ? "#fff" : INK};font-size:12px;font-weight:700;cursor:pointer;">${t ? esc(t) : "الكل"}</button>`).join("")}</div>`;
+}
 function upMergeItemsHtml(m) {
   const rows = (m.items || []).map((i) => {
     const u = (S.units || []).find((x) => x.id === i.u), r = ((S.reports || {})[i.u] || []).find((x) => x.id === i.r);
     if (!u || !r) return "";
     const pt = reportPeriodType(r), sm = reportStatusMeta(r.status);
+    if (S.ui.upPer && pt !== S.ui.upPer) return "";
     return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid ${BORDER};"><div style="flex:1 1 180px;min-width:0;"><div style="font-size:13px;font-weight:700;">${esc(u.name)} — ${esc(r.label || "تقرير")}</div><div style="font-size:11.5px;color:${SUBTLE};">${esc(pt || "")}${pt ? " · " : ""}${esc((sm && sm.label) || "")}</div></div>${pillBtn("فتح", { variant: "ghost", action: "view-report-pdf", data: { unitId: u.id, reportId: r.id } })}</div>`;
   }).join("");
-  const miss = (m.missing || []).length ? `<div class="hint" style="margin-top:6px;">لم يصل بعد: ${(m.missing || []).map(esc).join("، ")}</div>` : "";
-  return `<div style="margin-top:8px;padding:6px 12px;border:1px solid ${BORDER};border-radius:12px;background:#fff;">${rows || `<div class="hint">لا توجد تقارير في هذا التقرير الموحَّد.</div>`}${miss}</div>`;
+  return `<div style="margin-top:8px;padding:6px 12px;border:1px solid ${BORDER};border-radius:12px;background:#fff;">${rows || `<div class="hint">لا توجد تقارير من هذه الفترة في هذا التقرير الموحَّد.</div>`}</div>`;
 }
 function upSecPanelHtml() {
   const root = upRoot(), merges = Object.values(root.merges || {}).sort((a, b) => (b.at || 0) - (a.at || 0));
@@ -13063,8 +13073,7 @@ function upSecPanelHtml() {
     return `<div style="padding:10px 0;border-top:1px solid ${BORDER};">
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;"><div style="font-size:13.5px;font-weight:800;">${esc(m.title || "التقرير الموحَّد")} — ${esc(m.name || "")}</div>${m.returned ? badgeHtml("أُعيد للتعديل", DANGER, DANGER_BG) : badgeHtml("النسخة " + m.ver + " · " + upDate(m.at), GREEN, GREEN_BG)}</div>
       <div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">${esc(m.byName || "")} — ${(m.items || []).length} تقرير${(m.missing || []).length ? " — لم يصل: " + esc(m.missing.join("، ")) : ""}</div>
-      <div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">${labels.map(esc).join(" · ")}</div>
-      <div style="margin-top:8px;">${pillBtn(S.ui.upMv === m.key ? "إخفاء التقارير" : "عرض التقرير", { variant: "ghost", action: "up-merge-view", data: { key: m.key } })}</div>${S.ui.upMv === m.key ? upMergeItemsHtml(m) : ""}
+      ${upMergeItemsHtml(m)}
       ${m.returned ? `<div style="font-size:12px;color:${DANGER};margin-top:6px;">أعدتِه بملاحظة: ${esc(m.returned.note || "")} — بانتظار النسخة الجديدة.</div>` : `<textarea id="up-rn-${esc(m.key)}" rows="2" class="input" style="width:100%;margin-top:8px;" placeholder="ملاحظتك عند الإعادة للتعديل"></textarea><div style="margin-top:6px;">${pillBtn("إعادة للتعديل", { variant: "ghost", action: "up-merge-return", data: { key: m.key } })}</div>`}
     </div>`;
   }).join("") : `<div class="hint" style="margin-top:8px;">لم يصلك أي تقرير موحَّد بعد.</div>`;
@@ -13073,17 +13082,19 @@ function upSecPanelHtml() {
     : fin.state === "returned"
     ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:${DANGER_BG};color:${DANGER};font-size:12.5px;line-height:1.9;"><b>أعادته مساعدة المدير:</b> ${esc(fin.note || "")}<br>عدّلي ثم أصدري نسخة جديدة تستبدل القديمة.</div>`
     : `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:${GOLD_BG};font-size:12.5px;font-weight:700;">بانتظار مراجعة مساعدة المدير — النسخة ${fin.ver} — ${esc(upDate(fin.at))}</div>`;
-  return `<div class="no-print">
-    <div class="card" style="margin-bottom:14px;">
-      <div style="font-size:15px;font-weight:800;">التقارير الموحَّدة الواصلة</div>
-      <div style="font-size:12px;color:${SUBTLE};margin-top:2px;">وصلتها ${arrived} من ${expN}</div>${mergeCards}
-    </div>
-    ${okM.length ? curationSectionHtml(units, (k) => picks.indexOf(k) !== -1, "up-pick-toggle", {}, "اختيار البنود للتقرير النهائي").replace('<div class="hint" style="margin-bottom:12px;">', `<div class="hint" style="margin-bottom:6px;">اخترتِ ${pickedN} من ${cands.length} — غير المعلَّم لا يدخل التقرير النهائي (ولا يُحذف من تقرير القسم). ${pillBtn("تعليم ما اعتمدته الأقسام والمكاتب", { variant: "ghost", action: "up-pick-curated" })}</div><div class="hint" style="margin-bottom:12px;">`) : ""}
-    <div class="card" style="margin:14px 0;border:1.5px solid ${ROSE};">
+  const step = Number(S.ui.upStep) || 1;
+  const navBtns = (back, next) => `<div style="display:flex;justify-content:space-between;gap:8px;margin:12px 0;">${back ? pillBtn("رجوع", { variant: "ghost", action: "up-step", data: { n: back } }) : "<span></span>"}${next ? pillBtn(next === 2 ? "التالي: اختيار البنود" : "التالي: الإصدار", { action: "up-step", data: { n: next } }) : ""}</div>`;
+  return `<div class="no-print">${upStepperHtml(step)}
+    ${step === 1 ? `<div class="card" style="margin-bottom:14px;">
+      <div style="font-size:15px;font-weight:800;">الواصل إليك</div>
+      <div style="font-size:12px;color:${SUBTLE};margin-top:2px;">وصلتك ${arrived} حزمة من ${expN}</div>${upPeriodChipsHtml(merges)}${mergeCards}
+    </div>${navBtns(0, 2)}` : ""}
+    ${step === 2 ? (okM.length ? curationSectionHtml(units, (k) => picks.indexOf(k) !== -1, "up-pick-toggle", {}, "اختيار البنود للتقرير النهائي").replace('<div class="hint" style="margin-bottom:12px;">', `<div class="hint" style="margin-bottom:6px;">اخترتِ ${pickedN} من ${cands.length} — غير المعلَّم لا يدخل التقرير النهائي (ولا يُحذف من تقرير القسم). ${pillBtn("تعليم ما اعتمدته الأقسام والمكاتب", { variant: "ghost", action: "up-pick-curated" })}</div><div class="hint" style="margin-bottom:12px;">`) : `<div class="card"><div class="hint">لم يصلك تقرير موحَّد بعد، فلا بنود للاختيار.</div></div>`) + navBtns(1, 3) : ""}
+    ${step === 3 ? `<div class="card" style="margin:14px 0;border:1.5px solid ${ROSE};">
       <div style="font-size:15px;font-weight:800;">إصدار التقرير النهائي</div>
       <div class="hint" style="margin:6px 0 10px;">يُرسل لمراجعة مساعدة المدير، والنسخة الجديدة تستبدل القديمة.</div>
       ${pillBtn(fin ? "إصدار نسخة جديدة" : "إصدار التقرير النهائي", { action: "up-issue", disabled: !okM.length })}${finBox}
-    </div></div>`;
+    </div>${navBtns(2, 0)}<div class="hint" style="margin-bottom:10px;">يحتوي التقرير أدناه الفصلي فقط، ويعكس ما اخترتِه.</div>` : ""}</div>`;
 }
 function upAsstPanelCore() {
   const fin = upRoot().final || null;
@@ -13124,7 +13135,7 @@ function upFinalTopHtml() {
   if (upIsExecDir()) { const fin = upRoot().final; if (fin && fin.state !== "approved") return upRefreshBar() + `<div class="card no-print" style="margin-bottom:14px;"><div class="hint">التقرير النهائي ${fin.state === "returned" ? "أُعيد للسكرتارية للتعديل" : "قيد مراجعة مساعدة المدير"} — يظهر هنا بعد الاعتماد النهائي.</div></div>`; }
   return "";
 }
-function upFinalHideDoc() { if (!upIsExecDir()) return false; const fin = upRoot().final; return !!(fin && fin.state !== "approved"); }
+function upFinalHideDoc() { if (upIsSec()) return (Number(S.ui.upStep) || 1) !== 3; if (!upIsExecDir()) return false; const fin = upRoot().final; return !!(fin && fin.state !== "approved"); }
 /* ---- قرارات إدارة التعليم النسائي على البنود المرفوعة إليها ---- */
 const UP_DEC = { processing: ["قيد المعالجة", "#a8691f", "#fbf3e6"], solved: ["تم الحل", "#1f7a45", "#e9f6ee"], unsolvable: ["تعذّر الحل", "#c0392b", "#fbe9e6"] };
 function upDecKey(uId, rId, sid, itId) { return [uId, rId, sid, itId].join("|"); }
@@ -19934,7 +19945,7 @@ function renderFullReport() {
   return `
   <div class="page-wrap"><div class="page-inner report">
     ${topBarHtml({ title: "عرض التقرير كاملاً", subtitle: `${unit.name} — ${esc(report.label)} — ${progress.completed} من ${progress.total} أقسام مكتملة`,
-      backAction: rvItem ? "nav-to" : (readOnlyVisit ? "nav-to" : "nav-to-unit-report"), backData: rvItem ? { view: "custom-path-inbox" } : (readOnlyVisit ? { view: "all-reports" } : undefined),
+      backAction: rvItem ? "nav-to" : (readOnlyVisit ? "nav-to" : "nav-to-unit-report"), backData: rvItem ? { view: "custom-path-inbox" } : (readOnlyVisit ? { view: (S.ui.fullBack && S.ui.fullBackFor === S.currentReportId) ? S.ui.fullBack : "all-reports" } : undefined),
       right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF", { icon: iconDownload(15, "#fff"), action: "pdf-download" })}${(S.isAdmin || actionAllowed("ar-save-send") || canManageUsers()) ? pillBtn("حفظ وإرسال", { variant: "ghost", icon: iconSave(15, INK), action: "ar-open" }) : ""}${pillBtn("طباعة", { variant: "ghost", icon: iconPrinter(15, INK), action: "print-page" })}${pillBtn("مشاركة", { variant: "ghost", icon: iconArrowRight(15, INK), action: "share-report-open", data: { btn: "share-report" } })}${RPT_SHOW_PRINT_PREVIEW ? pillBtn("معاينة الطباعة", { variant: "ghost", icon: iconPrinter(15, INK), action: "nav-to", data: { view: "report-preview" } }) : ""}</div>` })}
     ${S.ui.shareOpen ? shareReportModalHtml(unit, report) : ""}
     ${S.ui.arOpen ? archiveModalHtml(unit, report) : ""}
@@ -21125,6 +21136,8 @@ function attachClickListener() {
       case "up-merge-force": upDoMerge(true); S.ui.upMergeConfirm = false; render(); break;
       case "up-merge-cancel": S.ui.upMergeConfirm = false; render(); break;
       case "up-merge-return": { const ta = document.getElementById("up-rn-" + ds.key), note = ta ? ta.value.trim() : ""; if (!note) { alert("اكتبي ملاحظتك أولًا"); break; } upMergeReturn(ds.key, note); render(); break; }
+      case "up-step": S.ui.upStep = Number(ds.n) || 1; render(); try { window.scrollTo(0, 0); } catch (e) { /* تجاهل */ } break;
+      case "up-per": S.ui.upPer = ds.p || ""; render(); break;
       case "up-merge-view": S.ui.upMv = S.ui.upMv === ds.key ? "" : ds.key; render(); break;
       case "up-pick-toggle": upTogglePick(ds.key); render(); break;
       case "up-pick-curated": upPickCurated(); render(); break;
@@ -21585,6 +21598,7 @@ function attachClickListener() {
       case "view-report-pdf": {
         // عرض للقراءة فقط — بعد تحقق فعلي من الصلاحية على مستوى البيانات
         if (!isUnitInUserScope(ds.unitId) && !canViewReportViaApPath(ds.unitId)) break;
+        if (S.view !== "full-report") { S.ui.fullBack = S.view; S.ui.fullBackFor = ds.reportId; }
         S.currentUnitId = ds.unitId; S.currentReportId = ds.reportId; S.view = "full-report";
         S.cameFromAllReports = true;
         render();
