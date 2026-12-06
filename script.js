@@ -9009,6 +9009,7 @@ function rptStore() {
 function rptNormalize(s) {
   ["hidden", "titles", "hiddenCols", "colsShow", "levelHidden", "levelCols", "tv", "secView"].forEach((k) => { if (!s[k] || typeof s[k] !== "object" || Array.isArray(s[k])) s[k] = {}; });
   if (!Array.isArray(s.order)) s.order = [];
+  if (!Array.isArray(s.periodsOnly)) s.periodsOnly = [];
   if (!Array.isArray(s.statsCards)) s.statsCards = [];
   if (!s.excl || typeof s.excl !== "object" || Array.isArray(s.excl)) s.excl = {};
   ["units", "depts"].forEach((k) => { if (!Array.isArray(s.excl[k])) s.excl[k] = []; });
@@ -9348,7 +9349,7 @@ function aggReportData(s, opt) {
   const year = aggReportYear(s);
   let flat = collectReportsFlatForUnits(units);
   if (year) flat = flat.filter((x) => reportHijriYearNum(x.report) === year);
-  if (opt && opt.term) flat = flat.filter((x) => reportPeriodType(x.report) === "فصلي");
+  if (opt && opt.term && Array.isArray(s.periodsOnly) && s.periodsOnly.length) flat = flat.filter((x) => s.periodsOnly.includes(reportPeriodType(x.report)));
   const exDr = execDraftsOn();
   if (!pv && !exDr) flat = flat.filter((x) => x.report.status === "approved" || x.report.status === "completed"); // التقرير النهائي: فقط ما أنهى مسار الاعتماد
   let depts = scopeDeptsFilter(S.departments.filter((d) => d.status === "active" && !exD.has(d.id)));
@@ -10205,12 +10206,17 @@ function rptLevelTableHtml(d, defs, lib) {
   if (lib) return `<details class="card" style="margin-bottom:14px;" open><summary style="font-weight:800;cursor:pointer;">👁️ من يرى ماذا — ما يظهر لكل حساب في التقرير الإداري النهائي</summary><div class="rm-soft" style="overflow-x:auto;margin-top:8px;"><table style="width:100%;border-collapse:collapse;">${head}${rows}</table></div><div class="hint" style="margin-top:6px;">✓ = الفصل يظهر لهذا الحساب، و«—» = مخفي عنه. يُحفظ على طول. مديرة النظام ترى كل الفصول دائمًا.</div></details>`;
   return rmFieldHtml("ما يظهر لكل حساب", `<div class="rm-soft" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">${head}${rows}</table></div>`, "✓ = الفصل يظهر لهذا الحساب في العرض وPDF، و«—» = مخفي عنه. مديرة النظام ترى كل الفصول دائمًا. لا يغيّر شيئًا في التعبئة.");
 }
+function rptPeriodsHtml(d) {
+  const on = Array.isArray(d.periodsOnly) ? d.periodsOnly : [];
+  const pill = (t) => `<button type="button" class="rm-pill${on.includes(t) ? " on" : ""}" data-action="rm-period" data-id="${esc(t)}" aria-pressed="${on.includes(t)}" style="margin:2px;">${esc(t)}</button>`;
+  return rmFieldHtml("الفترات داخل التقرير", `<div class="rm-pills rm-soft">${PERIOD_TYPES.map(pill).join("")}</div>`, on.length ? "يدخل التقرير النهائي: " + on.join("، ") + " فقط." : "لم تُحدَّد فترة، فتدخل كل الفترات. حدّدي «فصلي» مثلًا ليقتصر التقرير النهائي عليه.");
+}
 function rptExclHtml(d) {
   const ex = d.excl || { units: [], depts: [] };
   const depts = (S.departments || []).filter((x) => x.status === "active");
   const units = (S.units || []).filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive");
   const chip = (kind, id, name, off) => `<button type="button" class="rm-pill${off ? "" : " on"}" data-action="rm-excl" data-kind="${kind}" data-id="${esc(id)}" aria-pressed="${!off}" style="margin:2px;">${esc(name)}</button>`;
-  return rmFieldHtml("الأقسام والوحدات داخل التقرير", `<div class="rm-hint" style="margin-bottom:6px;font-weight:800;">الأقسام</div><div class="rm-pills rm-soft">${depts.map((x) => chip("depts", x.id, x.name, ex.depts.includes(x.id))).join("") || "—"}</div><div class="rm-hint" style="margin:10px 0 6px;font-weight:800;">الوحدات</div><div class="rm-pills rm-soft">${units.map((u) => chip("units", u.id, u.name, ex.units.includes(u.id))).join("") || "—"}</div>`, "المستبعد لا يظهر في هذا التقرير الشامل، ويبقى تقريره عند صاحبه كما هو.");
+  return rmFieldHtml("الأقسام والوحدات داخل التقرير", `<div class="rm-hint" style="margin-bottom:6px;font-weight:800;">الأقسام</div><div class="rm-pills rm-soft">${depts.map((x) => chip("depts", x.id, x.name, ex.depts.includes(x.id))).join("") || "—"}</div><div class="rm-hint" style="margin:10px 0 6px;font-weight:800;">الوحدات</div><div class="rm-pills rm-soft">${units.map((u) => chip("units", u.id, u.name, ex.units.includes(u.id))).join("") || "—"}</div>`, "المستبعد لا يظهر في هذا التقرير الشامل، ويبقى تقريره عند صاحبه كما هو.") + rptPeriodsHtml(d);
 }
 function rmPanelHtml0(st) {
   const d = st.draft, sel = st.sel, tab = st.tab;
@@ -10471,6 +10477,7 @@ function handleReportsManageAction(action, ds) {
     case "rm-svx": { const cur = { ...((d.svx && typeof d.svx === "object") ? d.svx : SV_EXTRAS_DEFAULT) }; cur[ds.id] = !cur[ds.id]; d.svx = cur; break; }
     case "rm-colv": { const lv = ds.lvl, lc = { ...(d.levelCols || {}) }; const bySec = { ...(lc[lv] || {}) }; const cur = new Set(bySec[ds.sec] || []); if (cur.has(ds.col)) cur.delete(ds.col); else cur.add(ds.col); bySec[ds.sec] = [...cur]; lc[lv] = bySec; d.levelCols = lc; break; }
     case "rm-lvl": { const lv = ds.lvl, cur = new Set((d.levelHidden || {})[lv] || []); if (cur.has(ds.key)) cur.delete(ds.key); else cur.add(ds.key); d.levelHidden = { ...(d.levelHidden || {}), [lv]: [...cur] }; break; }
+    case "rm-period": { const l = [...(d.periodsOnly || [])]; const k = l.indexOf(ds.id); if (k >= 0) l.splice(k, 1); else l.push(ds.id); d.periodsOnly = l; break; }
     case "rm-excl": { const ex = { units: [...((d.excl || {}).units || [])], depts: [...((d.excl || {}).depts || [])] }; const l = ex[ds.kind]; const k = l.indexOf(ds.id); if (k >= 0) l.splice(k, 1); else l.push(ds.id); d.excl = ex; break; }
     case "st-add": d.statsCards = [...(d.statsCards || []), { id: uid("st"), title: "", group: "", secs: [], view: "report", shape: "" }]; break;
     case "st-del": d.statsCards = (d.statsCards || []).filter((x) => x.id !== ds.id); break;
@@ -13094,7 +13101,7 @@ function upSecPanelHtml() {
       <div style="font-size:15px;font-weight:800;">إصدار التقرير النهائي</div>
       <div class="hint" style="margin:6px 0 10px;">يُرسل لمراجعة مساعدة المدير، والنسخة الجديدة تستبدل القديمة.</div>
       ${pillBtn(fin ? "إصدار نسخة جديدة" : "إصدار التقرير النهائي", { action: "up-issue", disabled: !okM.length })}${finBox}
-    </div>${navBtns(2, 0)}<div class="hint" style="margin-bottom:10px;">يحتوي التقرير أدناه الفصلي فقط، ويعكس ما اخترتِه.</div>` : ""}</div>`;
+    </div>${navBtns(2, 0)}<div class="hint" style="margin-bottom:10px;">التقرير أدناه يعكس ما اخترتِه${(rptSettings("final").periodsOnly || []).length ? " — للفترات: " + rptSettings("final").periodsOnly.map(esc).join("، ") + " فقط" : ""}.</div>` : ""}</div>`;
 }
 function upAsstPanelCore() {
   const fin = upRoot().final || null;
