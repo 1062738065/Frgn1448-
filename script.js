@@ -13449,7 +13449,7 @@ function renderAllReports() {
       <td>${badgeHtml(meta.label, meta.color, meta.bg)}</td>
       <td>${progress.percent}٪</td>
       <td>${esc(dateStr)}</td>
-      <td><button class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="view-report-pdf" data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}">${iconDocument(13, ROSE)} عرض PDF</button></td>
+      <td><button class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="view-report-pdf" data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}">${iconDocument(13, ROSE)} عرض PDF</button>${S.isAdmin ? ` <button class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="mv-open" data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}">نقل</button>` : ""}</td>
     </tr>`;
   }).join("");
 
@@ -13474,6 +13474,7 @@ function renderAllReports() {
     <div style="display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap;">
       ${tabs.map((t) => `<button class="flt-chip${filter === t.id ? " on" : ""}" data-action="set-all-reports-filter" data-filter="${t.id}">${esc(t.label)}<span class="flt-n${(t.id === "all" ? rows.length : rows.filter((x) => x.report.status === t.id).length) ? "" : " z"}">${t.id === "all" ? rows.length : rows.filter((x) => x.report.status === t.id).length}</span></button>`).join("")}
     </div>
+    ${mvPanelHtml()}
     ${filtered.length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تقارير مطابقة.</div>` :
       `<div class="table-wrap" style="margin-bottom:10px;"><table class="prs-table" id="all-reports-table">
         <thead><tr style="background:${GRAY_BG}"><th>الوحدة</th><th>القسم</th><th>التقرير</th><th>الحالة</th><th>الإنجاز</th><th>تاريخ الإنشاء</th><th></th></tr></thead>
@@ -13497,6 +13498,33 @@ function opsAtChipHtml(report, unit) {
     const who = lvl ? lvl.name : apApproverLabel(st.approver);
     return who && who !== "—" ? `<span style="display:inline-block;margin-inline-start:6px;padding:3px 10px;border-radius:999px;background:#fbefd9;color:#8a5a00;font-size:11.5px;font-weight:800;">عند: ${esc(who)}</span>` : "";
   } catch (e) { return ""; }
+}
+
+/* b334: نقل تقرير من وحدة إلى وحدة أخرى (مديرة النظام فقط) */
+function mvPanelHtml() {
+  const m = S.ui.mvRep; if (!S.isAdmin || !m) return "";
+  const from = (S.units || []).find((u) => u.id === m.unitId), rep = ensureUnitReportsLoaded(m.unitId).find((r) => r.id === m.reportId);
+  if (!from || !rep) return "";
+  const opts = (S.units || []).filter((u) => u.id !== from.id && u.status !== "inactive").slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
+  return `<div class="card" style="margin-bottom:14px;border:1px solid ${ROSE};">
+    <div style="font-weight:800;margin-bottom:6px;">نقل تقرير «${esc(rep.label || "تقرير")}» من ${esc(from.name)}</div>
+    <div class="hint" style="margin-bottom:8px;">ينتقل التقرير بكل محتواه وحالته ومرحلته في الاعتماد إلى الوحدة التي تختارينها، ويختفي من الوحدة الحالية.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select class="input" id="mv-target" style="flex:1;min-width:200px;"><option value="">اختاري الوحدة الجديدة</option>${opts.map((u) => `<option value="${esc(u.id)}" ${m.to === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>
+      ${pillBtn("تأكيد النقل", { action: "mv-do" })}${pillBtn("إلغاء", { variant: "ghost", action: "mv-cancel" })}
+    </div></div>`;
+}
+function moveReportToUnit(fromId, reportId, toId) {
+  const fromList = ensureUnitReportsLoaded(fromId), entry = fromList.find((r) => r.id === reportId);
+  if (!entry || !toId || toId === fromId) return false;
+  const toList = ensureUnitReportsLoaded(toId);
+  const fu = (S.units || []).find((u) => u.id === fromId), tu = (S.units || []).find((u) => u.id === toId);
+  const moved = { ...entry, customLog: [...(entry.customLog || []), apLogEntry("move", fromId, toId, "نُقل التقرير من «" + (fu ? fu.name : "") + "» إلى «" + (tu ? tu.name : "") + "»")], updatedAt: Date.now() };
+  S.reports[fromId] = fromList.filter((r) => r.id !== reportId);
+  S.reports[toId] = toList.filter((r) => r.id !== reportId).concat([moved]);
+  dataStore.saveReports(fromId, S.reports[fromId]); dataStore.saveReports(toId, S.reports[toId]);
+  pushReportToDb(toId, moved); // upsert بالمعرّف: يغيّر unit_id فقط ويبقي بقية السجل
+  return true;
 }
 function reportCardHtml(unit, entry) {
   const meta = reportStatusMeta(entry.status);
@@ -16088,7 +16116,7 @@ function ogEvidenceAreaHtml(g, og) {
   else if (type === "أخرى") body = `<div style="display:flex;gap:8px;flex-wrap:wrap;"><input class="input" id="ogev-name-${esc(og.id)}" style="flex:1;min-width:200px;" placeholder="وصف الدليل" /><input class="input" id="ogev-url-${esc(og.id)}" style="flex:2;min-width:200px;direction:ltr;" placeholder="رابط الدليل أو ملفه على درايف (https://…)" />${add("custom")}</div>`;
   const legacy = (og.evidenceAnswer && !og.evMigrated && String(og.evidenceAnswer).trim() && !(og.evidenceLinks || []).some((l) => l.kind === "repo")) ? `<div style="padding:8px 10px;border:1px dashed ${BORDER};border-radius:10px;margin-top:6px;display:flex;align-items:center;gap:8px;"><span style="font-size:10.5px;background:${GRAY_BG};border-radius:999px;padding:2px 9px;">${esc(og.evidenceType || "دليل سابق")}</span><span style="flex:1;font-size:12.5px;">${/^https?:\/\//i.test(String(og.evidenceAnswer || "").trim()) ? `<a href="${esc(String(og.evidenceAnswer).trim())}" target="_blank" rel="noopener noreferrer" style="color:${ROSE};font-weight:800;text-decoration:underline;">${esc(og.evidenceAnswer)} ↗</a>` : esc(og.evidenceAnswer || "")}</span><button type="button" class="icon-btn" style="width:28px;height:28px;" data-action="og-evd-legacy-clear" ${att}>${iconX(13, DANGER)}</button></div>` : "";
   const nEv = (og.evidenceLinks || []).length + (legacy ? 1 : 0);
-  const chips = `<div class="og-types">${ogEvTypes().map((t) => `<button type="button" class="og-ty ${t === type ? "on" : ""}" data-action="og-evt-set" data-ogid="${esc(og.id)}" data-v="${esc(t)}">${ogEvIcon(t)} ${esc(t)}</button>`).join("")}</div>`;
+  const chips = `<div style="margin:0 0 8px;"><select class="input" style="max-width:260px;padding:7px 10px;font-size:13px;" data-action="og-evt" data-ogid="${esc(og.id)}"><option value="">اختاري نوع الدليل</option>${ogEvTypes().map((t) => `<option value="${esc(t)}" ${t === type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
   return `<div style="margin-bottom:10px;"><div class="og-sec">أدلة تحقق الهدف <em>${nEv}</em></div>${chips}${type ? fieldWrap("إجابة الدليل — " + type, body) : ""}${ogLinksHtml(g.id, og)}${legacy}${type ? "" : ((og.evidenceLinks || []).length || legacy ? "" : `<div class="hint">اختاري نوع الدليل لإضافة دليل. ويمكن إضافة أكثر من دليل.</div>`)}</div>`;
 }
 function ogLevelPctHtml(g, og) {
@@ -16460,11 +16488,12 @@ function goalsSectionHtml(d) {
       const collapsed = !!(S.ui.ogCol || {})[og.id];
       const head = `<div class="og-head" data-action="og-toggle" data-id="${esc(og.id)}"><div class="og-ring" style="--v:${pct == null ? 0 : pct};--c:${pct == null ? SUBTLE : gm.color}"><span>${pct == null ? "—" : pct + "٪"}</span></div><div class="og-ht"><b>${esc(og.name)}</b><small>${tg0 !== "" ? "المستهدف " + esc(tg0) + "٪ · " : ""}${nEv0 ? nEv0 + (nEv0 === 1 ? " دليل" : " أدلة") : "بلا أدلة بعد"}</small></div>${og.level ? badgeHtml(og.level, gm.color, gm.bg) : badgeHtml("لم يُقيَّم", SUBTLE, GRAY_BG)}<span class="og-chev">${collapsed ? "▾" : "▴"}</span></div>`;
       if (collapsed) return `<div class="og-block og-card">${head}</div>`;
-      return `<div class="og-block og-card open">${head}<div class="og-body">
-        ${ogSelfTargetHtml(og)}${ogTopRowHtml(g, og)}
+      const head2 = `<div class="og-head og-head2" data-action="og-toggle" data-id="${esc(og.id)}"><div class="og-ht"><b>${esc(og.name)}</b><small>${tg0 !== "" ? "المستهدف " + esc(tg0) + "٪ · " : ""}${nEv0 ? nEv0 + (nEv0 === 1 ? " دليل" : " أدلة") : "بلا أدلة بعد"}</small></div><span class="og-chev">▴</span></div>`;
+      const aside = `<div class="og-aside"><div class="og-ring" style="--v:${pct == null ? 0 : pct};--c:#fff"><span>${pct == null ? "—" : pct + "٪"}</span></div><div class="og-aside-b">${og.level ? badgeHtml(og.level, gm.color, "#fff") : badgeHtml("لم يُقيَّم", SUBTLE, "#fff")}</div>${ogSelfTargetHtml(og)}${ogTopRowHtml(g, og)}</div>`;
+      return `<div class="og-block og-card og-side open"><div class="og-main">${head2}<div class="og-body">
         ${ogEvidenceAreaHtml(g, og)}
         ${renderSchemaFieldHtml(explanationField, "goals", g.id, og.explanation, undefined, og, "operationalGoals", og.id) + `<div class="char-count">${(og.explanation || "").length} / 300</div>`}
-      </div></div>`;
+      </div></div>${aside}</div>`;
     }).join("");
     return `<div class="repeat-item">
       ${head}
@@ -16993,8 +17022,27 @@ async function svRunRead(id, mode, file) {
   } catch (e) { svSetMsg(id, (e && e.message) || String(e), "err"); }
   S.ui.svBusy[id] = null; render();
 }
+// b337: يعبّي بطاقة تحليل العمل أو البرنامج المرتبط بالأداة من نتائجها (الحقول الفارغة أو المعبّأة تلقائيًا فقط)
+function svPushToProgramAnalysis(t) {
+  if (!t || !t.programId) return "";
+  const o = svTexts(t); if (!o) return "";
+  const rep = getCurrentReportEntry(); if (!rep) return "";
+  const sec = (rep.sections && rep.sections.analysis) || {};
+  const data = JSON.parse(JSON.stringify(sec.data || {}));
+  data.programAnalyses = Array.isArray(data.programAnalyses) ? data.programAnalyses : [];
+  let a = data.programAnalyses.find((x) => x && x.programId === t.programId);
+  if (!a) { a = EMPTY_ITEM_FACTORY.programAnalyses(); a.programId = t.programId; data.programAnalyses.push(a); }
+  a.__auto = a.__auto || {};
+  ["positiveResult", "positiveEvidence", "positiveInterpretation", "improvementResult", "improvementGapSize", "improvementWeaknessLocation", "improvementCauses", "improvementAction"].forEach((k) => {
+    const v = o[k]; if (v == null || v === "") return;
+    if (!String(a[k] || "").trim() || a.__auto[k]) { a[k] = v; a.__auto[k] = 1; }
+  });
+  persistSection("analysis", data, (sec.status === "completed") ? "completed" : "draft");
+  const p = rptProgramList().find((x) => (x.id || ("n:" + String(x.name).trim())) === t.programId);
+  return ` وعُبّئ تحليل «${p ? String(p.name).trim() : "البرنامج"}» في قسم تحليل النتائج.`;
+}
 function svAction(action, ds) {
-  if (action === "sv-confirm") { const pd = (S.ui.svPending || {})[ds.id], cur = svFindTool(ds.id); if (pd && cur) { svApplyToTool(cur, pd.an); svSetMsg(ds.id, `اعتُمدت ${pd.an.n} إجابة وعُبّئ عدد المستجيبات والتاريخ والجودة.`, "ok"); autoSaveSchedule(); } if (S.ui.svPending) S.ui.svPending[ds.id] = null; render(); return true; }
+  if (action === "sv-confirm") { const pd = (S.ui.svPending || {})[ds.id], cur = svFindTool(ds.id); if (pd && cur) { svApplyToTool(cur, pd.an); let extra = ""; try { extra = svPushToProgramAnalysis(cur); } catch (e) { extra = ""; } svSetMsg(ds.id, `اعتُمدت ${pd.an.n} إجابة وعُبّئ عدد المستجيبات والتاريخ والجودة.` + extra, "ok"); autoSaveSchedule(); } if (S.ui.svPending) S.ui.svPending[ds.id] = null; render(); return true; }
   if (action === "sv-cancel") { if (S.ui.svPending) S.ui.svPending[ds.id] = null; render(); return true; }
   if (action === "sv-read-link") { svRunRead(ds.id, "link"); return true; }
   if (action === "sv-read-paste") { svRunRead(ds.id, "paste"); return true; }
@@ -17094,6 +17142,7 @@ function toolsSectionHtml(d) {
       ${fieldWrapH("رابط نسخة الأداة", "رابط نموذج الأداة نفسه",  inp("tools", t.id, "toolLink", t.toolLink, "https://..."))}
       ${fieldWrapH("رابط نتائجها", "رابط جدول الردود",  inp("tools", t.id, "resultsLink", t.resultsLink, "https://..."))}
       ${(() => { const bz = S.ui.svBusy && S.ui.svBusy[t.id]; return `<div style="margin:-4px 0 12px"><button type="button" class="pill-btn pill-primary" data-action="sv-read-link" data-id="${esc(t.id)}" ${bz ? "disabled" : ""}>${bz === "link" ? "جارٍ القراءة…" : "قراءة وتحليل من الرابط"}</button></div>`; })()}
+      ${(() => { const progs = rptProgramList(), k = (p) => p.id || ("n:" + String(p.name).trim()); return fieldWrap("العمل أو البرنامج المرتبط (اختياري)", `<select class="input" ${bindAttrs("tools", t.id, "programId")}><option value="">بدون ربط</option>${progs.map((p) => `<option value="${esc(k(p))}" ${t.programId === k(p) ? "selected" : ""}>${esc(String(p.name).trim())}</option>`).join("")}</select><div class="hint">عند اعتماد نتائج الأداة تُعبَّأ بطاقة تحليل هذا العمل أو البرنامج تلقائيًا في قسم «تحليل النتائج».</div>`); })()}
       ${svToolBlockHtml(t)}
       ${svResultBlockHtml(t)}
       <div class="subhead">جودة نتائج الأداة</div>
@@ -21558,6 +21607,15 @@ function attachClickListener() {
       case "confirm-delete-report": S.ui.confirmDeleteReportId = ds.id; render(); break;
       case "cancel-delete-report": S.ui.confirmDeleteReportId = null; render(); break;
       case "toggle-report-notes": S.ui.showReportNotesId = S.ui.showReportNotesId === ds.id ? null : ds.id; render(); break;
+      case "mv-open": if (S.isAdmin) { S.ui.mvRep = { unitId: ds.unitId, reportId: ds.reportId, to: "" }; render(); window.scrollTo(0, 0); } break;
+      case "mv-cancel": S.ui.mvRep = null; render(); break;
+      case "mv-do": {
+        const m = S.ui.mvRep, to = (document.getElementById("mv-target") || {}).value;
+        if (!S.isAdmin || !m) break;
+        if (!to) { S.ui.mvRep.to = ""; alert("اختاري الوحدة الجديدة أولًا."); break; }
+        if (moveReportToUnit(m.unitId, m.reportId, to)) { S.ui.mvRep = null; render(); }
+        break;
+      }
       case "delete-report": {
         if (!actionAllowed("delete-report")) break;
         const unitId = ds.unitId, reportId = ds.reportId;
