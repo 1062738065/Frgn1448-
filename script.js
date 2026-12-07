@@ -20214,8 +20214,49 @@ function cuMerge(pairs, prev) {
   (pairs || []).forEach((x) => { const r = prev ? cuPrevReport(x.unit, x.report) : x.report; if (!r) return; cuNamesOf(r).forEach((set, u) => { if (!m.has(u)) m.set(u, new Set()); set.forEach((n) => m.get(u).add(n)); }); });
   return m;
 }
+/* b369: لو أسماء وحدة العدّ مسجّلة «بالأرقام» (نمط أرقام): عمود لكل اسم بمنجزه (والمستهدف خلفه فاتح)، ومقارنة بالفترة السابقة لنفس الاسم */
+function cuNumOf(report) {
+  const m = new Map();
+  const progs = (report && report.sections && report.sections.programs && report.sections.programs.data && report.sections.programs.data.programs) || [];
+  progs.forEach((p) => (p.counts || []).forEach((c) => {
+    if (!c || c.nmMode !== "num") return;
+    const u = String(c.unit || "").trim(); if (!u) return;
+    (c.names || []).forEach((n) => { const nm = String((n && n.name) || "").trim(); if (!nm) return; const d = Number(n.d) || 0, t = Number(n.t) || 0; if (!m.has(u)) m.set(u, new Map()); const g = m.get(u); const o = g.get(nm) || { d: 0, t: 0 }; o.d += d; o.t += t; g.set(nm, o); });
+  }));
+  return m;
+}
+function cuNumMerge(pairs, prev) {
+  const m = new Map();
+  (pairs || []).forEach((x) => { const r = prev ? cuPrevReport(x.unit, x.report) : x.report; if (!r) return; cuNumOf(r).forEach((g, u) => { if (!m.has(u)) m.set(u, new Map()); const mg = m.get(u); g.forEach((o, nm) => { const q = mg.get(nm) || { d: 0, t: 0 }; q.d += o.d; q.t += o.t; mg.set(nm, q); }); }); });
+  return m;
+}
+function cuNumChartsHtml(pairs) {
+  const cur = cuNumMerge(pairs, false); if (!cur.size) return "";
+  const prev = cuNumMerge(pairs, true);
+  const A = (n) => arabicDigits(n);
+  let out = "";
+  cur.forEach((g, u) => {
+    const rows = [...g.entries()].map(([nm, o]) => ({ nm, d: o.d, t: o.t, p: prev.has(u) && prev.get(u).has(nm) ? prev.get(u).get(nm).d : null })).sort((a, b) => b.d - a.d);
+    if (!rows.length) return;
+    const max = Math.max(1, ...rows.map((r) => Math.max(r.d, r.t)));
+    const bw = 24, gap = 14, W = Math.max(560, rows.length * (bw + gap) + 30), base = 150, H = 250;
+    let x = W - 15, b = "";
+    rows.forEach((r) => {
+      const h = (v) => Math.max(2, Math.round((v / max) * 120));
+      if (r.t) b += `<rect x="${x - bw}" y="${base - h(r.t)}" width="${bw}" height="${h(r.t)}" rx="6" fill="#efe3e7"/>`;
+      b += `<rect x="${x - bw}" y="${base - h(r.d)}" width="${bw}" height="${h(r.d)}" rx="6" fill="${r.d ? ROSE : "#e6cdd5"}"/>`;
+      b += `<text x="${x - bw / 2}" y="${base - h(Math.max(r.d, r.t)) - 5}" text-anchor="middle" font-size="10.5" fill="#3a2a30">${r.d ? A(r.d) : "×"}${r.t ? `<tspan fill="#8a7279"> / ${A(r.t)}</tspan>` : ""}</text>`;
+      if (r.p != null && r.p !== r.d) b += `<text x="${x - bw / 2}" y="14" text-anchor="middle" font-size="11" fill="${r.d > r.p ? "#1f8a5b" : "#c0392b"}">${r.d > r.p ? "▲" : "▼"}</text>`;
+      b += `<text transform="translate(${x - bw / 2 + 4},${base + 10}) rotate(-60)" text-anchor="end" font-size="11" fill="#3a2a30">${esc(r.nm)}</text>`;
+      x -= bw + gap;
+    });
+    out += `<div style="margin-top:14px;"><div style="text-align:center;font-weight:800;color:${ROSE};font-size:13.5px;">${esc(u)} — المنجز لكل اسم</div><div style="text-align:center;font-size:11px;color:#6f5f66;margin-bottom:4px;">العمود الداكن المنجز، والفاتح خلفه المستهدف${prev.size ? " · ▲▼ مقارنة بالفترة السابقة" : ""}</div><div style="overflow-x:auto;"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${Math.min(W, 900)}px;display:block" role="img" aria-label="${esc(u)} المنجز لكل اسم"><line x1="10" y1="${base}" x2="${W - 10}" y2="${base}" stroke="#e8dde1"/>${b}</svg></div></div>`;
+  });
+  return out;
+}
 function cuNamesBlockHtml(pairs) {
   const cur = cuMerge(pairs, false); if (!cur.size) return "";
+  const numH = cuNumChartsHtml(pairs);
   const prev = cuMerge(pairs, true), hasPrev = prev.size > 0;
   const units = [...cur.keys()];
   const vals = units.map((u) => ({ u, now: cur.get(u).size, prev: prev.has(u) ? prev.get(u).size : (hasPrev ? 0 : null), names: [...cur.get(u)] }));
@@ -20241,7 +20282,7 @@ function cuNamesBlockHtml(pairs) {
   const leg = `<div style="display:flex;gap:14px;justify-content:center;font-size:11.5px;color:#6f5f66;margin:2px 0 4px;"><span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${ROSE};margin-left:5px;vertical-align:-1px"></i>هذه الفترة</span>${hasPrev ? `<span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#e6cdd5;margin-left:5px;vertical-align:-1px"></i>الفترة السابقة</span>` : ""}</div>`;
   const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:640px;display:block;margin:0 auto" role="img" aria-label="وحدات العد المشاركة"><line x1="10" y1="${base}" x2="${W - 10}" y2="${base}" stroke="#e8dde1"/>${bars}</svg>`;
   const lists = vals.map((v) => `<div style="margin-top:8px;font-size:12.5px;line-height:1.9;"><b style="color:${ROSE}">${esc(v.u)} (${A(v.now)}):</b> ${v.names.map(esc).join(" · ")}</div>`).join("");
-  return `<div class="cu-names rpt-avoid-break" style="margin:14px 0;padding:12px 14px;border:1px solid #efe3e7;border-radius:14px;background:#fff;"><div style="text-align:center;font-weight:800;color:${ROSE};font-size:15px;margin-bottom:2px;">وحدات العدّ المشاركة</div><div style="text-align:center;font-size:11.5px;color:#6f5f66;margin-bottom:6px;">عدد ما شارك من كل وحدة عدّ في كل البرامج · كل اسم يُعدّ مرة واحدة</div>${leg}${svg}${lists}</div>`;
+  return `<div class="cu-names rpt-avoid-break" style="margin:14px 0;padding:12px 14px;border:1px solid #efe3e7;border-radius:14px;background:#fff;"><div style="text-align:center;font-weight:800;color:${ROSE};font-size:15px;margin-bottom:2px;">وحدات العدّ المشاركة</div><div style="text-align:center;font-size:11.5px;color:#6f5f66;margin-bottom:6px;">عدد ما شارك من كل وحدة عدّ في كل البرامج · كل اسم يُعدّ مرة واحدة</div>${leg}${svg}${lists}${numH}</div>`;
 }
 function fullReportOrPreviewBody(unit, report, afterPage, opts) {
   opts = opts || {};
