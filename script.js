@@ -853,7 +853,8 @@ function schemaExpandedItemId(arrKey, items) {
 }
 function renderSchemaRepeaterHtml(schema, d) {
   const pfN = (schema.arrayKey === "tools" || schema.arrayKey === "evidenceItems") ? pfName() : "";
-  const items = pfN ? (d[schema.arrayKey] || []).filter((x) => String(x.relatedProgram || "").trim() === pfN) : (d[schema.arrayKey] || []);
+  // b349: تظهر كل العناصر تحت بعض؛ وعناصر البرنامج المركَّز عليه تأتي أولًا (بدل إخفاء الباقي حتى «عرض العام»)
+  const items = pfN ? (() => { const all = d[schema.arrayKey] || []; const mine = (x) => String(x.relatedProgram || "").trim() === pfN || (schema.arrayKey === "tools" && (() => { try { const p = pfProgramsList().find((q) => String(q.name || "").trim() === pfN); return !!(p && toolIsOf(x, p)); } catch (e) { return false; } })()); return all.filter(mine).concat(all.filter((x) => !mine(x))); })() : (d[schema.arrayKey] || []);
   const expandedId = schemaExpandedItemId(schema.arrayKey, items);
   const rows = items.map((item, i) => {
     const isOpen = (items.length === 1 && schema.arrayKey !== "programs") || item.id === expandedId;
@@ -14553,6 +14554,46 @@ function ogDetHtml(r, ln) {
   const open = r.reportId ? `<div style="margin-top:6px;">${pillBtn("فتح التقرير", { variant: "ghost", action: "og-follow-open", data: { rid: r.reportId } })}</div>` : "";
   return `<div style="margin-top:8px;background:#fff;border-radius:8px;padding:6px 10px;">${rows}${open}</div>`;
 }
+
+/* b348: إدخال «المتحقق» داخل بطاقة المؤشر في أدلة تحقق الهدف (يُحفظ في «مؤشرات الأداء») */
+function ogIndFind(rep, ln) {
+  const kpi = ((rep && rep.sections && rep.sections.kpi && rep.sections.kpi.data) || {}).indicators || [];
+  let row = null, def = null;
+  if (ln.kind === "ind") { row = kpi.find((x) => x && x.id === ln.refId) || null; def = row ? findIndicatorDef(row.name) : null; }
+  else if (ln.kind === "inddef") {
+    def = (S.indicatorDefinitions || []).find((x) => x && x.id === ln.refId) || null;
+    row = def ? (kpi.find((r) => r && r.name && ((findIndicatorDef(r.name) || {}).id === def.id || String(r.name).trim() === String(def.name || "").trim())) || null) : null;
+  }
+  return { row, def };
+}
+function ogIndActHtml(rep, ln, lat) {
+  if (ln.kind !== "ind" && ln.kind !== "inddef") return "";
+  const f = ogIndFind(rep, ln); if (!f.row && !f.def) return "";
+  try { indStampRows(rep, S.currentUnitId); } catch (e) { /* تجاهل */ }
+  const view = f.row ? indicatorRowView(f.row) : null;
+  const tgt = view ? view.target : (f.def && f.def.target != null && f.def.target !== "" ? f.def.target : "—");
+  const act = f.row && f.row.actual != null ? f.row.actual : "";
+  const pct = view && view.pct != null ? view.pct + "٪" : "—";
+  return `<div class="ev-act"><div><label>المستهدف</label><b>${esc(tgt)}</b></div><div><label>المتحقق</label><input class="input" inputmode="decimal" data-og-actual="1" ${lat} value="${esc(act)}" placeholder="اكتبي المتحقق"></div><div><label>نسبة التحقق</label><b${view && view.pct != null ? ` style="color:${view.color || "#2e7d5b"}"` : ""}>${esc(pct)}</b></div></div>`;
+}
+function ogSetActual(gid, ogid, lid, v) {
+  const g = findById(getItemList("goals"), gid), og = g && (g.operationalGoals || []).find((x) => x.id === ogid), ln = og && (og.evidenceLinks || []).find((l) => l.id === lid);
+  const rep = getCurrentReportEntry(); if (!ln || !rep) return;
+  const ks = (rep.sections && rep.sections.kpi) || {}, kd = ks.data || {};
+  const inds = (kd.indicators || []).map((r) => ({ ...r }));
+  let row = null;
+  if (ln.kind === "ind") row = inds.find((r) => r && r.id === ln.refId);
+  else if (ln.kind === "inddef") {
+    const def = (S.indicatorDefinitions || []).find((x) => x && x.id === ln.refId); if (!def) return;
+    row = inds.find((r) => r && r.name && ((findIndicatorDef(r.name) || {}).id === def.id || String(r.name).trim() === String(def.name || "").trim()));
+    if (!row) { row = EMPTY_ITEM_FACTORY.indicators(); row.name = def.name; inds.push(row); }
+    ln.kind = "ind"; ln.refId = row.id; ln.refName = def.name;
+  }
+  if (!row) return;
+  row.actual = String(v == null ? "" : v).trim();
+  persistSection("kpi", { ...kd, indicators: inds }, ks.status === "completed" ? "completed" : "draft");
+  autoSaveSchedule(); render();
+}
 function ogLinksHtml(gid, og) {
   const rep = getCurrentReportEntry(); const links = og.evidenceLinks || [];
   const att = `data-gid="${esc(gid)}" data-ogid="${esc(og.id)}"`;
@@ -14564,7 +14605,7 @@ function ogLinksHtml(gid, og) {
       <span class="og-ic" title="${esc(r.kindLabel)}">${ogEvIcon(r.kindLabel)}</span>
       <div style="flex:1;min-width:170px;"><div style="font-size:12.5px;font-weight:700;">${ogTitleHtml(r, lat, ln)}${r.gone ? " — مرجع محذوف من قسمه" : ""}</div><div style="font-size:11px;color:${SUBTLE};">${esc(r.kindLabel)}${r.sub ? " · " + esc(r.sub) : ""}</div></div>
       ${r.badge ? `<span style="font-size:11px;font-weight:800;color:${r.color || SUBTLE};">${esc(r.badge)}</span>` : ""}${del}</div>
-      ${ogDetHtml(r, ln)}</div>`; }).join("");
+      ${r.gone ? "" : ogIndActHtml(rep, ln, lat)}${ogDetHtml(r, ln)}</div>`; }).join("");
   return rows ? `<div style="margin-top:6px;">${rows}</div>` : "";
 }
 function goalSimHintHtml(g) {
@@ -16114,7 +16155,16 @@ function ogAutoInfo(report, og, unitId) {
   try { indStampRows(report, unitId); } catch (e) { /* تجاهل */ }
   const vals = [], seen = new Set(); let tot = 0;
   const take = (row) => { if (!row || seen.has(row.id)) return; seen.add(row.id); tot++; const v = indicatorRowView(row).pct; if (v != null) vals.push(Math.max(0, Math.min(100, v))); };
-  (og.evidenceLinks || []).forEach((ln) => { if (ln && ln.kind === "ind") take(kpi.find((x) => x && x.id === ln.refId)); });
+  (og.evidenceLinks || []).forEach((ln) => {
+    if (!ln) return;
+    if (ln.kind === "ind") take(kpi.find((x) => x && x.id === ln.refId));
+    else if (ln.kind === "inddef") {
+      // b346: مؤشر مربوط من تعريفات المؤشرات: نبحث عن صفه في «مؤشرات الأداء» بنفس التعريف أو الاسم، وإلا يُعدّ مرتبطًا بلا إنجاز
+      const def = (S.indicatorDefinitions || []).find((x) => x && x.id === ln.refId);
+      const row = def && kpi.find((r) => r && r.name && ((findIndicatorDef(r.name) || {}).id === def.id || String(r.name).trim() === String(def.name || "").trim()));
+      if (row) take(row); else if (!seen.has("def:" + ln.refId)) { seen.add("def:" + ln.refId); tot++; }
+    }
+  });
   // ربط تلقائي: المؤشرات التي ربطتِها بهذا الهدف من قسم «مؤشرات الأداء» تدخل في حسابه دون إضافتها شاهدًا
   const defIds = ((S.goalsDefinitions && S.goalsDefinitions.operational) || []).filter((x) => String(x.name || "").trim() === String(og.name || "").trim()).map((x) => x.id);
   if (defIds.length) kpi.forEach((row) => { if (row && (row.goalIds || []).some((id) => defIds.indexOf(id) !== -1)) take(row); });
@@ -16696,8 +16746,28 @@ function svParseDate(v) {
   }
   return "";
 }
+/* b350: جدول ملخّص جاهز (عمود «السؤال/البند…» وعمود «النسبة/المتوسط…») بدل إجابات المستجيبات */
+function svSummaryTable(rows) {
+  if (!rows || rows.length < 2) return null;
+  const head = rows[0].map((h) => String(h || "").trim());
+  const qCol = head.findIndex((h) => /^(السؤال|الأسئلة|البند|البنود|المحور|المحاور|العبارة|الفقرة|المؤشر|المعيار|العنصر)/.test(h));
+  const vCol = head.findIndex((h, j) => j !== qCol && /(النسبة|نسبة|المتوسط|النتيجة|الدرجة|%|٪)/.test(h));
+  if (qCol < 0 || vCol < 0) return null;
+  const toNum = (v) => { const s = svLatin(v).replace(/[%٪\s]/g, "").replace(/,/g, "."); return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN; };
+  const data = rows.slice(1).map((r) => ({ t: String(r[qCol] == null ? "" : r[qCol]).trim(), v: toNum(r[vCol]) })).filter((x) => x.t && !isNaN(x.v));
+  if (data.length < 2) return null;
+  const mx = Math.max(...data.map((x) => x.v));
+  const k = mx <= 1 ? 100 : 1; // نسب كسرية (٠٫٨٥) تتحول إلى ٪
+  const qs = data.map((x, i) => {
+    const pct = Math.max(0, Math.min(100, x.v * k)), avg = pct / 20, lv = Math.min(5, Math.max(1, Math.round(avg))) - 1;
+    const dist = Array(5).fill(0); dist[lv] = 1;
+    return { i, t: x.t, k: "s", max: 5, avg, dist, n: 1, fromSummary: true };
+  });
+  return { v: 1, n: 0, summary: true, from: "", to: "", qs, admins: [], adminQ: "", daily: [], at: Date.now() };
+}
 function svAnalyze(rows) {
   if (!rows || rows.length < 2) return null;
+  const sm = svSummaryTable(rows); if (sm) return sm;
   const head = rows[0].map((h) => String(h || "").trim());
   const data = rows.slice(1).filter((r) => r.some((x) => String(x).trim() !== ""));
   const n = data.length; if (!n) return null;
@@ -16807,6 +16877,9 @@ function svFillResult(t) {
   } catch (e) {}
 }
 function svApplyToTool(t, a) {
+  if (a && a.summary) { // b350: جدول ملخّص — لا يغيّر عدد المستجيبات ولا العينة
+    t.analysis = a; if (!t.mainSource) t.mainSource = "all"; svFillResult(t); return;
+  }
   t.analysis = a;
   t.respondentsCount = String(a.n);
   const keepSample = Number(t.sampleSize) > 0 && !(t.autoFields && t.autoFields.sampleSize); // العينة المستهدفة المُدخلة يدويًا لا تُستبدل
@@ -17035,7 +17108,7 @@ function svToolBlockHtml(t) {
   const KN = { s: "تقييم رقمي", c: "اختيارات", t: "نص" };
   const pend = pd ? `<div style="margin-top:12px;padding:12px;border-radius:12px;border:1.5px dashed ${ROSE};background:${GRAY_BG};">
       <div style="font-size:13px;font-weight:800;margin-bottom:6px;">معاينة قبل الحفظ <span class="hint" style="font-weight:600;">— لم يُكتب شيء في الأداة بعد</span></div>
-      <div style="font-size:12.5px;line-height:1.9;">عدد المستجيبات: <b>${svAr(pd.an.n)}</b>${pd.an.from ? ` · الفترة: ${svD(pd.an.from)}${pd.an.to && pd.an.to !== pd.an.from ? " ← " + svD(pd.an.to) : ""}` : " · لم يُتعرَّف على عمود التاريخ"}</div>
+      <div style="font-size:12.5px;line-height:1.9;">${pd.an.summary ? `جدول ملخّص جاهز: <b>${svAr(pd.an.qs.length)}</b> بندًا بنسبها — عدد المستجيبات يبقى كما أدخلتِه` : `عدد المستجيبات: <b>${svAr(pd.an.n)}</b>`}${pd.an.from ? ` · الفترة: ${svD(pd.an.from)}${pd.an.to && pd.an.to !== pd.an.from ? " ← " + svD(pd.an.to) : ""}` : " · لم يُتعرَّف على عمود التاريخ"}</div>
       ${pd.blank || pd.dup ? `<div class="hint" style="color:${DANGER};font-weight:700;">تنظيف: حُذف ${pd.blank} صف فارغ و${pd.dup} صف مكرر بالكامل من أصل ${pd.total} صفًا.</div>` : `<div class="hint" style="color:${GREEN};font-weight:700;">لا صفوف فارغة أو مكررة.</div>`}
       <div style="font-size:12px;margin-top:6px;font-weight:700;">الأعمدة المتعرف عليها (${pd.an.qs.length}):</div>
       <ul style="margin:4px 18px 8px 0;padding:0;font-size:12px;line-height:1.8;">${pd.an.qs.slice(0, 12).map((q) => `<li>${esc(q.t)} <span class="hint">— ${KN[q.k] || ""}</span></li>`).join("")}${pd.an.qs.length > 12 ? `<li class="hint">… و${pd.an.qs.length - 12} أعمدة أخرى</li>` : ""}</ul>
@@ -20550,6 +20623,7 @@ function attachFormListeners() {
     }
     if (el.dataset && el.dataset.indPnew) { const [did_, uid2, f] = el.dataset.indPnew.split("|"), kk = did_ + "|" + uid2; (S.ui.indTgNew || (S.ui.indTgNew = {}))[kk] = { ...((S.ui.indTgNew || {})[kk] || {}), [f]: el.value }; return; }
     if (el.dataset && el.dataset.indCalcFactor) { const id_ = el.dataset.indCalcFactor, v = Number(el.value) > 0 ? Number(el.value) : 100; saveSiteTheme((th) => { const m = { ...((th || {}).indCalc || {}) }; m[id_] = { ...(m[id_] || { on: true }), factor: v }; return { indCalc: m }; }); return; }
+    if (el.dataset && el.dataset.ogActual !== undefined) { ogSetActual(el.dataset.gid, el.dataset.ogid, el.dataset.lid, el.value); return; }
     if (el.dataset && el.dataset.ogUself) {
       if (S.isAdmin || String(el.dataset.ogUself.split("|")[1]) !== String(S.currentUnitId)) return; const [gid_, uid2] = el.dataset.ogUself.split("|"); const v = el.value === "" ? "" : Math.max(0, Math.min(100, Number(el.value) || 0));
       saveSiteTheme((th) => { const all = ogFreeze({ ...((th || {}).ogUnitTargets || {}) }, gid_, [uid2]); const m = { ...(all[gid_] || {}) }; const cur = ogUT(gid_, uid2); const o = { d: v === "" ? null : v, y: (m[uid2] && m[uid2].y) || cur.y, t: (m[uid2] && m[uid2].t) || cur.t }; if (o.d == null && !Object.keys(o.y).length && !Object.keys(o.t).length) delete m[uid2]; else m[uid2] = (o.d != null && !Object.keys(o.y).length && !Object.keys(o.t).length) ? o.d : o; if (Object.keys(m).length) all[gid_] = m; else delete all[gid_]; return { ogUnitTargets: all }; }); return;
