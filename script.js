@@ -7375,7 +7375,13 @@ function migrateSelfReportsToTree() {
     if (!owner || olSelfHolderLevel(owner.id) || add.some((x) => x.parentId === owner.id)) return;
     add.push({ id: uid("lvl"), name: "تقرير " + owner.name, type: OL_SELF_TYPE, parentId: owner.id, linkKind: "unit", linkId: u.id, loginId: "", password: "", roleId: "", status: "active", order: 9999, createdAt: Date.now() });
   });
-  if (add.length) saveOrgLevels([...lv, ...add]);
+  if (add.length) { saveOrgLevels([...lv, ...add]); return; }
+  let ren = false;
+  act.filter((l) => olIsHiddenLevel(l) && l.linkKind === "unit").forEach((l) => {
+    const u = S.units.find((x) => x.id === l.linkId), own = act.find((x) => x.id === l.parentId);
+    if (u && own && /\(ذاتي\)/.test(u.name || "")) { u.name = "تقرير " + own.name; ren = true; }
+  });
+  if (ren) dataStore.saveUnits(S.units);
 }
 function olChildren(parentId, withHidden) {
   return olActive().filter((l) => (l.parentId || "") === (parentId || "") && (withHidden || !olIsHiddenLevel(l))).sort((a, b) => (a.order - b.order) || (a.createdAt - b.createdAt));
@@ -11655,7 +11661,7 @@ function ensureSelfReportUnit(kind, scopeId) {
   if (u) return u;
   const owner = kind === "office" ? (S.offices || []).find((o) => o.id === scopeId) : S.departments.find((d) => d.id === scopeId);
   u = {
-    id: uid("unit"), name: owner ? `تقرير ${owner.name} (ذاتي)` : "تقرير ذاتي",
+    id: uid("unit"), name: owner ? `تقرير ${owner.name}` : "تقرير القسم",
     role: "self_report", status: "active", createdAt: Date.now(),
     ...(kind === "office" ? { officeId: scopeId } : { departmentId: scopeId }),
   };
@@ -13876,7 +13882,7 @@ function renderUnitReportsHub() {
 
   return `
   <div class="page-wrap"><div class="page-inner">
-    ${topBarHtml({ title: "نظام توثيق الأداء", subtitle: (unitParentName(unit) ? `${unit.name} — ${unitParentName(unit)}` : unit.name),
+    ${topBarHtml({ title: "نظام توثيق الأداء", subtitle: (unit.role !== "self_report" && unitParentName(unit) ? `${unit.name} — ${unitParentName(unit)}` : String(unit.name || "").replace(/\s*\(ذاتي\)/, "")),
       backAction: S.isAdmin && S.adminPreviewOrigin ? "nav-to" : S.isAdmin ? "nav-back-admin" : S.isDepartmentUser ? "nav-back-department" : "",
       backData: S.isAdmin && S.adminPreviewOrigin ? { view: S.adminPreviewOrigin } : undefined,
       // زر "إنشاء تقرير" هنا بالصفحة نفسها، مو بالشريط الجانبي فقط — يحتاج
@@ -15823,7 +15829,7 @@ function renderUnitAllReportsPage() {
 
   return `
   <div class="page-wrap"><div class="page-inner">
-    ${topBarHtml({ title: "جميع التقارير", subtitle: (unitParentName(unit) ? `${unit.name} — ${unitParentName(unit)}` : unit.name), backAction: "nav-to", backData: { view: "unit-dashboard" } })}
+    ${topBarHtml({ title: "جميع التقارير", subtitle: (unit.role !== "self_report" && unitParentName(unit) ? `${unit.name} — ${unitParentName(unit)}` : String(unit.name || "").replace(/\s*\(ذاتي\)/, "")), backAction: "nav-to", backData: { view: "unit-dashboard" } })}
     <div class="card" style="margin-bottom:16px;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <select class="input" style="flex:1;min-width:110px;" data-action="filter-unit-all-reports-year"><option value="">السنة: الكل</option>${yearOptions.map((y) => `<option value="${esc(y)}" ${yearFilter === y ? "selected" : ""}>${esc(y)}</option>`).join("")}</select>
