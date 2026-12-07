@@ -822,6 +822,7 @@ function renderSchemaFieldsHtml(fields, arrKey, itemId, item, d, subArrKey, subI
       i += 1; continue;
     }
     if (arrKey === "comparisons" && !subArrKey && f.cmpInline) { i += 1; continue; }
+    if (arrKey === "comparisons" && !subArrKey && f.id === "changeReason") html += cmpStepHd(4, "سبب التغيّر", "");
     if (arrKey === "comparisons" && !subArrKey && f.id === "topic") {
       html += subhead + cmpPickBlockHtml(item) + renderSchemaFieldHtml(f, arrKey, itemId, item[f.id], undefined, item, subArrKey, subItemId);
       i += 1; continue;
@@ -11700,11 +11701,11 @@ function statsCmpCardHtml(units, kind, bare) {
     try { const d = (r.sections.stats || {}).data; if (d) h += statsReportHtml(d); } catch (e) {}
     try {
       const cm = (((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => { let se = []; try { se = cmpSeriesOf(u, r, it); } catch (e) {} return { ...it, series: se }; });
-      h += cmpSeriesHtml(cm);
+      h += cmpSeriesHtml(cm, { dash: true });
     } catch (e) {}
     if (!h) return; n++;
     try { const sd1 = (r.sections.stats || {}).data; ((sd1 && sd1.statTables) || []).forEach((tb) => { ent.push({ k: u.id + "|s|" + tb.id, un: u.name, uid: u.id, t: tb.title || "جدول", h: statsReportHtml({ ...sd1, statTables: [tb] }) }); }); } catch (e) {}
-    try { ((((r.sections.analysis || {}).data || {}).comparisons) || []).forEach((it) => { let se = []; try { se = cmpSeriesOf(u, r, it); } catch (e2) {} ent.push({ k: u.id + "|c|" + (it.id || it.topic), un: u.name, uid: u.id, t: it.topic || "مقارنة", h: cmpSeriesHtml([{ ...it, series: se }]) }); }); } catch (e) {}
+    try { ((((r.sections.analysis || {}).data || {}).comparisons) || []).forEach((it) => { let se = []; try { se = cmpSeriesOf(u, r, it); } catch (e2) {} ent.push({ k: u.id + "|c|" + (it.id || it.topic), un: u.name, uid: u.id, t: it.topic || "مقارنة", h: cmpSeriesHtml([{ ...it, series: se }], { dash: true }) }); }); } catch (e) {}
     try { const sd0 = (r.sections.stats || {}).data; ((sd0 && sd0.statTables) || []).forEach((tb) => { nT++; pMax = Math.max(pMax, (tb.pers || []).length || 2); }); nC += (((r.sections.analysis || {}).data || {}).comparisons || []).length; } catch (e) {}
     out += `<details ${list.length === 1 || n === 1 ? "open" : ""} style="margin:0 0 10px;border:1px solid ${BORDER};border-radius:14px;padding:6px 12px;background:#fff"><summary style="cursor:pointer;font-weight:800;color:${ROSE};padding:6px 0">${esc(u.name || "")}</summary><div class="rpt-wrap" style="padding:4px 0 8px">${h}</div></details>`;
   });
@@ -12464,17 +12465,46 @@ function cmpSeriesOf(unit, entry, item) {
   sys.forEach((x) => out.push(x));
   return out.slice(-cnt);
 }
-function cmpSeriesHtml(items) {
+function cmpHasSeries(it) { return !!it && Array.isArray(it.series) && it.series.filter((x) => x && x.v != null && isFinite(x.v)).length >= 2; }
+/* b341: المقارنة بالفترة السابقة — عنوان في الوسط، رسم أعمدة بالأرقام والحكم داخله، وجدول النسبة والتغير (للتقرير فقط)، ومربع سبب التغير */
+function cmpBarsSvg(se, it, pc) {
+  const f = (v) => indFmtV(v) + pc, n = se.length, W = 560, base = 200, top = 108, left = 50, right = 530;
+  const mx = Math.max(1, ...se.map((x) => x.v)), bw = Math.min(72, Math.floor((right - left) / n * 0.55)), step = (right - left) / n;
+  const hh = (v) => Math.max(4, (base - top) * (v / mx));
+  let g = `<g stroke="#eadde2" stroke-width="1"><line x1="${left - 10}" x2="${right + 10}" y1="${base}" y2="${base}"/></g>`;
+  const cx = (i) => left + step * i + step / 2;
+  se.forEach((x, i) => {
+    const h = hh(x.v), last = i === n - 1;
+    g += `<rect x="${cx(i) - bw / 2}" y="${base - h}" width="${bw}" height="${h}" rx="14" fill="${last ? "#6b2337" : "#c9a2ad"}"/><text x="${cx(i)}" y="${base - h - 8}" text-anchor="middle" font-size="14" font-weight="800" fill="#6b2337">${esc(f(x.v))}</text><text x="${cx(i)}" y="${base + 20}" text-anchor="middle" font-size="12" fill="#2b1a20">${esc(String(x.label))}</text>`;
+  });
+  const a = se[n - 2].v, b = se[n - 1].v, dd = Math.round((b - a) * 100) / 100, pp = a ? Math.round(Math.abs(dd) / Math.abs(a) * 100) : null;
+  const j = ["تحسن", "ثابت", "تراجع"].indexOf(it.judgment) !== -1 ? it.judgment : (dd > 0 ? "تحسن" : dd < 0 ? "تراجع" : "ثابت");
+  const col = j === "تحسن" ? "#1f8a5b" : j === "تراجع" ? "#c0392b" : "#8a7279", bg = j === "تحسن" ? "#e8f4ee" : j === "تراجع" ? "#fbe9e7" : "#f3eeee", bd = j === "تحسن" ? "#b9dccb" : j === "تراجع" ? "#f0c4be" : "#e0d4d4";
+  const arrow = dd > 0 ? "▲" : dd < 0 ? "▼" : "=";
+  const l1 = dd === 0 ? "ثبات" : `${arrow} ${j === "تحسن" ? "تحسّن" : j === "تراجع" ? "تراجع" : "تغيّر"}: ${indFmtV(Math.abs(dd))}${pc ? " نقطة" : ""}`;
+  const l2 = dd !== 0 && pp != null ? `(${dd > 0 ? "زيادة" : "انخفاض"} ${pp}٪ عن السابق)` : "";
+  const pw = 196, px = W / 2 - pw / 2;
+  g += `<g><rect x="${px}" y="8" width="${pw}" height="${l2 ? 40 : 28}" rx="16" fill="${bg}" stroke="${bd}"/><text x="${W / 2}" y="${l2 ? 25 : 27 - 8}" text-anchor="middle" font-size="13" font-weight="800" fill="${col}">${esc(l1)}</text>${l2 ? `<text x="${W / 2}" y="41" text-anchor="middle" font-size="11" fill="${col}">${esc(l2)}</text>` : ""}</g>`;
+  if (n >= 2) {
+    const x1 = cx(n - 2), x2 = cx(n - 1), y1 = base - hh(se[n - 2].v) - 30, y2 = base - hh(b) - 30, ym = Math.max(60, Math.min(y1, y2) - 12);
+    g += `<path d="M${x1} ${y1} C ${x1 + (x2 - x1) * 0.3} ${ym}, ${x1 + (x2 - x1) * 0.7} ${ym}, ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="5 4"/><polygon points="${x2},${y2 + 2} ${x2 - 8},${y2 - 8} ${x2 + 3},${y2 - 9}" fill="${col}"/>`;
+  }
+  return `<svg viewBox="0 0 ${W} 236" style="width:100%;height:auto;display:block" role="img" aria-label="${esc(it.topic || "مقارنة")}">${g}</svg>`;
+}
+function cmpSeriesHtml(items, opts) {
+  opts = opts || {};
   let out = "";
   (items || []).forEach((it) => {
     const se = (Array.isArray(it.series) ? it.series : []).filter((x) => x && x.v != null && isFinite(x.v));
     if (se.length < 2) return;
     const pc = it.valKind === "الرقم المتحقق" ? "" : "٪", f = (v) => indFmtV(v) + pc;
-    const th = "", td = "";
-    const chg = se.map((x, i) => { if (!i) return "—"; const a = se[i - 1].v, b = x.v, dd = Math.round((b - a) * 100) / 100, pp = a ? Math.round((b - a) / Math.abs(a) * 100) : null; return dd === 0 ? `<span style="color:#8a7279">= ثبات</span>` : `<b style="color:${dd > 0 ? "#1f8a5b" : "#c0392b"}">${dd > 0 ? "▲" : "▼"} ${indFmtV(Math.abs(dd))}${pc}${pp != null ? ` (${Math.abs(pp)}٪)` : ""}</b>`; });
-    const tbl = `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="width:20%"></th>${se.map((x) => `<th style="${th}">${esc(x.label)}</th>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">${it.valKind === "الرقم المتحقق" ? "الرقم" : "النسبة"}</td>${se.map((x, i) => `<td style="${td};font-weight:800${i === se.length - 1 ? ";background:#f9ecf0" : ""}">${f(x.v)}</td>`).join("")}</tr><tr><td style="${td};font-weight:700;background:#fdf8f5;text-align:right">التغير عن السابق</td>${chg.map((c) => `<td style="${td}">${c}</td>`).join("")}</tr></table></div>`;
-    const nm = se.map((x) => String(x.label)), m = {}; se.forEach((x) => { m[String(x.label)] = { v: x.v }; });
-    out += `<div class="prs-avoid-break" style="margin:10px 0"><div style="font-weight:800;font-size:13px;color:#6b2337;margin-bottom:4px">${esc(it.topic || it.topicRef || "مقارنة")}</div>${tbl}${stBarsSvg(nm, [{ label: it.topic || "", map: m }])}</div>`;
+    const chg = se.map((x, i) => { if (!i) return "—"; const a = se[i - 1].v, b = x.v, dd = Math.round((b - a) * 100) / 100, pp = a ? Math.round(Math.abs(b - a) / Math.abs(a) * 100) : null; return dd === 0 ? `<span style="color:#8a7279">= ثبات</span>` : `<b style="color:${dd > 0 ? "#1f8a5b" : "#c0392b"}">${dd > 0 ? "▲" : "▼"} ${indFmtV(Math.abs(dd))}${pc ? " نقطة" : ""}${pp != null ? ` (${dd > 0 ? "زيادة" : "انخفاض"} ${pp}٪)` : ""}</b>`; });
+    const tbl = opts.dash ? "" : `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="width:20%"></th>${se.map((x) => `<th>${esc(x.label)}</th>`).join("")}</tr><tr><td style="font-weight:700;background:#fdf8f5;text-align:right">${it.valKind === "الرقم المتحقق" ? "الرقم" : "النسبة"}</td>${se.map((x) => `<td style="font-weight:800">${esc(f(x.v))}</td>`).join("")}</tr><tr><td style="font-weight:700;background:#fdf8f5;text-align:right">التغير عن السابق</td>${chg.map((c) => `<td>${c}</td>`).join("")}</tr></table></div>`;
+    const why = String(it.changeReason || "").trim();
+    const whyBox = why ? `<div style="border:1px solid #ecd3da;background:#fbf3f6;border-radius:12px;padding:8px 12px;font-size:12.5px;margin-top:8px"><b style="color:#6b2337">سبب التغيّر:</b> ${esc(why)}</div>` : "";
+    const chart = cmpBarsSvg(se, it, pc);
+    const body = opts.dash && why ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><div style="flex:3 1 280px;min-width:0">${chart}</div><div style="flex:1 1 150px;border:1px solid #ecd3da;background:#fbf3f6;border-radius:12px;padding:8px 12px;font-size:12.5px"><b style="color:#6b2337;display:block;margin-bottom:2px">سبب التغيّر</b>${esc(why)}</div></div>` : chart + tbl + whyBox;
+    out += `<div class="prs-avoid-break" style="margin:10px 0"><div style="font-weight:800;font-size:14px;color:#6b2337;text-align:center">${esc(it.topic || it.topicRef || "مقارنة")}</div><div style="text-align:center;font-size:11.5px;color:#8a7279;margin-bottom:2px">المقارنة بالفترة السابقة</div>${body}</div>`;
   });
   return out;
 }
@@ -12514,24 +12544,27 @@ function cmpSummary(res) {
   const seq = res.vals.filter((x) => x.v && x.v.p != null).map((x) => x.label + ": " + x.v.p + "٪").join(" ← "), d = ps[ps.length - 1] - ps[0];
   return { text: "نسبة التحقق " + seq + (d > 0 ? " (ارتفاع " + d + " نقطة)" : d < 0 ? " (انخفاض " + Math.abs(d) + " نقطة)" : " (ثبات)"), judgment: d > 0 ? "تحسن" : d < 0 ? "تراجع" : "ثابت" };
 }
+function cmpStepHd(n, t, h) { return `<div style="display:flex;gap:8px;align-items:center;margin:16px 0 4px"><span style="flex:none;width:24px;height:24px;border-radius:50%;background:#6b2337;color:#fff;display:grid;place-items:center;font-weight:800;font-size:12.5px">${arabicDigits(n)}</span><b style="font-size:14px;color:#6b2337">${t}</b></div>${h ? `<div class="hint" style="margin:0 0 8px">${h}</div>` : ""}`; }
 function cmpPickBlockHtml(item) {
   const entry = typeof getCurrentReportEntry === "function" ? getCurrentReportEntry() : null;
   const unit = (S.units || []).find((u) => u.id === S.currentUnitId) || (entry ? (S.units || []).find((u) => u.id === entry.unitId) : null);
   const kind = item.topicKind || "نص حر", names = [...new Set(cmpRefNames(entry, kind))].filter(Boolean);
-  let h = `<div class="field"><label class="field-label">نوع الموضوع</label>${sel("comparisons", item.id, "topicKind", kind, CMP_KINDS, "نص حر")}</div>`;
+  let h = cmpStepHd(1, "ماذا تريدين مقارنته؟", "اختاري هدفًا أو مؤشرًا أو برنامجًا ليُسحب من تقاريرك السابقة، أو «نص حر» واكتبي بنفسك.") + `<div class="field"><label class="field-label">نوع الموضوع</label>${sel("comparisons", item.id, "topicKind", kind, CMP_KINDS, "نص حر")}</div>`;
   if (kind !== "نص حر") {
     h += `<div class="field"><label class="field-label">${kind === "مؤشر" ? "المؤشر" : kind === "هدف" ? "الهدف التشغيلي" : kind === "برنامج" ? "البرنامج" : "أداة القياس"}</label>${sel("comparisons", item.id, "topicRef", item.topicRef || "", names, "اختاري من المسجّل")}</div>`;
   } else h += `<div class="hint" style="margin:-6px 0 12px">اكتبي الموضوع بحرية وأضيفي فتراتك بنفسك، أو اختاري نوعًا ليُسحب من التقارير تلقائيًا.</div>`;
   const sch = ((SECTION_FIELD_SCHEMAS.analysisComparisons || {}).fields || []), fd = (id) => sch.find((f) => f.id === id);
   const fm = fd("cmpMode"), fc = fd("cmpCount"), fv = fd("valKind");
+  h += cmpStepHd(2, "الفترات التي تقارنين بينها", "ما يُسحب من التقارير يظهر بعلامة «من التقرير»، وتقدرين تضيفين فترات يدويًا. تحتاجين فترتين على الأقل ليظهر الرسم.");
   if (fm || fc) h += `<div class="row-flex">${fm ? `<div class="field"><label class="field-label">${esc(fm.label)}</label>${sel("comparisons", item.id, "cmpMode", item.cmpMode || "", fm.options || ["فصول", "أعوام"], "حسب إعداد الوحدة")}</div>` : ""}${fc ? `<div class="field"><label class="field-label">${esc(fc.label)}</label>${sel("comparisons", item.id, "cmpCount", item.cmpCount || "٣", fc.options || ["٢", "٣", "٤", "٥", "٦"], "٣")}</div>` : ""}</div>`;
   if (kind !== "نص حر" && fv) h += `<div class="field"><label class="field-label">${esc(fv.label)}</label>${sel("comparisons", item.id, "valKind", item.valKind || "نسبة التحقق", fv.options || CMP_VALK, "نسبة التحقق")}</div>`;
   let se = []; try { se = cmpSeriesOf(unit, entry, item); } catch (e) {}
   item.series = se.map((x) => ({ label: x.label, v: x.v, src: x.src }));
   h += cmpPvPeriodsHtml(item, se);
   const sm = cmpSummary2(se, item);
+  h += cmpStepHd(3, "النتيجة والحكم", "تُحسب من الأرقام، وتقدرين تغيّرين الحكم.");
   if (sm) {
-    h += `<div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:8px 12px;margin:0 0 10px">${esc(sm.text)}</div><button type="button" class="pill-btn pill-ghost" data-action="cmp-fill" data-id="${esc(item.id)}">تعبئة النتيجة والحكم تلقائيًا</button>`;
+    h += `<div style="background:#e8f4ee;border:1px solid #b9dccb;color:#1f6f4a;font-weight:800;border-radius:12px;padding:8px 12px;margin:0 0 10px;font-size:13px">${esc(sm.text)}</div><button type="button" class="pill-btn pill-ghost" data-action="cmp-fill" data-id="${esc(item.id)}">تعبئة النتيجة والحكم تلقائيًا</button>`;
   } else if (kind !== "نص حر" && item.topicRef) h += `<div class="hint">لا توجد بيانات كافية لهذا العنصر في الفترات المختارة. أضيفي فترة سابقة أعلاه.</div>`;
   return h;
 }
@@ -17066,22 +17099,26 @@ async function svRunRead(id, mode, file) {
 }
 // b337: يعبّي بطاقة تحليل العمل أو البرنامج المرتبط بالأداة من نتائجها (الحقول الفارغة أو المعبّأة تلقائيًا فقط)
 function svPushToProgramAnalysis(t) {
-  if (!t || !t.programId) return "";
+  if (!t) return "";
+  const progs = rptProgramList().filter((p) => toolIsOf(t, p)); // الربط من حقل الأداة «الجهة أو البرنامج المرتبط بها»
+  if (!progs.length) return "";
   const o = svTexts(t); if (!o) return "";
   const rep = getCurrentReportEntry(); if (!rep) return "";
   const sec = (rep.sections && rep.sections.analysis) || {};
   const data = JSON.parse(JSON.stringify(sec.data || {}));
   data.programAnalyses = Array.isArray(data.programAnalyses) ? data.programAnalyses : [];
-  let a = data.programAnalyses.find((x) => x && x.programId === t.programId);
-  if (!a) { a = EMPTY_ITEM_FACTORY.programAnalyses(); a.programId = t.programId; data.programAnalyses.push(a); }
-  a.__auto = a.__auto || {};
-  ["positiveResult", "positiveEvidence", "positiveInterpretation", "improvementResult", "improvementGapSize", "improvementWeaknessLocation", "improvementCauses", "improvementAction"].forEach((k) => {
-    const v = o[k]; if (v == null || v === "") return;
-    if (!String(a[k] || "").trim() || a.__auto[k]) { a[k] = v; a.__auto[k] = 1; }
+  progs.forEach((pr) => {
+    const key = pr.id || ("n:" + String(pr.name).trim());
+    let a = data.programAnalyses.find((x) => x && x.programId === key);
+    if (!a) { a = EMPTY_ITEM_FACTORY.programAnalyses(); a.programId = key; data.programAnalyses.push(a); }
+    a.__auto = a.__auto || {};
+    ["positiveResult", "positiveEvidence", "positiveInterpretation", "improvementResult", "improvementGapSize", "improvementWeaknessLocation", "improvementCauses", "improvementAction"].forEach((k) => {
+      const v = o[k]; if (v == null || v === "") return;
+      if (!String(a[k] || "").trim() || a.__auto[k]) { a[k] = v; a.__auto[k] = 1; }
+    });
   });
   persistSection("analysis", data, (sec.status === "completed") ? "completed" : "draft");
-  const p = rptProgramList().find((x) => (x.id || ("n:" + String(x.name).trim())) === t.programId);
-  return ` وعُبّئ تحليل «${p ? String(p.name).trim() : "البرنامج"}» في قسم تحليل النتائج.`;
+  return " وعُبّئ تحليل «" + progs.map((x) => String(x.name).trim()).join("، ") + "» في قسم تحليل النتائج.";
 }
 function svAction(action, ds) {
   if (action === "sv-confirm") { const pd = (S.ui.svPending || {})[ds.id], cur = svFindTool(ds.id); if (pd && cur) { svApplyToTool(cur, pd.an); let extra = ""; try { extra = svPushToProgramAnalysis(cur); } catch (e) { extra = ""; } svSetMsg(ds.id, `اعتُمدت ${pd.an.n} إجابة وعُبّئ عدد المستجيبات والتاريخ والجودة.` + extra, "ok"); autoSaveSchedule(); } if (S.ui.svPending) S.ui.svPending[ds.id] = null; render(); return true; }
@@ -17184,7 +17221,6 @@ function toolsSectionHtml(d) {
       ${fieldWrapH("رابط نسخة الأداة", "رابط نموذج الأداة نفسه",  inp("tools", t.id, "toolLink", t.toolLink, "https://..."))}
       ${fieldWrapH("رابط نتائجها", "رابط جدول الردود",  inp("tools", t.id, "resultsLink", t.resultsLink, "https://..."))}
       ${(() => { const bz = S.ui.svBusy && S.ui.svBusy[t.id]; return `<div style="margin:-4px 0 12px"><button type="button" class="pill-btn pill-primary" data-action="sv-read-link" data-id="${esc(t.id)}" ${bz ? "disabled" : ""}>${bz === "link" ? "جارٍ القراءة…" : "قراءة وتحليل من الرابط"}</button></div>`; })()}
-      ${(() => { const progs = rptProgramList(), k = (p) => p.id || ("n:" + String(p.name).trim()); return fieldWrap("العمل أو البرنامج المرتبط (اختياري)", `<select class="input" ${bindAttrs("tools", t.id, "programId")}><option value="">بدون ربط</option>${progs.map((p) => `<option value="${esc(k(p))}" ${t.programId === k(p) ? "selected" : ""}>${esc(String(p.name).trim())}</option>`).join("")}</select><div class="hint">عند اعتماد نتائج الأداة تُعبَّأ بطاقة تحليل هذا العمل أو البرنامج تلقائيًا في قسم «تحليل النتائج».</div>`); })()}
       ${svToolBlockHtml(t)}
       ${svResultBlockHtml(t)}
       <div class="subhead">جودة نتائج الأداة</div>
@@ -17225,8 +17261,9 @@ function programAnalysesFormHtml(d) {
     const h = head(a.id, `تحليل ${n}${pn ? " — " + esc(pn) : ""}`, removeBtn("programAnalyses", a.id));
     return `<div class="repeat-item">${h}${isOpen ? body("programAnalyses", a.id, a, true) : ""}</div>`;
   }).join("");
-  return `<div class="subhead">تحليل النتائج</div><div class="hint" style="margin:0 0 8px">أضيفي تحليلًا عامًا للوحدة، أو تحليلًا لعمل أو برنامج بعينه فيظهر داخل بطاقته في التقرير.</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">${hasGen ? "" : pillBtn("إضافة تحليل عام", { variant: "ghost", icon: iconPlus(15, ROSE), action: "an-add", data: { k: "general" } })}${pillBtn("إضافة تحليل لعمل أو برنامج", { variant: "ghost", icon: iconPlus(15, ROSE), action: "an-add", data: { k: "program" } })}</div>${items}`;
+  const mItem = (k, t, sm, dis) => `<div ${dis ? "" : `data-action="an-add" data-k="${k}"`} style="padding:10px 14px;border-bottom:1px solid #f3e6ea;${dis ? "opacity:.5" : "cursor:pointer"}"><b style="font-size:13px">${t}</b><div style="font-size:11px;color:#8a7279">${sm}</div></div>`;
+  const menu = S.ui.anMenu ? `<div style="position:absolute;inset-inline-end:0;top:100%;margin-top:6px;z-index:20;min-width:240px;border:1px solid #ead9de;border-radius:12px;background:#fff;box-shadow:0 6px 18px rgba(107,35,55,.14);overflow:hidden">${mItem("general", "تحليل عام للوحدة", hasGen ? "موجود بالفعل" : "نتائج لا ترتبط ببرنامج معيّن", hasGen)}${mItem("program", "تحليل لعمل أو برنامج", "يظهر داخل بطاقة ذلك البرنامج")}</div>` : "";
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #ead9de;padding-bottom:8px;margin:18px 0 10px"><div class="subhead" style="margin:0;border:0;padding:0">تحليل النتائج</div><div style="position:relative">${pillBtn("إضافة", { variant: "primary", icon: iconPlus(15, "#fff"), action: "an-menu" })}${menu}</div></div><div class="hint" style="margin:0 0 8px">أضيفي تحليلًا عامًا للوحدة، أو تحليلًا لعمل أو برنامج بعينه فيظهر داخل بطاقته في التقرير. وتحليل الاستبانة المربوطة ببرنامج يُضاف هنا تلقائيًا.</div>${items}`;
 }
 /* ---- تحليل النتائج ---- */
 function analysisSectionHtml(d) {
@@ -17247,9 +17284,9 @@ function analysisSectionHtml(d) {
     ${svFillBlockHtml(d)}
     <div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:9px 12px;margin-bottom:18px;">يظهر هذا القسم بعد إدخال المؤشرات وأدوات القياس.</div>
     ${programAnalysesFormHtml(d)}
-    <div class="subhead">المقارنة بالفترة السابقة</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #ead9de;padding-bottom:8px;margin:18px 0 10px"><div class="subhead" style="margin:0;border:0;padding:0">المقارنة بالفترة السابقة</div><div class="bk-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${pillBtn("إضافة مقارنة", { variant: "primary", icon: iconPlus(15, "#fff"), action: "add-item", data: { arr: "comparisons" } })}</div></div>
+    ${comparisons.length ? "" : `<div class="hint" style="margin-bottom:10px">قارني نتيجة هذه الفترة بفترات سابقة (هدف أو مؤشر أو برنامج أو موضوع حر) فيظهر رسم بالنتيجة والحكم في التقرير. اضغطي «إضافة مقارنة».</div>`}
     ${rows}
-    ${pillBtn("إضافة مقارنة", { variant: "ghost", icon: iconPlus(15, ROSE), action: "add-item", data: { arr: "comparisons" } })}
     <div style="margin-top:22px;">${fieldWrap("الخلاصة التحليلية", txt(null, null, "summary", d.summary, "خلاصة تحليلية لا تزيد على 500 حرف", 90) + `<div class="char-count">${(d.summary || "").length} / 500</div>`)}</div>
     <div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
 }
@@ -17971,6 +18008,10 @@ function rptGlanceHtml(sid, items) {
 function rptSchemaItemsHtml(sid, items, emptyText) {
   items = (items || []).filter(rptHasValue);
   if (!items.length) return emptyHint(emptyText || "لم يُدخل محتوى بعد.");
+  if (sid === "analysis" && items.some(cmpHasSeries)) { // b341: المقارنة برسم: يُحذف الجدول الأول ويبقى الرسم وجدول النسبة والتغير
+    const ch = items.filter(cmpHasSeries), rest = items.filter((x) => !cmpHasSeries(x));
+    return (rest.length ? rptSchemaItemsHtml(sid, rest, emptyText) : "") + cmpSeriesHtml(ch);
+  }
   const anFields = rptAnalysisFields(sid, items);
   const anHtml = anFields.length ? rptAnalysisHtml(sid, items, anFields) : "";
   const anIds = anHtml ? anFields.map((f) => f.id) : [];
@@ -22667,7 +22708,9 @@ function handleReportEditorAction(action, ds) {
       render(); if (ds.arr === "programs") window.scrollTo(0, 0);
       return true;
     }
+    case "an-menu": S.ui.anMenu = !S.ui.anMenu; render(); return true;
     case "an-add": {
+      S.ui.anMenu = false;
       const dd = S.sectionDraft; S.ui.expandedRepeatItem = S.ui.expandedRepeatItem || {};
       if (ds.k === "general") { dd.generalOn = true; S.ui.expandedRepeatItem.analyses = "__general"; }
       else { const it = EMPTY_ITEM_FACTORY.programAnalyses(); getItemList("programAnalyses").push(it); S.ui.expandedRepeatItem.analyses = it.id; }
