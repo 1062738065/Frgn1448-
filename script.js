@@ -12484,8 +12484,8 @@ function cmpBarsSvg(se, it, pc) {
   const arrow = dd > 0 ? "▲" : dd < 0 ? "▼" : "=";
   const l1 = dd === 0 ? "ثبات" : `${arrow} ${j === "تحسن" ? "تحسّن" : j === "تراجع" ? "تراجع" : "تغيّر"}: ${indFmtV(Math.abs(dd))}${pc ? " نقطة" : ""}`;
   const l2 = dd !== 0 && pp != null ? `(${dd > 0 ? "زيادة" : "انخفاض"} ${pp}٪ عن السابق)` : "";
-  const pw = 196, px = W / 2 - pw / 2;
-  g += `<g><rect x="${px}" y="8" width="${pw}" height="${l2 ? 40 : 28}" rx="16" fill="${bg}" stroke="${bd}"/><text x="${W / 2}" y="${l2 ? 25 : 27 - 8}" text-anchor="middle" font-size="13" font-weight="800" fill="${col}">${esc(l1)}</text>${l2 ? `<text x="${W / 2}" y="41" text-anchor="middle" font-size="11" fill="${col}">${esc(l2)}</text>` : ""}</g>`;
+  const pw = 138, px = W / 2 - pw / 2;
+  g += `<g><rect x="${px}" y="8" width="${pw}" height="${l2 ? 30 : 21}" rx="12" fill="${bg}" stroke="${bd}"/><text x="${W / 2}" y="${l2 ? 21 : 22 - 8}" text-anchor="middle" font-size="10" font-weight="800" fill="${col}">${esc(l1)}</text>${l2 ? `<text x="${W / 2}" y="32" text-anchor="middle" font-size="8.5" fill="${col}">${esc(l2)}</text>` : ""}</g>`;
   if (n >= 2) {
     const x1 = cx(n - 2), x2 = cx(n - 1), y1 = base - hh(se[n - 2].v) - 30, y2 = base - hh(b) - 30, ym = Math.max(60, Math.min(y1, y2) - 12);
     g += `<path d="M${x1} ${y1} C ${x1 + (x2 - x1) * 0.3} ${ym}, ${x1 + (x2 - x1) * 0.7} ${ym}, ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="5 4"/><polygon points="${x2},${y2 + 2} ${x2 - 8},${y2 - 8} ${x2 + 3},${y2 - 9}" fill="${col}"/>`;
@@ -12500,7 +12500,8 @@ function cmpSeriesHtml(items, opts) {
     if (se.length < 2) return;
     const pc = it.valKind === "الرقم المتحقق" ? "" : "٪", f = (v) => indFmtV(v) + pc;
     const chg = se.map((x, i) => { if (!i) return "—"; const a = se[i - 1].v, b = x.v, dd = Math.round((b - a) * 100) / 100, pp = a ? Math.round(Math.abs(b - a) / Math.abs(a) * 100) : null; return dd === 0 ? `<span style="color:#8a7279">= ثبات</span>` : `<b style="color:${dd > 0 ? "#1f8a5b" : "#c0392b"}">${dd > 0 ? "▲" : "▼"} ${indFmtV(Math.abs(dd))}${pc ? " نقطة" : ""}${pp != null ? ` (${dd > 0 ? "زيادة" : "انخفاض"} ${pp}٪)` : ""}</b>`; });
-    const tbl = opts.dash ? "" : `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="width:20%"></th>${se.map((x) => `<th>${esc(x.label)}</th>`).join("")}</tr><tr><td style="font-weight:700;background:#fdf8f5;text-align:right">${it.valKind === "الرقم المتحقق" ? "الرقم" : "النسبة"}</td>${se.map((x) => `<td style="font-weight:800">${esc(f(x.v))}</td>`).join("")}</tr><tr><td style="font-weight:700;background:#fdf8f5;text-align:right">التغير عن السابق</td>${chg.map((c) => `<td>${c}</td>`).join("")}</tr></table></div>`;
+    const kv = (l, v) => `<div class="pc-ar"><span>${l}</span>${v}</div>`;
+    const tbl = opts.dash ? "" : `<div class="pc-attbox cmp-box"><div class="pc-at">${it.valKind === "الرقم المتحقق" ? "الرقم" : "النسبة"} حسب الفترة</div>${se.map((x, i) => kv(esc(String(x.label)), `<b${i === se.length - 1 ? ' class="gn"' : ""}>${esc(f(x.v))}</b>`)).join("")}${kv("التغير عن السابق", `<span>${chg[chg.length - 1]}</span>`)}</div>`;
     const why = String(it.changeReason || "").trim();
     const whyBox = why ? `<div style="border:1px solid #ecd3da;background:#fbf3f6;border-radius:12px;padding:8px 12px;font-size:12.5px;margin-top:8px"><b style="color:#6b2337">سبب التغيّر:</b> ${esc(why)}</div>` : "";
     const chart = cmpBarsSvg(se, it, pc);
@@ -17174,13 +17175,19 @@ function svToolBlockHtml(t) {
       ${Number(t.sampleSize) > 0 && !(t.autoFields && t.autoFields.sampleSize) ? `<div class="hint">حجم العينة المستهدف (${esc(t.sampleSize)}) سيبقى كما أدخلتِه، ونسبة الاستجابة ستُحسب منه.</div>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="pill-btn pill-primary" data-action="sv-confirm" data-id="${esc(t.id)}">اعتماد وحفظ في الأداة</button><button type="button" class="pill-btn pill-ghost" data-action="sv-cancel" data-id="${esc(t.id)}">إلغاء</button></div>
     </div>` : "";
+  const tab = (S.ui.svTab && S.ui.svTab[t.id]) || "f", dis = busy ? "disabled" : "";
+  const TB = [["f", "ملف", "Excel أو CSV"], ["p", "لصق جدول", "من Google Sheets"], ["l", "رابط جدول", "Google"], ["m", "يدويًا", "أرقام جاهزة"]];
+  const tabs = `<div class="svs-tabs">${TB.map(([k, l, s2]) => `<button type="button" class="svs-tab${tab === k ? " on" : ""}" data-action="sv-tab" data-id="${esc(t.id)}" data-tab="${k}">${l}<small>${s2}</small></button>`).join("")}</div>`;
+  const panel = tab === "f" ? `<div class="field"><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt" data-sv-file="${esc(t.id)}" ${dis} /><div class="hint" style="margin-top:6px;">ملف الردود من Google Forms (صف لكل مستجيبة، وعمود لكل سؤال).</div></div>`
+    : tab === "p" ? `<div class="field"><textarea class="input" rows="4" dir="auto" data-sv-paste="${esc(t.id)}" placeholder="انسخي كل الجدول من Google Sheets (مع صف العناوين) والصقيه هنا">${esc(paste)}</textarea></div><button type="button" class="pill-btn pill-primary" data-action="sv-read-paste" data-id="${esc(t.id)}" ${dis}>${busy === "paste" ? "جارٍ التحليل…" : "تحليل الجدول الملصق"}</button>`
+    : tab === "l" ? `${fieldWrapH("رابط نتائجها", "رابط جدول الردود (يلزم أن يكون متاحًا للقراءة)", inp("tools", t.id, "resultsLink", t.resultsLink, "https://..."))}<button type="button" class="pill-btn pill-primary" data-action="sv-read-link" data-id="${esc(t.id)}" ${dis}>${busy === "link" ? "جارٍ القراءة…" : "قراءة وتحليل من الرابط"}</button>`
+    : `<div class="hint">اكتبي الأرقام جاهزة في الحقول أعلاه (عدد المستجيبات، النسبة الرئيسية…) ولا يلزم تحليل.</div>`;
   return `<div class="subhead">إدخال نتائج الأداة</div>
-    <div class="hint" style="margin-bottom:8px;">أربع طرق: ١) الإدخال اليدوي في الحقول أعلاه. ٢) رابط جدول Google في «رابط نتائجها» ثم زر «قراءة وتحليل من الرابط» تحته. ٣) ملف Excel أو CSV. ٤) نسخ الجدول ولصقه هنا. في الطرق ٢ و٣ و٤ تظهر معاينة للأعمدة والتنظيف قبل الحفظ.</div>
+    <div class="svs-step"><b>١</b> كيف تبين تدخلين النتائج؟</div>
+    ${tabs}<div class="svs-panel">${panel}</div>
     ${svGuideHtml()}
-    <div class="field"><label class="field-label">ملف Excel أو CSV</label><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt" data-sv-file="${esc(t.id)}" ${busy ? "disabled" : ""} /></div>
-    <div class="field" style="margin-top:10px;"><label class="field-label">أو الصقي الجدول هنا</label><textarea class="input" rows="4" dir="auto" data-sv-paste="${esc(t.id)}" placeholder="انسخي كل الجدول من Google Sheets (مع صف العناوين) والصقيه هنا">${esc(paste)}</textarea></div>
-    <button type="button" class="pill-btn pill-ghost" data-action="sv-read-paste" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "paste" ? "جارٍ التحليل…" : "تحليل الجدول الملصق"}</button>
-    ${pend}${msgHtml}${res}`;
+    ${pend ? `<div class="svs-step"><b>٢</b> المعاينة قبل الحفظ</div>` : ""}${pend}${msgHtml}
+    ${res ? `<div class="svs-step"><b>٣</b> النتيجة المعتمدة</div>` : ""}${res}`;
 }
 function svFindTool(id) { return getItemList("tools").find((x) => x.id === id); }
 async function svReadSheetUrl(url) {
@@ -17263,6 +17270,7 @@ function svAction(action, ds) {
     });
     const scEl = document.getElementById("svr-scale-" + ds.id); pd.rules = { cols, scale: scEl ? Number(scEl.value) || 0 : 0 }; const an2 = svAnalyze(pd.rows, pd.rules); if (an2) pd.an = an2; render(); return true;
   }
+  if (action === "sv-tab") { S.ui.svTab = S.ui.svTab || {}; S.ui.svTab[ds.id] = ds.tab || "f"; render(); return true; }
   if (action === "sv-read-link") { svRunRead(ds.id, "link"); return true; }
   if (action === "sv-read-paste") { svRunRead(ds.id, "paste"); return true; }
   if (action === "sv-clear") { const t = svFindTool(ds.id); if (t) { t.analysis = null; t.autoFields = null; t.prevAnalysis = null; svSetMsg(ds.id, ""); autoSaveSchedule(); } render(); return true; }
@@ -17359,8 +17367,6 @@ function toolsSectionHtml(d) {
       ${fieldWrapH("نسبة الاستجابة", "تُحسب تلقائيًا: المستجيبات ÷ العينة",  readonlyBox(responseRate != null ? `${responseRate}٪` : "تُحسب تلقائيًا بعد إدخال حجم العينة وعدد المستجيبات"))}
       ${fieldWrapH("تاريخ التطبيق", "متى طُبقت الأداة",  inp("tools", t.id, "applicationDate", t.applicationDate, "", "date"))}
       ${fieldWrapH("رابط نسخة الأداة", "رابط نموذج الأداة نفسه",  inp("tools", t.id, "toolLink", t.toolLink, "https://..."))}
-      ${fieldWrapH("رابط نتائجها", "رابط جدول الردود",  inp("tools", t.id, "resultsLink", t.resultsLink, "https://..."))}
-      ${(() => { const bz = S.ui.svBusy && S.ui.svBusy[t.id]; return `<div style="margin:-4px 0 12px"><button type="button" class="pill-btn pill-primary" data-action="sv-read-link" data-id="${esc(t.id)}" ${bz ? "disabled" : ""}>${bz === "link" ? "جارٍ القراءة…" : "قراءة وتحليل من الرابط"}</button></div>`; })()}
       ${svToolBlockHtml(t)}
       ${svResultBlockHtml(t)}
       <div class="subhead">جودة نتائج الأداة</div>
@@ -19234,13 +19240,23 @@ function toolLinkSetKind(t, kind) {
   t.linkKind = kind; t.linkIds = [];
   if (prev === "work" || kind === "work") t.relatedProgram = ""; // الربط الجديد يحلّ محل الاسم القديم عند تغيير النوع
 }
+// b358: قائمة منسدلة متعددة الاختيار بدل عرض كل العناصر
+function tlDropdown(t, st, items) {
+  const key = "toollink-" + t.id, open = S.ui.openMultiDropdown === key, byId = {}; items.forEach((it) => { byId[it.id] = it; });
+  const sel = st.ids.filter((i) => byId[i]);
+  const chips = sel.map((i) => `<span class="multi-chip" style="max-width:100%;white-space:normal;">${esc(byId[i].name)}<span role="button" data-action="tool-link-toggle" data-id="${esc(t.id)}" data-v="${esc(i)}" style="cursor:pointer;color:${ROSE};display:inline-flex;padding:0 2px;">${iconX(10, ROSE)}</span></span>`).join("");
+  return `<div style="position:relative;margin-top:8px;">
+    <div class="input multi-box" role="button" tabindex="0" data-action="toggle-multi-dropdown" data-key="${esc(key)}">${chips || `<span style="color:${SUBTLE};">اختاري عنصرًا أو أكثر من المسجّل في النظام</span>`}</div>
+    ${open ? `<div class="multi-dropdown-panel mdp-float" style="max-height:260px;overflow-y:auto;">${items.map((it) => `<div class="multi-dropdown-item" data-action="tool-link-toggle" data-id="${esc(t.id)}" data-v="${esc(it.id)}"><input type="checkbox" ${st.ids.indexOf(it.id) !== -1 ? "checked" : ""} style="pointer-events:none;" /> ${esc(it.name)}</div>`).join("")}</div>` : ""}
+  </div>`;
+}
 function toolLinkHtml(t) {
   const st = toolLinkState(t), items = toolLinkItems(st.kind, t);
   const legacy = !t.linkKind && String(t.relatedProgram || "").trim() ? String(t.relatedProgram).trim() : "";
   const opts = `<option value="">بلا ربط</option>` + TOOL_LINK_KINDS.map(([v, l]) => `<option value="${v}" ${st.kind === v ? "selected" : ""}>${l}</option>`).join("");
   const chip = (it) => { const on = st.ids.indexOf(it.id) !== -1; return `<button type="button" class="pill-btn ${on ? "pill-primary" : "pill-ghost"}" style="padding:4px 12px;font-size:12px;" data-action="tool-link-toggle" data-id="${esc(t.id)}" data-v="${esc(it.id)}">${on ? "✓ " : ""}${esc(it.name)}</button>`; };
   const body = st.kind === "general" ? `<div class="hint">تقييم عام للوحدة، لا يرتبط بعنصر محدد.</div>`
-    : st.kind ? (items.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${items.map(chip).join("")}</div><div class="hint">اختاري عنصرًا أو أكثر من المسجّل في النظام.</div>` : `<div class="hint" style="margin-top:6px;">${st.kind === "work" ? "لا توجد أعمال محفوظة في هذا التقرير. أدخلي الأعمال في قسم «الأعمال والبرامج» واحفظيه، ثم ارجعي لهذه الأداة." : "لا توجد عناصر مسجّلة من هذا النوع لهذه الوحدة."}</div>`) : "";
+    : st.kind ? (items.length ? tlDropdown(t, st, items) : `<div class="hint" style="margin-top:6px;">${st.kind === "work" ? "لا توجد أعمال محفوظة في هذا التقرير. أدخلي الأعمال في قسم «الأعمال والبرامج» واحفظيه، ثم ارجعي لهذه الأداة." : "لا توجد عناصر مسجّلة من هذا النوع لهذه الوحدة."}</div>`) : "";
   const note = legacy && !st.ids.length ? `<div class="hint" style="color:${SUBTLE};">الارتباط الحالي (نص مكتوب سابقًا): ${esc(legacy)}</div>` : "";
   return fieldWrap("ربط الأداة (اختياري)", false, `<select class="input" data-tool-link-kind="${esc(t.id)}">${opts}</select>${note}${body}`);
 }
@@ -22884,7 +22900,7 @@ function handleReportEditorAction(action, ds) {
     case "shp-open": S.ui.shpOpen = true; render(); return true;
     case "shp-close": S.ui.shpOpen = false; render(); return true;
     case "shp-cat": S.ui.shpCat = ds.cat || ""; render(); return true;
-    case "sv-read-link": case "sv-read-paste": case "sv-clear": case "sv-fill": case "sv-confirm": case "sv-cancel": case "sv-rules-apply": return svAction(action, ds);
+    case "sv-read-link": case "sv-read-paste": case "sv-clear": case "sv-fill": case "sv-confirm": case "sv-cancel": case "sv-rules-apply": case "sv-tab": return svAction(action, ds);
     case "shp-add": {
       const sh = SHAPES_LIB[ds.shape]; if (!sh) return true;
       const list = getItemList("shapeBlocks");
