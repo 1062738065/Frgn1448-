@@ -16775,9 +16775,10 @@ function svSummaryTable(rows) {
   });
   return { v: 1, n: 0, summary: true, from: "", to: "", qs, admins: [], adminQ: "", daily: [], at: Date.now() };
 }
-function svAnalyze(rows) {
+function svAnalyze(rows, rules) {
   if (!rows || rows.length < 2) return null;
   const sm = svSummaryTable(rows); if (sm) return sm;
+  const ruleOf = (h) => (rules && rules.cols && rules.cols[String(h || "").trim()]) || null;
   const head = rows[0].map((h) => String(h || "").trim());
   const data = rows.slice(1).filter((r) => r.some((x) => String(x).trim() !== ""));
   const n = data.length; if (!n) return null;
@@ -16788,8 +16789,14 @@ function svAnalyze(rows) {
   const qs = []; let adminCol = -1;
   head.forEach((h, j) => {
     if (j === tsCol || !h) return;
+    const rl = ruleOf(h);
+    if (rl && rl.role === "skip") return; // b352: قاعدة «يُهمل»
     const vals = data.map((r) => String(r[j] == null ? "" : r[j]).trim()).filter((x) => x !== "");
     if (!vals.length) return;
+    if (rl && rl.role === "text") { // قاعدة «نص»
+      const nts = [], sn = new Set(); vals.forEach((v) => { const k = svNorm(v); if (v.length >= 6 && !sn.has(k)) { sn.add(k); nts.push(v.length > 180 ? v.slice(0, 180) + "…" : v); } });
+      qs.push({ i: j, t: h, k: "t", notes: nts.slice(0, 6), n: vals.length }); return;
+    }
     const nums = vals.map(svNum);
     const numOk = nums.filter((x) => !isNaN(x));
     const lik = vals.map((v) => SV_LIKERT[svNorm(v)]);
@@ -16815,6 +16822,10 @@ function svAnalyze(rows) {
       }
     }
   });
+  // b352: المعكوس والمحور حسب القواعد
+  qs.forEach((q) => { const rl = ruleOf(q.t); if (!rl || q.k !== "s") return; if (rl.rev) { q.avg = q.max + 1 - q.avg; q.dist = q.dist.slice().reverse(); q.rev = true; } if (rl.axis) q.axis = String(rl.axis).trim(); });
+  const axMap = {}; qs.forEach((q) => { if (q.k === "s" && q.axis) (axMap[q.axis] = axMap[q.axis] || []).push(q); });
+  const axes = Object.keys(axMap).map((nm) => ({ name: nm, n: axMap[nm].length, pct: axMap[nm].reduce((x, q) => x + (q.avg / q.max) * 100, 0) / axMap[nm].length }));
   const sq = qs.filter((q) => q.k === "s");
   let admins = [];
   if (adminCol >= 0 && sq.length) {
@@ -16828,7 +16839,41 @@ function svAnalyze(rows) {
     if (admins.length < 2) admins = [];
   }
   const daily = Object.keys(dayMap).sort().slice(-14).map((d) => ({ d, n: dayMap[d] }));
-  return { v: 1, n, from: dates[0] || "", to: dates[dates.length - 1] || "", qs, admins, adminQ: adminCol >= 0 ? head[adminCol] : "", daily, at: Date.now() };
+  return { v: 1, n, from: dates[0] || "", to: dates[dates.length - 1] || "", qs, admins, adminQ: adminCol >= 0 ? head[adminCol] : "", daily, axes, at: Date.now() };
+}
+/* b352: قواعد التحليل — دور كل عمود (سؤال/نص/يُهمل) + المحور + معكوس؛ تُحفظ في الأداة وتنطبق على كل ملف جديد */
+function svRulesHtml(t, pd) {
+  const head = pd.rows[0] || [], rl = (pd.rules && pd.rules.cols) || {}, an = pd.an;
+  const kindOf = (h) => { const q = (an.qs || []).find((x) => String(x.t).trim() === String(h).trim()); return q ? q.k : ""; };
+  const trs = head.map((h, j) => {
+    const nm = String(h || "").trim(); if (!nm) return "";
+    const k = kindOf(nm), r = rl[nm] || {}, role = r.role || (k === "s" || k === "c" ? "q" : k === "t" ? "text" : "skip");
+    const isScale = k === "s";
+    return `<tr data-svr-col="${esc(t.id)}" data-j="${j}"><td style="padding:4px 6px;font-size:12px;max-width:260px;overflow-wrap:anywhere;">${esc(nm)}</td>
+      <td style="padding:4px 6px;"><select class="input" style="padding:4px 6px;font-size:12px;"><option value="q" ${role === "q" ? "selected" : ""}>سؤال</option><option value="text" ${role === "text" ? "selected" : ""}>نص</option><option value="skip" ${role === "skip" ? "selected" : ""}>يُهمل</option></select></td>
+      <td style="padding:4px 6px;"><input type="text" class="input" style="padding:4px 6px;font-size:12px;" placeholder="${isScale ? "المحور" : "—"}" value="${esc(r.axis || "")}"></td>
+      <td style="padding:4px 6px;text-align:center;"><input type="checkbox" ${r.rev ? "checked" : ""} ${isScale ? "" : "disabled"}></td></tr>`;
+  }).join("");
+  const ax = (an.axes || []).length ? `<div style="font-size:12px;margin:6px 0;"><b>المحاور:</b> ${an.axes.map((x) => esc(x.name) + " " + svAr(x.pct) + "٪").join(" · ")}</div>` : "";
+  return `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12.5px;font-weight:800;">قواعد التحليل (اختياري) — تُحفظ في الأداة وتنطبق على كل ملف جديد</summary>
+    <div class="hint" style="margin:6px 0;">حدّدي دور كل عمود، واسم المحور للأسئلة، وعلّمي «معكوس» للسؤال السلبي (مثل «واجهت صعوبة»). ثم اضغطي «تطبيق القواعد».</div>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr style="font-size:11px;color:${SUBTLE};"><th style="text-align:right;padding:2px 6px;">العمود</th><th style="text-align:right;padding:2px 6px;width:96px;">دوره</th><th style="text-align:right;padding:2px 6px;width:110px;">المحور</th><th style="padding:2px 6px;width:56px;">معكوس</th></tr></thead><tbody>${trs}</tbody></table></div>
+    ${ax}<button type="button" class="pill-btn pill-ghost" data-action="sv-rules-apply" data-id="${esc(t.id)}" style="margin-top:6px;">تطبيق القواعد</button></details>`;
+}
+/* b353: شرح طرق تحليل الاستبانة وقواعد الحساب (داخل الموقع) */
+function svGuideHtml() {
+  const li = (a) => `<ol style="margin:4px 18px 8px 0;padding:0;font-size:12px;line-height:1.9;">${a.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+  const h = (t) => `<div style="font-size:12.5px;font-weight:800;margin-top:8px;">${t}</div>`;
+  return `<details style="margin:6px 0 12px;background:${GRAY_BG};border-radius:12px;padding:8px 12px;"><summary style="cursor:pointer;font-size:12.5px;font-weight:800;">كيف تُحلَّل الاستبانة؟ الطرق وخطواتها وقواعد الحساب</summary>
+    ${h("١) استبانة مبنية داخل المنصة (الأسهل)")}${li(["اضغطي «إنشاء استبانة لهذه الأداة» في أسفل هذا القسم.", "اكتبي الأسئلة (تقييم أو نص) وأرسلي رابط المشاركة للمستجيبات.", "تُحفظ الإجابات في المنصة ويُحسب التحليل تلقائيًا دون رفع."])}
+    ${h("٢) ملف إجابات خام (Excel أو CSV من Google Forms)")}${li(["نزّلي ملف الردود من Google Forms.", "اضغطي «اختيار ملف» في «ملف CSV أو Excel».", "راجعي «المعاينة قبل الحفظ»: عدد المستجيبات وأسئلة التقييم.", "اختياريًا: افتحي «قواعد التحليل» لتجمّعي الأسئلة في محاور أو تعكسي سؤالًا سلبيًا أو تهملي عمودًا، ثم «تطبيق القواعد».", "اضغطي «اعتماد وحفظ في الأداة»."])}
+    ${h("٣) رابط جدول Google")}${li(["اجعلي جدول الردود متاحًا للقراءة.", "ألصقي الرابط في «رابط نتائجها».", "اضغطي «قراءة وتحليل من الرابط»، وراجعي المعاينة، ثم «اعتماد». (يلزم رابط السكربت المركزي في الإعدادات.)"])}
+    ${h("٤) لصق الجدول")}${li(["في Google Sheets انسخي الجدول كله مع صف العناوين.", "ألصقيه في «أو الصقي الجدول هنا».", "اضغطي «تحليل الجدول الملصق»، وراجعي المعاينة، ثم «اعتماد»."])}
+    ${h("قواعد الحساب")}
+    <div style="font-size:12px;line-height:1.9;"><b>لكل سؤال:</b> المتوسط = مجموع الإجابات ÷ عدد المستجيبات، والوزن النسبي (النسبة) = المتوسط ÷ الوزن (٥) × ١٠٠.<br><b>للاستبانة:</b> النسبة الإجمالية = مجموع نسب الأسئلة ÷ عدد الأسئلة.<br><span class="hint">الأسئلة النصية لا تدخل في النسبة وتُعرض كملاحظات. وإن كان الجدول ملخّصًا جاهزًا (عمود «السؤال» وعمود «النسبة») تُقرأ نسبه كما هي.</span></div>
+    ${h("بعد الاعتماد")}
+    <div style="font-size:12px;line-height:1.9;">تُعبَّأ بيانات الأداة (عدد المستجيبات والتاريخ والجودة والنسبة الرئيسية)، وإن كانت الأداة مرتبطة ببرنامج في حقل «الجهة أو البرنامج المرتبط بها» تُعبَّأ بطاقة تحليل ذلك البرنامج في «تحليل النتائج».</div>
+  </details>`;
 }
 function svScaleQs(a) { return ((a && a.qs) || []).filter((q) => q.k === "s"); }
 function svQPct(q) { return (q.avg / q.max) * 100; }
@@ -17122,11 +17167,13 @@ function svToolBlockHtml(t) {
       ${pd.blank || pd.dup ? `<div class="hint" style="color:${DANGER};font-weight:700;">تنظيف: حُذف ${pd.blank} صف فارغ و${pd.dup} صف مكرر بالكامل من أصل ${pd.total} صفًا.</div>` : `<div class="hint" style="color:${GREEN};font-weight:700;">لا صفوف فارغة أو مكررة.</div>`}
       <div style="font-size:12px;margin-top:6px;font-weight:700;">الأعمدة المتعرف عليها (${pd.an.qs.length}):</div>
       <ul style="margin:4px 18px 8px 0;padding:0;font-size:12px;line-height:1.8;">${pd.an.qs.slice(0, 12).map((q) => `<li>${esc(q.t)} <span class="hint">— ${KN[q.k] || ""}</span></li>`).join("")}${pd.an.qs.length > 12 ? `<li class="hint">… و${pd.an.qs.length - 12} أعمدة أخرى</li>` : ""}</ul>
+      ${pd.rows && !pd.an.summary ? svRulesHtml(t, pd) : ""}
       ${Number(t.sampleSize) > 0 && !(t.autoFields && t.autoFields.sampleSize) ? `<div class="hint">حجم العينة المستهدف (${esc(t.sampleSize)}) سيبقى كما أدخلتِه، ونسبة الاستجابة ستُحسب منه.</div>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="pill-btn pill-primary" data-action="sv-confirm" data-id="${esc(t.id)}">اعتماد وحفظ في الأداة</button><button type="button" class="pill-btn pill-ghost" data-action="sv-cancel" data-id="${esc(t.id)}">إلغاء</button></div>
     </div>` : "";
   return `<div class="subhead">إدخال نتائج الأداة</div>
     <div class="hint" style="margin-bottom:8px;">أربع طرق: ١) الإدخال اليدوي في الحقول أعلاه. ٢) رابط جدول Google في «رابط نتائجها» ثم زر «قراءة وتحليل من الرابط» تحته. ٣) ملف Excel أو CSV. ٤) نسخ الجدول ولصقه هنا. في الطرق ٢ و٣ و٤ تظهر معاينة للأعمدة والتنظيف قبل الحفظ.</div>
+    ${svGuideHtml()}
     <div class="field"><label class="field-label">ملف Excel أو CSV</label><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt" data-sv-file="${esc(t.id)}" ${busy ? "disabled" : ""} /></div>
     <div class="field" style="margin-top:10px;"><label class="field-label">أو الصقي الجدول هنا</label><textarea class="input" rows="4" dir="auto" data-sv-paste="${esc(t.id)}" placeholder="انسخي كل الجدول من Google Sheets (مع صف العناوين) والصقيه هنا">${esc(paste)}</textarea></div>
     <button type="button" class="pill-btn pill-ghost" data-action="sv-read-paste" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "paste" ? "جارٍ التحليل…" : "تحليل الجدول الملصق"}</button>
@@ -17171,10 +17218,10 @@ async function svRunRead(id, mode, file) {
       if (!rows.length) throw new Error("الصقي الجدول أولًا");
     }
     const cl = svCleanRows(rows);
-    const an = svAnalyze(cl.rows);
+    const an = svAnalyze(cl.rows, t.rules || null);
     if (!an) throw new Error("ما قدرت أقرأ إجابات من الجدول. تأكدي أن الصف الأول عناوين الأسئلة");
     // معاينة قبل الحفظ: لا يُكتب شيء في الأداة إلا بعد «اعتماد»
-    S.ui.svPending = S.ui.svPending || {}; S.ui.svPending[id] = { an, blank: cl.blank, dup: cl.dup, total: cl.total, src: mode };
+    S.ui.svPending = S.ui.svPending || {}; S.ui.svPending[id] = { an, blank: cl.blank, dup: cl.dup, total: cl.total, src: mode, rows: cl.rows, rules: t.rules || null };
   } catch (e) { svSetMsg(id, (e && e.message) || String(e), "err"); }
   S.ui.svBusy[id] = null; render();
 }
@@ -17202,8 +17249,17 @@ function svPushToProgramAnalysis(t) {
   return " وعُبّئ تحليل «" + progs.map((x) => String(x.name).trim()).join("، ") + "» في قسم تحليل النتائج.";
 }
 function svAction(action, ds) {
-  if (action === "sv-confirm") { const pd = (S.ui.svPending || {})[ds.id], cur = svFindTool(ds.id); if (pd && cur) { svApplyToTool(cur, pd.an); let extra = ""; try { extra = svPushToProgramAnalysis(cur); } catch (e) { extra = ""; } svSetMsg(ds.id, `اعتُمدت ${pd.an.n} إجابة وعُبّئ عدد المستجيبات والتاريخ والجودة.` + extra, "ok"); autoSaveSchedule(); } if (S.ui.svPending) S.ui.svPending[ds.id] = null; render(); return true; }
+  if (action === "sv-confirm") { const pd = (S.ui.svPending || {})[ds.id], cur = svFindTool(ds.id); if (pd && cur) { if (pd.rules) cur.rules = pd.rules; svApplyToTool(cur, pd.an); let extra = ""; try { extra = svPushToProgramAnalysis(cur); } catch (e) { extra = ""; } svSetMsg(ds.id, `اعتُمدت ${pd.an.n} إجابة وعُبّئ عدد المستجيبات والتاريخ والجودة.` + extra, "ok"); autoSaveSchedule(); } if (S.ui.svPending) S.ui.svPending[ds.id] = null; render(); return true; }
   if (action === "sv-cancel") { if (S.ui.svPending) S.ui.svPending[ds.id] = null; render(); return true; }
+  if (action === "sv-rules-apply") { // b352: يقرأ قواعد الأعمدة من الشاشة ويعيد التحليل
+    const pd = (S.ui.svPending || {})[ds.id]; if (!pd || !pd.rows) return true;
+    const cols = {}; document.querySelectorAll('[data-svr-col="' + ds.id + '"]').forEach((tr) => {
+      const h = String(pd.rows[0][Number(tr.dataset.j)] || "").trim(); if (!h) return;
+      const role = tr.querySelector("select").value, axis = tr.querySelector('input[type="text"]').value.trim(), rev = tr.querySelector('input[type="checkbox"]').checked;
+      cols[h] = { role, axis, rev };
+    });
+    pd.rules = { cols }; const an2 = svAnalyze(pd.rows, pd.rules); if (an2) pd.an = an2; render(); return true;
+  }
   if (action === "sv-read-link") { svRunRead(ds.id, "link"); return true; }
   if (action === "sv-read-paste") { svRunRead(ds.id, "paste"); return true; }
   if (action === "sv-clear") { const t = svFindTool(ds.id); if (t) { t.analysis = null; t.autoFields = null; t.prevAnalysis = null; svSetMsg(ds.id, ""); autoSaveSchedule(); } render(); return true; }
@@ -22825,7 +22881,7 @@ function handleReportEditorAction(action, ds) {
     case "shp-open": S.ui.shpOpen = true; render(); return true;
     case "shp-close": S.ui.shpOpen = false; render(); return true;
     case "shp-cat": S.ui.shpCat = ds.cat || ""; render(); return true;
-    case "sv-read-link": case "sv-read-paste": case "sv-clear": case "sv-fill": case "sv-confirm": case "sv-cancel": return svAction(action, ds);
+    case "sv-read-link": case "sv-read-paste": case "sv-clear": case "sv-fill": case "sv-confirm": case "sv-cancel": case "sv-rules-apply": return svAction(action, ds);
     case "shp-add": {
       const sh = SHAPES_LIB[ds.shape]; if (!sh) return true;
       const list = getItemList("shapeBlocks");
