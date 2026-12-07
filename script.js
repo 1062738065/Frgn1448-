@@ -8542,6 +8542,100 @@ async function arcBackupRun() {
   } catch (e) { S.ui.arcBk = { err: true, msg: "تعذّر الحفظ: " + ((e && e.message) || e) + " — تأكدي أنك نشرتِ آخر نسخة من Code.gs." }; }
   render();
 }
+/* b346: الاسترجاع من نسخة احتياطية — يرجّع التقارير فقط (الهيكل والأهداف والإعدادات لا تُستبدل)،
+   بمعاينة وتأكيد، وتُحفظ نسخة أمان من الوضع الحالي قبل أي استرجاع */
+function arcRsCfg() {
+  const a = archiveCfg(themeOf(S.siteSettings || {}));
+  if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) throw new Error("رابط السكربت غير مضبوط");
+  const rootId = archiveFolderId(a.rootFolder); if (!rootId) throw new Error("المجلد المركزي غير مضبوط");
+  return { a, rootId };
+}
+function arcRsCur(uId) { try { return ensureUnitReportsLoaded(uId) || (S.reports || {})[uId] || []; } catch (e) { return (S.reports || {})[uId] || []; } }
+function arcRsRows(pack) {
+  const rows = [], reps = (pack && pack.reports) || {};
+  Object.keys(reps).forEach((uId) => {
+    const unit = (S.units || []).find((u) => u.id === uId), bu = ((pack && pack.units) || []).find((u) => u.id === uId);
+    const cur = unit ? arcRsCur(uId) : [];
+    (reps[uId] || []).forEach((r) => {
+      if (!r || !r.id) return;
+      const c = cur.find((x) => x.id === r.id);
+      let st = "same";
+      if (!unit) st = "nounit"; else if (!c) st = "missing";
+      else if ((c.updatedAt || 0) !== (r.updatedAt || 0) || c.status !== r.status) st = (c.updatedAt || 0) > (r.updatedAt || 0) ? "newer" : "older";
+      rows.push({ key: uId + "|" + r.id, uId, unitName: (unit && unit.name) || (bu && bu.name) || uId, rep: r, cur: c, st });
+    });
+  });
+  const ord = { missing: 0, older: 1, newer: 2, same: 3, nounit: 4 };
+  return rows.sort((x, y) => ord[x.st] - ord[y.st] || String(x.unitName).localeCompare(String(y.unitName), "ar"));
+}
+function arcRsDate(t) { try { return t ? new Date(t).toLocaleString("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short" }) : "—"; } catch (e) { return "—"; } }
+function arcRestoreHtml() {
+  const s = S.ui.arcRs || {};
+  const box = (inner) => `<div style="margin-top:12px;padding:12px 14px;border:1px solid ${BORDER};border-radius:14px;background:#fbf3f6;"><div style="font-weight:800;font-size:13px;margin-bottom:4px;">الاسترجاع من نسخة احتياطية</div><div class="hint" style="margin:0 0 8px;">يرجّع <b>التقارير</b> فقط من نسخة محفوظة في Drive، أما الهيكل والأهداف وإعدادات الموقع فلا تُستبدل. تُعرض النسخة أولًا وتختارين ما يرجع، ولا يتغيّر شيء قبل تأكيدك، وقبل أي استرجاع تُحفظ تلقائيًا نسخة جديدة من الوضع الحالي.</div>${inner}${s.msg ? `<div class="hint" style="margin-top:8px;font-weight:700;color:${s.err ? DANGER : GREEN};">${esc(s.msg)}</div>` : ""}</div>`;
+  if (s.busy) return box(`<div style="font-size:12.5px;font-weight:700;">${esc(s.busy)}</div><div class="hint">لا تغلقي الصفحة / لا تغلق الصفحة حتى ينتهي.</div>`);
+  if (!s.step) return box(pillBtn("استرجاع من نسخة احتياطية", { variant: "ghost", action: "arc-rs-list" }));
+  const close = pillBtn("إغلاق", { variant: "ghost", action: "arc-rs-close" });
+  if (s.step === "list") {
+    const files = s.files || [];
+    if (!files.length) return box(`<div style="font-size:12.5px;margin-bottom:8px;">لا توجد نسخ في مجلد «نسخ احتياطية».</div>${close}`);
+    const rows = files.map((f) => `<tr><td>${esc(arcRsDate(f.date))}</td><td>${f.size ? esc(Math.max(1, Math.round(f.size / 1024)) + " ك.ب") : "—"}</td><td>${pillBtn("فتح", { variant: "soft", action: "arc-rs-open", data: { fileId: f.id, fileName: f.name } })}</td></tr>`).join("");
+    return box(`<div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">اختاري النسخة (الأحدث أولًا):</div><div style="overflow-x:auto;"><table class="table" style="width:100%;text-align:center;"><tr><th>تاريخ النسخة</th><th>الحجم</th><th></th></tr>${rows}</table></div><div style="margin-top:8px;">${close}</div>`);
+  }
+  // step === "preview"
+  const rows = arcRsRows(s.pack);
+  const cnt = (k) => rows.filter((r) => r.st === k).length;
+  const lab = { missing: ["محذوف من الموقع", DANGER], older: ["تغيّر بعد النسخة", GOLD], newer: ["الموقع أحدث", GOLD], same: ["مطابق", GREEN], nounit: ["وحدته غير موجودة", SUBTLE] };
+  if (s.ask) {
+    const list = s.ask === "missing" ? rows.filter((r) => r.st === "missing") : rows.filter((r) => r.key === s.ask);
+    const one = list[0];
+    const txt = s.ask === "missing" ? `سيُرجع ${list.length} تقريرًا محذوفًا كما كان في النسخة، ولن يتغيّر أي تقرير موجود.` : (one ? `سيُستبدل تقرير «${one.rep.label || "تقرير"}» (${one.unitName}) في الموقع بنسخته المحفوظة بتاريخ ${arcRsDate(one.rep.updatedAt)}. أي تعديل بعد هذا التاريخ يضيع من الموقع (ويبقى في نسخة الأمان التي تُحفظ الآن).` : "");
+    return box(`<div style="font-size:12.5px;margin-bottom:8px;line-height:1.8;">${esc(txt)} هل نكمل؟</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${pillBtn("نعم، استرجعي", { variant: "primary", action: "arc-rs-go" })}${pillBtn("إلغاء", { variant: "ghost", action: "arc-rs-cancel" })}</div>`);
+  }
+  const chips = ["missing", "older", "newer", "same", "nounit"].filter((k) => cnt(k)).map((k) => `<span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#fff;border:1px solid ${BORDER};font-size:12px;font-weight:700;color:${lab[k][1]};">${lab[k][0]}: ${cnt(k)}</span>`).join(" ");
+  const tr = rows.filter((r) => r.st !== "same").map((r) => {
+    const btn = r.st === "missing" || r.st === "older" || r.st === "newer" ? pillBtn(r.st === "missing" ? "استرجاعه" : "استبداله بما في النسخة", { variant: "soft", action: "arc-rs-ask", data: { key: r.key } }) : "—";
+    return `<tr><td>${esc(r.unitName)}</td><td>${esc(r.rep.label || "تقرير")}</td><td>${esc(reportStatusMeta(r.rep.status).label)}</td><td>${esc(arcRsDate(r.rep.updatedAt))}</td><td>${esc(r.cur ? arcRsDate(r.cur.updatedAt) : "—")}</td><td style="color:${lab[r.st][1]};font-weight:700;">${lab[r.st][0]}</td><td>${btn}</td></tr>`;
+  }).join("");
+  const tbl = tr ? `<div style="overflow-x:auto;margin-top:8px;"><table class="table" style="width:100%;text-align:center;font-size:12px;"><tr><th>الوحدة</th><th>التقرير</th><th>حالته في النسخة</th><th>تاريخه في النسخة</th><th>تاريخه في الموقع</th><th>المقارنة</th><th></th></tr>${tr}</table></div>` : `<div class="hint" style="margin-top:8px;">كل تقارير النسخة مطابقة لما في الموقع، لا يوجد ما يُسترجع.</div>`;
+  return box(`<div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">النسخة: ${esc(arcRsDate(s.pack && s.pack.at))} — ${rows.length} تقريرًا</div><div style="display:flex;gap:6px;flex-wrap:wrap;">${chips}</div>${tbl}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${cnt("missing") ? pillBtn("استرجاع المحذوفة فقط (" + cnt("missing") + ")", { variant: "primary", action: "arc-rs-ask", data: { key: "missing" } }) : ""}${pillBtn("نسخة أخرى", { variant: "ghost", action: "arc-rs-list" })}${close}</div>`);
+}
+async function arcRsList() {
+  S.ui.arcRs = { busy: "جارٍ جلب قائمة النسخ…" }; render();
+  try { const { a, rootId } = arcRsCfg(); const out = await archivePost(a, { action: "listBackups", rootFolderId: rootId }); S.ui.arcRs = { step: "list", files: out.files || [] }; }
+  catch (e) { S.ui.arcRs = { err: true, msg: "تعذّر جلب النسخ: " + ((e && e.message) || e) + " — تأكدي أنك نشرتِ آخر نسخة من Code.gs (فيها listBackups)." }; }
+  render();
+}
+async function arcRsOpen(fileId, fileName) {
+  S.ui.arcRs = { busy: "جارٍ قراءة النسخة…" }; render();
+  try {
+    const { a } = arcRsCfg(); const out = await archivePost(a, { action: "readBackup", fileId });
+    const pack = JSON.parse(out.json || "{}");
+    if (!pack || !pack.reports) throw new Error("الملف ليس نسخة من منصة التقارير");
+    S.ui.arcRs = { step: "preview", pack, fileName };
+  } catch (e) { S.ui.arcRs = { err: true, msg: "تعذّر فتح النسخة: " + ((e && e.message) || e) }; }
+  render();
+}
+async function arcRsGo() {
+  const s = S.ui.arcRs || {}; const pack = s.pack, ask = s.ask; if (!pack || !ask) return;
+  const rows = arcRsRows(pack);
+  const list = ask === "missing" ? rows.filter((r) => r.st === "missing") : rows.filter((r) => r.key === ask && r.st !== "nounit");
+  S.ui.arcRs = { ...s, ask: null, busy: "جارٍ حفظ نسخة أمان من الوضع الحالي…" }; render();
+  try { await arcBackupRun(); if (S.ui.arcBk && S.ui.arcBk.err) throw new Error(S.ui.arcBk.msg); }
+  catch (e) { S.ui.arcRs = { ...s, ask: null, busy: null, err: true, msg: "أُوقف الاسترجاع لأن نسخة الأمان لم تُحفظ: " + ((e && e.message) || e) }; render(); return; }
+  S.ui.arcRs = { ...s, ask: null, busy: "جارٍ الاسترجاع…" }; render();
+  let n = 0;
+  const byUnit = {};
+  list.forEach((r) => { (byUnit[r.uId] = byUnit[r.uId] || []).push(r.rep); });
+  Object.keys(byUnit).forEach((uId) => {
+    const cur = arcRsCur(uId).slice();
+    byUnit[uId].forEach((rep) => { const i = cur.findIndex((x) => x.id === rep.id); if (i >= 0) cur[i] = rep; else cur.push(rep); });
+    S.reports[uId] = cur;
+    try { dataStore.saveReports(uId, cur); } catch (e) { console.warn("arc-rs", e); }
+    byUnit[uId].forEach((rep) => { try { pushReportToDb(uId, rep); n++; } catch (e) { console.warn("arc-rs", e); } });
+  });
+  S.ui.arcRs = { step: "preview", pack, fileName: s.fileName, msg: `تم استرجاع ${n} تقريرًا. حُفظت قبلها نسخة أمان من الوضع السابق.` };
+  render();
+}
 function arcReList() {
   const out = [];
   (S.units || []).forEach((u) => { let reps = []; try { reps = ensureUnitReportsLoaded(u.id) || (S.reports || {})[u.id] || []; } catch (e) { reps = (S.reports || {})[u.id] || []; }
@@ -8714,7 +8808,8 @@ function archiveCardHtml(theme) {
     ${fld("مجلد خاص لكل وحدة", `<div>${tog("unitFolders", a.unitFolders ? "مفعّل" : "متوقف")}</div>`, "داخل المجلد المركزي. يُشارَك المجلد كـ«محرر» مع حساب الإرسال.")}
     ${(S.departments || []).length ? fld("مجلد كل قسم في Drive (اختياري)", (S.departments || []).map((dp) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(dp.name)}</div><input type="text" class="input" data-ar-dept="${esc(dp.id)}" value="${esc(((a.deptFolders || {})[dp.id]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join(""), "تُحفظ فيه نسخة من تقارير وحدات القسم المعتمدة. شاركيه «محرر» مع حساب الإرسال. أما مجلد الوحدة فيُضبط من «إعدادات الوحدة ← الأرشفة».") : ""}
     ${a.unitFolders ? fld("بريد حساب الإرسال (محرر)", inp("senderEmail", "name@gmail.com", "ltr")) : ""}` : ""}
-    ${a.drive ? arcReuploadHtml() + arcBackupHtml() : ""}
+    ${arcPerCardHtml(a)}
+    ${a.drive ? arcReuploadHtml() + arcBackupHtml() + arcRestoreHtml() : ""}
     <div class="hint" style="margin-top:6px;">اضغطي «حفظ» أسفل الصفحة ليثبت التغيير.</div>
   </div>`;
 }
@@ -11255,8 +11350,24 @@ function renderOfficeSummary() {
 // أرشيف التقارير: تلقائي بالكامل من بيانات التقرير نفسه (السنة الهجرية ونوع
 // الفترة بقسم "البيانات الأساسية") — بدون أي مجلدات تُنشأ أو تُحذف يدويًا، حسب
 // طلب نجود صراحة. البنية: سنة هجرية ← نوع الفترة ← قائمة التقارير.
+/* b353: الفترات الظاهرة في «الأرشيف الكامل» لكل حساب (إدارة التعليم النسائي / مساعدة المدير / السكرتارية)،
+   تُضبط من «إعدادات الموقع ← الأرشفة وDrive». قائمة فارغة = كل الفترات. البداية: الإدارة «فصلي» فقط */
+const ARC_PER_KINDS = [["exec", "إدارة التعليم النسائي"], ["asst", "مساعدة مدير إدارة التعليم النسائي"], ["sec", "السكرتارية"]];
+function arcPerDefault(kind) { return kind === "exec" ? ["فصلي"] : []; }
+function arcPerList(kind, a) { const m = ((a || archiveCfg(themeOf(S.siteSettings || {}))).periodsBy) || {}; return Array.isArray(m[kind]) ? m[kind] : arcPerDefault(kind); }
+function arcPerKind() { try { if (S.isAdmin) return null; if (upIsSec()) return "sec"; if (upIsAsst()) return "asst"; if (upIsExecDir()) return "exec"; } catch (e) { /* تجاهل */ } return null; }
+function arcPerAllowed() { const k = arcPerKind(); if (!k) return null; const l = arcPerList(k); return l.length ? l : null; }
+function arcPerCardHtml(a) {
+  const pill = (on, label, kind, p) => `<button type="button" data-action="arc-per" data-kind="${kind}" data-p="${esc(p)}" aria-pressed="${on}" style="font-family:inherit;min-height:34px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:12.5px;font-weight:700;margin:2px;border:1px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:${on ? "#fff" : INK};">${esc(label)}</button>`;
+  const rows = ARC_PER_KINDS.map(([k, label]) => {
+    const l = arcPerList(k, a);
+    return `<div style="padding:10px 0;border-top:1px solid ${BORDER};"><div style="font-size:13px;font-weight:800;margin-bottom:6px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;">${pill(!l.length, "الكل", k, "")}${PERIOD_TYPES.map((p) => pill(l.includes(p), p, k, p)).join("")}</div></div>`;
+  }).join("");
+  return `<div style="margin-bottom:14px;"><div style="font-size:13px;font-weight:700;margin-bottom:4px;">الفترات الظاهرة في «الأرشيف الكامل»</div><div class="hint" style="margin:0 0 6px;">اختاري لكل حساب الفترات التي تظهر له في «الأرشيف الكامل». «الكل» = كل الفترات المعتمدة. مديرة النظام وباقي الحسابات ترى كل الفترات دائمًا.</div>${rows}</div>`;
+}
 function officeArchiveTree(units) {
-  const flat = collectReportsFlatForUnits(units).filter((x) => isReportArchived(x.report)); // الأرشيف الكامل: المعتمد فقط
+  const arcPer = arcPerAllowed();
+  const flat = collectReportsFlatForUnits(units).filter((x) => isReportArchived(x.report) && (!arcPer || arcPer.includes(reportPeriodType(x.report)))); // الأرشيف الكامل: المعتمد فقط (وبفترات الحساب إن حُدِّدت)
   const tree = {};
   flat.forEach((x) => {
     const basic = x.report.sections?.basic?.data || {};
@@ -15326,6 +15437,18 @@ function bkSchema(arr) {
     { id: "deviationReason", type: "text", label: "سبب الانحراف" },
     { id: "correctiveAction", type: "text", label: "الإجراء التصحيحي" },
     { id: "responsiblePerson", type: "text", label: "المسؤولة" }] };
+  /* b346: إدخال بطاقات «تحليل النتائج» من نص — العمل/البرنامج أولًا (فارغ = التحليل العام للوحدة) */
+  if (arr === "programAnalyses") return { arrayKey: "programAnalyses", itemLabel: "التحليل", fields: [
+      { id: "programId", type: "select", label: "العمل أو البرنامج (فارغ = التحليل العام)", options: rptProgramList().map((p) => String(p.name).trim()) },
+      { id: "positiveResult", type: "text", label: "النتيجة الإيجابية" },
+      { id: "positiveEvidence", type: "text", label: "الرقم أو الدليل عليها" },
+      { id: "positiveInterpretation", type: "text", label: "تفسيرها" },
+      { id: "positiveImpact", type: "text", label: "أثرها" },
+      { id: "improvementResult", type: "text", label: "النتيجة التي تحتاج تحسين" },
+      { id: "improvementGapSize", type: "text", label: "حجم الفجوة" },
+      { id: "improvementWeaknessLocation", type: "text", label: "أين ظهر القصور" },
+      { id: "improvementCauses", type: "text", label: "الأسباب المحتملة" },
+      { id: "improvementAction", type: "text", label: "الإجراء المقترح" }] };
   if (arr === "goals") {
     return { arrayKey: "goals", itemLabel: "الهدف", fields: [
       { id: "operationalGoals", type: "multi", label: "الأهداف التشغيلية (افصلي بينها بـ «؛»)", required: true }] };
@@ -15335,6 +15458,7 @@ function bkSchema(arr) {
 function bkFields(schema) {
   return schema.fields.filter((f) => ["text", "textarea", "number", "select", "radio", "expandableSelect", "date", "multi"].includes(f.type) && !/link/i.test(f.id));
 }
+const AN_TXT_KEYS = ["positiveResult", "positiveEvidence", "positiveInterpretation", "positiveImpact", "improvementResult", "improvementGapSize", "improvementWeaknessLocation", "improvementCauses", "improvementAction"];
 function bkNum(v) { return String(v).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[٫,]/g, ".").trim(); }
 function bkParse(arr, text) {
   const schema = bkSchema(arr); if (!schema) return null;
@@ -15359,8 +15483,17 @@ function bkParse(arr, text) {
       } else item[f.id] = raw;
     });
     if (parts.length > fields.length) errs.push("حقول زائدة عن المطلوب");
+    if (arr === "programAnalyses") {
+      if (item.programId) { const p = rptProgramList().find((x) => String(x.name).trim() === item.programId); item.programId = p ? (p.id || ("n:" + String(p.name).trim())) : ""; }
+      else item.__general = true;
+      if (!AN_TXT_KEYS.some((k) => String(item[k] || "").trim())) errs.push("لا توجد أي نتيجة في السطر");
+    }
     return { line, item, errs };
   });
+  if (arr === "programAnalyses") {
+    let gen = analysisGeneralHas(S.sectionDraft || {});
+    rows.forEach((r) => { if (r.item.__general && !r.errs.length) { if (gen) r.errs.push("التحليل العام موجود — اكتبي اسم العمل أو البرنامج أو احذفي التحليل العام أولًا"); gen = true; } });
+  }
   const room = schema.maxItems != null ? Math.max(0, schema.maxItems - existing) : Infinity;
   return { schema, fields, rows, room };
 }
@@ -17410,7 +17543,7 @@ function programAnalysesFormHtml(d) {
   }).join("");
   const mItem = (k, t, sm, dis) => `<div ${dis ? "" : `data-action="an-add" data-k="${k}"`} style="padding:10px 14px;border-bottom:1px solid #f3e6ea;${dis ? "opacity:.5" : "cursor:pointer"}"><b style="font-size:13px">${t}</b><div style="font-size:11px;color:#8a7279">${sm}</div></div>`;
   const menu = S.ui.anMenu ? `<div style="position:absolute;inset-inline-end:0;top:100%;margin-top:6px;z-index:20;min-width:240px;border:1px solid #ead9de;border-radius:12px;background:#fff;box-shadow:0 6px 18px rgba(107,35,55,.14);overflow:hidden">${mItem("general", "تحليل عام للوحدة", hasGen ? "موجود بالفعل" : "نتائج لا ترتبط ببرنامج معيّن", hasGen)}${mItem("program", "تحليل لعمل أو برنامج", "يظهر داخل بطاقة ذلك البرنامج")}</div>` : "";
-  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #ead9de;padding-bottom:8px;margin:18px 0 10px"><div class="subhead" style="margin:0;border:0;padding:0">تحليل النتائج</div><div style="position:relative">${pillBtn("إضافة", { variant: "primary", icon: iconPlus(15, "#fff"), action: "an-menu" })}${menu}</div></div><div class="hint" style="margin:0 0 8px">أضيفي تحليلًا عامًا للوحدة، أو تحليلًا لعمل أو برنامج بعينه فيظهر داخل بطاقته في التقرير. وتحليل الاستبانة المربوطة ببرنامج يُضاف هنا تلقائيًا.</div>${items}`;
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #ead9de;padding-bottom:8px;margin:18px 0 10px"><div class="subhead" style="margin:0;border:0;padding:0">تحليل النتائج</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div style="position:relative">${pillBtn("إضافة", { variant: "primary", icon: iconPlus(15, "#fff"), action: "an-menu" })}${menu}</div>${pillBtn("إدخال من نص", { variant: "ghost", icon: iconLayers(15, ROSE), action: "bk-open", data: { arr: "programAnalyses" } })}</div></div><div class="hint" style="margin:0 0 8px">أضيفي تحليلًا عامًا للوحدة، أو تحليلًا لعمل أو برنامج بعينه فيظهر داخل بطاقته في التقرير. وتحليل الاستبانة المربوطة ببرنامج يُضاف هنا تلقائيًا.</div>${bkPanelHtml("programAnalyses")}${items}`;
 }
 /* ---- تحليل النتائج ---- */
 function analysisSectionHtml(d) {
@@ -21312,6 +21445,17 @@ function attachClickListener() {
       case "ind-calc-toggle": { saveSiteTheme((th) => { const m = { ...((th || {}).indCalc || {}) }; const cur = m[ds.id] || {}; m[ds.id] = { on: !cur.on, factor: cur.factor || 100 }; return { indCalc: m }; }); render(); break; }
       case "indmerge-run": { const n = indMergeRun(); S.ui.indMergeMsg = n ? "تمت إضافة " + n + " مؤشر" : "لا يوجد ما يُضاف"; render(); break; }
       case "evmig-run": { const n = evMigRun(); S.ui.evMigMsg = n ? "تم نقل " + n + " دليل" : "لا يوجد ما يُنقل"; render(); break; }
+      case "arc-per": {
+        if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
+        S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
+        const th = S.siteSettings.theme || {}; const cur = archiveCfg(th);
+        const m = { ...(cur.periodsBy || {}) }; const k = ds.kind; let l = arcPerList(k, cur).slice();
+        if (!ds.p) l = []; else if (l.includes(ds.p)) l = l.filter((x) => x !== ds.p); else l.push(ds.p);
+        m[k] = l;
+        S.siteSettings = { ...S.siteSettings, theme: { ...th, archive: { ...cur, periodsBy: m } } };
+        S.ui.siteSettingsSaved = false; render();
+        break;
+      }
       case "ar-toggle": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
@@ -22133,6 +22277,12 @@ function attachClickListener() {
         break;
       }
       case "arc-bk-now": if (!(S.ui.arcBk && S.ui.arcBk.busy)) arcBackupRun(); break;
+      case "arc-rs-list": if (!(S.ui.arcRs && S.ui.arcRs.busy)) arcRsList(); break;
+      case "arc-rs-open": if (!(S.ui.arcRs && S.ui.arcRs.busy)) arcRsOpen(ds.fileId, ds.fileName); break;
+      case "arc-rs-ask": if (S.ui.arcRs) { S.ui.arcRs = { ...S.ui.arcRs, ask: ds.key, msg: "" }; render(); } break;
+      case "arc-rs-cancel": if (S.ui.arcRs) { S.ui.arcRs = { ...S.ui.arcRs, ask: null }; render(); } break;
+      case "arc-rs-go": if (S.ui.arcRs && !S.ui.arcRs.busy) arcRsGo(); break;
+      case "arc-rs-close": S.ui.arcRs = null; render(); break;
       case "arc-re-ask": { const n = arcReList().length; S.ui.arcRe = n ? { ask: true, total: n } : { msg: "لا توجد تقارير معتمدة لرفعها.", fail: 0 }; render(); break; }
       case "arc-re-cancel": S.ui.arcRe = null; render(); break;
       case "arc-re-go": if (!(S.ui.arcRe && S.ui.arcRe.busy)) arcReRun(); break;
@@ -22893,7 +23043,11 @@ function handleReportEditorAction(action, ds) {
       const el = document.getElementById("bk-text"); const b = S.ui.bulk || { arr: ds.arr }; if (el) b.text = el.value;
       const pv = bkParse(ds.arr, b.text); if (!pv) return true;
       const good = pv.rows.filter((r) => !r.errs.length).slice(0, pv.room);
-      good.forEach((r) => getItemList(ds.arr).push(r.item));
+      good.forEach((r) => {
+        if (ds.arr === "programAnalyses" && r.item.__general) { const dd = S.sectionDraft; AN_TXT_KEYS.forEach((k) => { dd[k] = r.item[k] || ""; }); dd.generalOn = true; return; }
+        delete r.item.__general; getItemList(ds.arr).push(r.item);
+      });
+      if (good.length && typeof autoSaveSchedule === "function") autoSaveSchedule();
       const bad = pv.rows.filter((r) => r.errs.length).map((r) => r.line);
       S.ui.bulk = bad.length ? { arr: ds.arr, text: bad.join("\n"), preview: null } : null;
       render(); return true;
