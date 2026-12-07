@@ -13722,7 +13722,7 @@ function renderUnitReportsHub() {
       </div>
     </div>
 
-    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+    <div class="flt-row">
       ${tabs.map((t) => `<button class="flt-chip${filter === t.id ? " on" : ""}" data-action="set-unit-reports-filter" data-filter="${t.id}">${esc(t.label)}<span class="flt-n${countFor(t.id) ? "" : " z"}">${countFor(t.id)}</span></button>`).join("")}
     </div>
 

@@ -2392,3 +2392,9 @@ button.arx-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}button.
 .prs-st>span{margin:0!important}
 .prs-act{margin-top:auto}
 .prs-act>div{flex-wrap:nowrap!important}.prs-act .pill-btn{flex:1;justify-content:center;white-space:nowrap}
+
+/* b345: فلاتر التقارير بشبكة منظّمة */
+.flt-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+.flt-row .flt-chip{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;white-space:nowrap;min-width:0;padding-inline:8px}
+@media(max-width:900px){.flt-row{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:560px){.flt-row{grid-template-columns:repeat(2,1fr)}}
