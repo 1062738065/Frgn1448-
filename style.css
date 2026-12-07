@@ -2380,3 +2380,15 @@ button.arx-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}button.
 .og-side .og-aside .og-trio .hint{margin:4px 0 0}
 .og-side .og-aside>div[style*="flex-wrap"]{flex-direction:column;align-items:stretch!important;gap:6px!important;margin:0!important}
 .og-side .og-aside input[data-og-uself]{width:100%!important}
+
+/* b344: بطاقات التقارير بارتفاع موحّد */
+#unit-reports-grid{align-items:stretch}
+#unit-reports-grid>div{display:flex}
+.prs-card{display:flex;flex-direction:column;width:100%}
+.prs-top{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
+.prs-ic{width:30px;height:30px;border-radius:9px;background:#fbe4e4;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.prs-tt{flex:1;min-width:0}.prs-name{font-size:14px;font-weight:800;line-height:1.4;min-height:39px}
+.prs-st{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:28px;margin-bottom:8px}
+.prs-st>span{margin:0!important}
+.prs-act{margin-top:auto}
+.prs-act>div{flex-wrap:nowrap!important}.prs-act .pill-btn{flex:1;justify-content:center;white-space:nowrap}

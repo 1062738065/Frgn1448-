@@ -13642,15 +13642,13 @@ function reportCardHtml(unit, entry) {
 
   return `
   <div class="card prs-card">
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <div style="width:30px;height:30px;border-radius:9px;background:${DANGER_BG};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iconDocument(14, ROSE)}</div>
-        <div><div style="font-size:14px;font-weight:800;">${esc(entry.label || "تقرير")}</div><div style="font-size:10.5px;color:${SUBTLE};margin-top:2px;">${esc(dateStr)}</div></div>
-      </div>
-      ${badgeHtml(meta.label, meta.color, meta.bg)}${entry.status === "custom_pending" ? opsAtChipHtml(entry, unit) : ""}
+    <div class="prs-top">
+      <div class="prs-ic">${iconDocument(14, ROSE)}</div>
+      <div class="prs-tt"><div class="prs-name">${esc(entry.label || "تقرير")}</div><div style="font-size:10.5px;color:${SUBTLE};margin-top:2px;">${esc(dateStr)}</div></div>
     </div>
+    <div class="prs-st">${badgeHtml(meta.label, meta.color, meta.bg)}${entry.status === "custom_pending" ? opsAtChipHtml(entry, unit) : ""}</div>
     <div style="margin-bottom:10px;">${progressBarHtml(progress.percent, meta.color)}<div style="font-size:10.5px;color:${SUBTLE};margin-top:4px;">${progress.completed} من ${progress.total} أقسام مكتملة</div></div>
-    ${actionsHtml}
+    <div class="prs-act">${actionsHtml}</div>
   </div>`;
 }
 
