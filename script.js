@@ -16802,7 +16802,8 @@ function svAnalyze(rows, rules) {
     const lik = vals.map((v) => SV_LIKERT[svNorm(v)]);
     const likOk = lik.filter((x) => x != null);
     if (numOk.length >= vals.length * 0.8 && Math.max(...numOk) <= 10 && Math.min(...numOk) >= 0 && new Set(numOk).size <= 11) {
-      const mx = Math.max(...numOk) <= 5 ? 5 : 10;
+      const mxAuto = Math.max(...numOk) <= 5 ? 5 : 10, scN = Number(rules && rules.scale) || 0;
+      const mx = scN >= 2 && scN <= 10 && Math.max(...numOk) <= scN ? scN : mxAuto; // b355: الوزن (مقياس الإجابة) يحدده المستخدم أو تلقائي
       const dist = Array(mx).fill(0); numOk.forEach((x) => { const k = Math.min(mx, Math.max(1, Math.round(x))); dist[k - 1]++; });
       qs.push({ i: j, t: h, k: "s", max: mx, avg: numOk.reduce((a, b) => a + b, 0) / numOk.length, dist, n: numOk.length });
     } else if (likOk.length >= vals.length * 0.8) {
@@ -16855,9 +16856,11 @@ function svRulesHtml(t, pd) {
       <td style="padding:4px 6px;text-align:center;"><input type="checkbox" ${r.rev ? "checked" : ""} ${isScale ? "" : "disabled"}></td></tr>`;
   }).join("");
   const ax = (an.axes || []).length ? `<div style="font-size:12px;margin:6px 0;"><b>المحاور:</b> ${an.axes.map((x) => esc(x.name) + " " + svAr(x.pct) + "٪").join(" · ")}</div>` : "";
+  const scCur = Number(pd.rules && pd.rules.scale) || 0;
+  const scSel = `<div style="margin:6px 0;font-size:12.5px;"><b>الوزن (مقياس الإجابة):</b> <select class="input" id="svr-scale-${esc(t.id)}" style="padding:4px 6px;font-size:12px;width:auto;display:inline-block;">${[[0, "تلقائي (من الملف)"], [3, "ثلاثي (من ٣)"], [4, "رباعي (من ٤)"], [5, "خماسي (من ٥)"], [6, "سداسي (من ٦)"], [7, "سباعي (من ٧)"], [10, "عشري (من ١٠)"]].map(([v, l]) => `<option value="${v}" ${scCur === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
   return `<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:12.5px;font-weight:800;">قواعد التحليل (اختياري) — تُحفظ في الأداة وتنطبق على كل ملف جديد</summary>
     <div class="hint" style="margin:6px 0;">حدّدي دور كل عمود، واسم المحور للأسئلة، وعلّمي «معكوس» للسؤال السلبي (مثل «واجهت صعوبة»). ثم اضغطي «تطبيق القواعد».</div>
-    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr style="font-size:11px;color:${SUBTLE};"><th style="text-align:right;padding:2px 6px;">العمود</th><th style="text-align:right;padding:2px 6px;width:96px;">دوره</th><th style="text-align:right;padding:2px 6px;width:110px;">المحور</th><th style="padding:2px 6px;width:56px;">معكوس</th></tr></thead><tbody>${trs}</tbody></table></div>
+    ${scSel}<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr style="font-size:11px;color:${SUBTLE};"><th style="text-align:right;padding:2px 6px;">العمود</th><th style="text-align:right;padding:2px 6px;width:96px;">دوره</th><th style="text-align:right;padding:2px 6px;width:110px;">المحور</th><th style="padding:2px 6px;width:56px;">معكوس</th></tr></thead><tbody>${trs}</tbody></table></div>
     ${ax}<button type="button" class="pill-btn pill-ghost" data-action="sv-rules-apply" data-id="${esc(t.id)}" style="margin-top:6px;">تطبيق القواعد</button></details>`;
 }
 /* b353: شرح طرق تحليل الاستبانة وقواعد الحساب (داخل الموقع) */
@@ -16870,7 +16873,7 @@ function svGuideHtml() {
     ${h("٣) رابط جدول Google")}${li(["اجعلي جدول الردود متاحًا للقراءة.", "ألصقي الرابط في «رابط نتائجها».", "اضغطي «قراءة وتحليل من الرابط»، وراجعي المعاينة، ثم «اعتماد». (يلزم رابط السكربت المركزي في الإعدادات.)"])}
     ${h("٤) لصق الجدول")}${li(["في Google Sheets انسخي الجدول كله مع صف العناوين.", "ألصقيه في «أو الصقي الجدول هنا».", "اضغطي «تحليل الجدول الملصق»، وراجعي المعاينة، ثم «اعتماد»."])}
     ${h("قواعد الحساب")}
-    <div style="font-size:12px;line-height:1.9;"><b>لكل سؤال:</b> المتوسط = مجموع الإجابات ÷ عدد المستجيبات، والوزن النسبي (النسبة) = المتوسط ÷ الوزن (٥) × ١٠٠.<br><b>للاستبانة:</b> النسبة الإجمالية = مجموع نسب الأسئلة ÷ عدد الأسئلة.<br><span class="hint">الأسئلة النصية لا تدخل في النسبة وتُعرض كملاحظات. وإن كان الجدول ملخّصًا جاهزًا (عمود «السؤال» وعمود «النسبة») تُقرأ نسبه كما هي.</span></div>
+    <div style="font-size:12px;line-height:1.9;"><b>لكل سؤال:</b> المتوسط = مجموع الإجابات ÷ عدد المستجيبات، والوزن النسبي (النسبة) = المتوسط ÷ الوزن × ١٠٠ (الوزن = أعلى درجة في المقياس: ٥ للخماسي، ٤ للرباعي، ٣ للثلاثي… وتضبطينه من «قواعد التحليل»؛ وإن تركتِه تلقائيًا يُحدَّد من الملف).<br><b>للاستبانة:</b> النسبة الإجمالية = مجموع نسب الأسئلة ÷ عدد الأسئلة.<br><span class="hint">الأسئلة النصية لا تدخل في النسبة وتُعرض كملاحظات. وإن كان الجدول ملخّصًا جاهزًا (عمود «السؤال» وعمود «النسبة») تُقرأ نسبه كما هي.</span></div>
     ${h("بعد الاعتماد")}
     <div style="font-size:12px;line-height:1.9;">تُعبَّأ بيانات الأداة (عدد المستجيبات والتاريخ والجودة والنسبة الرئيسية)، وإن كانت الأداة مرتبطة ببرنامج في حقل «الجهة أو البرنامج المرتبط بها» تُعبَّأ بطاقة تحليل ذلك البرنامج في «تحليل النتائج».</div>
   </details>`;
@@ -17258,7 +17261,7 @@ function svAction(action, ds) {
       const role = tr.querySelector("select").value, axis = tr.querySelector('input[type="text"]').value.trim(), rev = tr.querySelector('input[type="checkbox"]').checked;
       cols[h] = { role, axis, rev };
     });
-    pd.rules = { cols }; const an2 = svAnalyze(pd.rows, pd.rules); if (an2) pd.an = an2; render(); return true;
+    const scEl = document.getElementById("svr-scale-" + ds.id); pd.rules = { cols, scale: scEl ? Number(scEl.value) || 0 : 0 }; const an2 = svAnalyze(pd.rows, pd.rules); if (an2) pd.an = an2; render(); return true;
   }
   if (action === "sv-read-link") { svRunRead(ds.id, "link"); return true; }
   if (action === "sv-read-paste") { svRunRead(ds.id, "paste"); return true; }
@@ -23089,9 +23092,10 @@ function autoSectionComplete(sectionId, draft) {
 function autoSectionMissing(sectionId, draft) {
   const sc = SECTION_FIELD_SCHEMAS[sectionId]; if (!sc || !draft) return [];
   const items = Array.isArray(draft[sc.arrayKey]) ? draft[sc.arrayKey] : [];
-  const out = new Set(); const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
-  items.forEach((it) => sc.fields.filter((f) => f.required && f.type !== "computed").forEach((f) => { if (!filled(it && it[f.id])) out.add(f.label); }));
-  return [...out];
+  const out = new Map(); const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
+  items.forEach((it, i) => sc.fields.filter((f) => f.required && f.type !== "computed").forEach((f) => { if (!filled(it && it[f.id])) { if (!out.has(f.label)) out.set(f.label, []); out.get(f.label).push(i + 1); } }));
+  // b354: لو القسم فيه أكثر من عنصر نذكر رقم العنصر الناقص (مثلاً «اسم الأداة» ← الأداة 1)
+  return [...out].map(([l, ns]) => (items.length > 1 ? l + " (رقم " + ns.join("، ") + ")" : l));
 }
 
 /* =============================== After-render hook + bootstrap ================ */
