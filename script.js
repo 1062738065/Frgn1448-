@@ -1571,7 +1571,8 @@ function apTreeUpLevel(unit, approver, skip) {
   let l = olActive().find((x) => x.linkKind === "unit" && x.linkId === unit.id);
   if (!l) return null;
   let found = 0, guard = 0;
-  while ((l = olFind(l.parentId)) && guard++ < 50) { if (olLevelHasAccount(l) && !(skip && skip.has(l.id)) && ++found === n) return l; }
+  const own = olIsHiddenLevel(l) ? l.parentId : "";
+  while ((l = olFind(l.parentId)) && guard++ < 50) { if (l.id !== own && olLevelHasAccount(l) && !(skip && skip.has(l.id)) && ++found === n) return l; }
   return null;
 }
 // مستوى الهيكل لمرحلة «فوق الوحدة» — مراحل المسار التلقائي تتخطّى المستويات المتخطّاة (للكل أو لهذه الوحدة)
@@ -1723,7 +1724,7 @@ function reportApPathId(report) {
 function apOwnerCandidatesForUnit(unit) {
   if (!unit) return [];
   if (unit.role === "self_report") {
-    if (unit.departmentId) return [{ kind: "dept", id: unit.departmentId }];
+    if (unitDeptId(unit)) return [{ kind: "dept", id: unitDeptId(unit) }];
     if (unit.officeId) return [{ kind: "office", id: unit.officeId }];
     return [];
   }
@@ -3349,7 +3350,7 @@ function doLogin(user) {
     S.currentDepartmentId = user.departmentId;
     applyScopedAccountPermissions(S.departments.find((d) => d.id === S.currentDepartmentId));
     const reports = {};
-    S.units.filter((u) => u.departmentId === S.currentDepartmentId).forEach((u) => { reports[u.id] = dataStore.getReports(u.id); });
+    S.units.filter((u) => unitDeptId(u) === S.currentDepartmentId).forEach((u) => { reports[u.id] = dataStore.getReports(u.id); });
     S.reports = reports;
     // الصفحة الافتراضية صارت "لوحة المعلومات" الموحدة بدل "قسمي" القديمة —
     // "قسمي" تبقى متاحة بالشريط الجانبي بجانبها (بدون حذف) لحد ما نتأكد إن
@@ -3399,7 +3400,7 @@ function doLogin(user) {
     if (S.isAdmin || S.isExecutive) {
       Promise.all(scopeUnitsFilter(S.units).map((u) => refreshReportsFromDb(u.id))).then(() => { if (S.currentUser) render(); });
     } else if (S.isDepartmentUser) {
-      Promise.all(S.units.filter((u) => u.departmentId === S.currentDepartmentId).map((u) => refreshReportsFromDb(u.id))).then(() => { if (S.currentUser) render(); });
+      Promise.all(S.units.filter((u) => unitDeptId(u) === S.currentDepartmentId).map((u) => refreshReportsFromDb(u.id))).then(() => { if (S.currentUser) render(); });
     } else if (S.isOfficeUser) {
       Promise.all(officeUnits(S.currentOfficeId).map((u) => refreshReportsFromDb(u.id))).then(() => { if (S.currentUser) render(); });
     } else if (S.currentUnitId) {
@@ -6419,7 +6420,7 @@ function opsBlocksInner(kind, units) {
     const noPin = pers.filter((x) => x.status !== "disabled" && !personEffectivePin(x)).length;
     const off = pers.filter((x) => x.status === "disabled").length;
     const noPath = units.filter((u) => { const ap = autoPathObj(); return !ap || ap.status !== "active" || !apFlow(apStageList(ap, u)).length; }).length;
-    const noDept = units.filter((u) => !u.departmentId).length;
+    const noDept = units.filter((u) => !unitParentBox(u)).length;
     const row = (n, label, view, bad) => `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid ${BORDER};"><span style="width:10px;height:10px;border-radius:50%;background:${n ? (bad ? DANGER : GOLD) : GREEN};flex:none;"></span><div style="flex:1;font-size:13px;"><b>${n}</b> ${esc(label)}</div>${n ? `<button type="button" class="pill-btn pill-soft" data-action="nav-to" data-view="${view}">فتح</button>` : `<span style="font-size:11.5px;color:${GREEN};">سليم</span>`}</div>`;
     healthH = dashCard("سلامة النظام", "كل بند يفتح صفحة إصلاحه — لا تُعرض أي أرقام سرية", row(noPin, "أشخاص بلا رقم سري", "units-manage", true) + row(off, "أشخاص موقوفون", "units-manage", false) + row(noPath, "وحدات بلا مسار اعتماد فعّال", "units-manage", true) + row(noDept, "وحدات غير مربوطة بقسم", "units-manage", false) + (() => { const a = archiveCfg(S.siteSettings && S.siteSettings.theme); const dBad = a.drive && (!String(a.scriptUrl || "").trim() || !String(a.rootFolder || "").trim()) ? 1 : 0; const shBad = a.sheet && !String(a.scriptUrl || "").trim() ? 1 : 0; return row(dBad, a.drive ? "Drive مفعّل ينقصه رابط السكربت أو المجلد" : "Drive غير مفعّل (القاعدة تحفظ دائمًا)", "site-settings", true) + row(shBad, a.sheet ? "الشيت مفعّل وينقصه رابط السكربت" : "الشيت غير مفعّل", "site-settings", true); })());
   }
@@ -6486,7 +6487,7 @@ function renderDashboard() {
     // القسم التابعة هنا (ما تظهر ببطاقات الإحصاءات/الرسوم، ولا يُطلب من
     // القسم مراجعة تقريرها الخاص) — تقريرها يظهر فقط عبر "جميع التقارير"
     // لمن هو أعلى من القسم (مكتب الإشراف/الإدارة العليا/مديرة النظام).
-    const units = S.units.filter((u) => u.departmentId === dept.id && u.status === "active");
+    const units = S.units.filter((u) => unitDeptId(u) === dept.id && u.status === "active");
     return renderDashboardBody(units, {
       kind: "dept",
       deptId: dept.id,
@@ -6561,9 +6562,9 @@ function renderDashboardBody(activeUnits, opts) {
   const avgGoalPct = allGoals.length ? Math.round(allGoals.reduce((s, g) => s + (Number(g.percentage) || 0), 0) / allGoals.length) : 0;
   const unitBarData = activeUnits.map((u) => ({ label: u.name, value: computeProgress(latestReportForUnit(u.id)).percent, color: ROSE }));
   // ترتيب هرمي: كل قسم وتحته وحداته، ومعها تقرير القسم نفسه (الذاتي)
-  const selfOf = (d) => (S.units || []).find((x) => x.role === "self_report" && x.status === "active" && x.departmentId === d.id);
+  const selfOf = (d) => (S.units || []).find((x) => x.role === "self_report" && x.status === "active" && unitDeptId(x) === d.id);
   const hierBars = () => {
-    const deptIds = [...new Set(activeUnits.map((u) => u.departmentId).filter(Boolean))];
+    const deptIds = [...new Set(activeUnits.map((u) => unitDeptId(u)).filter(Boolean))];
     const depts = (S.departments || []).filter((d) => deptIds.includes(d.id) || (dkind === "dept" && opts.deptId === d.id));
     const groupHtml = (title, items) => items.length ? `<div style="margin:${title ? "14px" : "0"} 0 8px;">${title ? `<div style="font-size:13px;font-weight:800;color:${ROSE};margin-bottom:8px;border-bottom:1px solid ${BORDER};padding-bottom:4px;">${esc(title)}</div>` : ""}${progressListHtml(items)}</div>` : "";
     const item = (u, label) => ({ label: label || u.name, value: computeProgress(latestReportForUnit(u.id)).percent, color: ROSE });
@@ -6724,7 +6725,7 @@ function unitNotFoundPageHtml() {
 function renderUnitDashboard() {
   const unit = S.units.find((u) => u.id === S.currentUnitId);
   if (!unit && S.isAdmin) return unitNotFoundPageHtml();
-  const dept = S.departments.find((d) => d.id === unit?.departmentId);
+  const dept = S.departments.find((d) => d.id === unitDeptId(unit));
   const reports = dashRepsOf(S.currentUnitId);
   // المؤشرات والأهداف من آخر تقرير فيه بيانات في الفترة المختارة (المعتمد أولًا)
   const series = dashSeries(unit ? [unit] : []);
@@ -7022,7 +7023,7 @@ function renderDepartmentsPage() {
   const selectedDept = S.ui.departmentsPageSelectedId ? scopedDepartments.find((d) => d.id === S.ui.departmentsPageSelectedId) : null;
 
   if (selectedDept) {
-    const units = S.units.filter((u) => u.departmentId === selectedDept.id);
+    const units = S.units.filter((u) => unitDeptId(u) === selectedDept.id);
     return `
     <div class="page-wrap"><div class="page-inner">
       ${topBarHtml({ title: selectedDept.name, subtitle: "الوحدات التابعة للقسم", backAction: "departments-page-back",
@@ -7046,7 +7047,7 @@ function renderDepartmentsPage() {
       `<div style="display:flex;flex-direction:column;gap:8px;">${scopedDepartments.map((d) => `
         <button class="card" style="display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:1px solid ${BORDER};cursor:pointer;text-align:right;opacity:${d.status === "active" ? 1 : 0.6}" data-action="departments-page-open" data-id="${esc(d.id)}">
           <span style="font-size:13.5px;font-weight:700;">${esc(d.name)}${d.status !== "active" ? ` <span style="font-size:10.5px;color:${SUBTLE};font-weight:600;">(معطّل)</span>` : ""}</span>
-          <span style="font-size:11px;color:${SUBTLE};display:flex;align-items:center;gap:6px;">${S.units.filter((u) => u.departmentId === d.id).length} وحدة/مركز ${iconChevronLeft(14, SUBTLE)}</span>
+          <span style="font-size:11px;color:${SUBTLE};display:flex;align-items:center;gap:6px;">${S.units.filter((u) => unitDeptId(u) === d.id).length} وحدة/مركز ${iconChevronLeft(14, SUBTLE)}</span>
         </button>`).join("")}</div>`}
   </div></div>`;
 }
@@ -7090,7 +7091,7 @@ function bsOfficeScope(D, officeId) {
   const ids = officeScopeIds(officeId);
   const depts = D.depts.filter((d) => ids.includes(d.officeId));
   const dIds = depts.map((d) => d.id);
-  const units = D.units.filter((u) => dIds.includes(u.departmentId) || ids.includes(u.officeId));
+  const units = D.units.filter((u) => dIds.includes(unitDeptId(u)) || ids.includes(u.officeId));
   return { depts, units };
 }
 function bsNodeScope(D, node) {
@@ -7103,7 +7104,7 @@ function bsNodeScope(D, node) {
   }
   if (node.k === "office") return bsOfficeScope(D, node.id);
   if (node.k === "alldepts") return node.id ? bsOfficeScope(D, node.id) : { depts: D.depts, units: D.units };
-  if (node.k === "dept") return { depts: D.depts.filter((d) => d.id === node.id), units: D.units.filter((u) => u.departmentId === node.id) };
+  if (node.k === "dept") return { depts: D.depts.filter((d) => d.id === node.id), units: D.units.filter((u) => unitDeptId(u) === node.id) };
   if (node.k === "unit") return { depts: [], units: D.units.filter((u) => u.id === node.id) };
   return { depts: D.depts, units: D.units };
 }
@@ -7163,7 +7164,7 @@ function renderBrowseStructure() {
     rootOffices.forEach((o) => folders.push((i) => officeFolder(o, i)));
     if (!D.offices.length) D.depts.forEach((d) => folders.push((i) => deptFolder(d, i)));
     else if (D.depts.length) folders.push(() => allDeptsCard("", D.depts.length));
-    if (!D.offices.length) D.units.filter((u) => !D.depts.some((d) => d.id === u.departmentId)).forEach((u) => folders.push((i) => unitFolder(u, i)));
+    if (!D.offices.length) D.units.filter((u) => !D.depts.some((d) => d.id === unitDeptId(u))).forEach((u) => folders.push((i) => unitFolder(u, i)));
   } else if (node.k === "exec") {
     title = nameOf(node); subtitle = "المكاتب التابعة للإدارة العليا";
     D.offices.filter((o) => o.parentOfficeId === node.id).forEach((o) => folders.push((i) => officeFolder(o, i)));
@@ -7175,7 +7176,7 @@ function renderBrowseStructure() {
   } else if (node.k === "alldepts") {
     title = nameOf(node); subtitle = "كل الأقسام بما فيها التابعة للمكاتب الفرعية";
     sc.depts.forEach((d) => folders.push((i) => deptFolder(d, i)));
-    if (!node.id) D.units.filter((u) => !D.depts.some((d) => d.id === u.departmentId)).forEach((u) => folders.push((i) => unitFolder(u, i)));
+    if (!node.id) D.units.filter((u) => !D.depts.some((d) => d.id === unitDeptId(u))).forEach((u) => folders.push((i) => unitFolder(u, i)));
   } else if (node.k === "dept") {
     title = nameOf(node); subtitle = "الوحدات والمراكز التابعة للقسم";
     sc.units.forEach((u) => folders.push((i) => unitFolder(u, i)));
@@ -7265,6 +7266,8 @@ function unitParentBox(u) {
   return d ? { key: "dept:" + d.id, name: d.name, deptId: d.id, levelId: "" } : null;
 }
 function unitDeptView(u) { const b = unitParentBox(u); if (!b) return null; const rec = b.deptId ? (S.departments || []).find((d) => d.id === b.deptId) : null; return rec ? { ...rec, name: b.name } : { id: b.key, name: b.name, status: "active" }; }
+function unitDeptId(u) { if (!u) return ""; const l = unitTreeLevel(u); if (l) return olUnitDeptFromTree(l) || ""; return u.departmentId || ""; }
+function unitBoxGroups(units) { const m = {}, out = []; (units || []).forEach((u) => { const b = unitParentBox(u); if (!b) return; if (!m[b.key]) { m[b.key] = { key: b.key, id: b.deptId || b.key, name: b.name, units: [] }; out.push(m[b.key]); } m[b.key].units.push(u); }); return out; }
 function unitParentName(u) { const b = unitParentBox(u); return b ? b.name : ""; }
 function unitFolderKey(u) { const b = unitParentBox(u); return b ? (b.deptId || b.key) : ""; }
 // مربعات الهيكل اللي فوقها وحدات ومو مربوطة بحساب قسم — لها مجلد Drive خاص في الإعدادات
@@ -7283,6 +7286,7 @@ function syncUnitDeptsFromTree() {
     if ((u.departmentId || "") !== dep) { u.departmentId = dep; changed = true; }
   });
   if (changed && canManageUsers()) dataStore.saveUnits(S.units);
+  try { migrateSelfReportsToTree(); } catch (e) { console.warn("self-report migrate", e); }
 }
 async function refreshOrgLevelsFromDb() {
   if (!dbConnected()) return;
@@ -7341,13 +7345,45 @@ function levelTypeChipHtml(type) {
   return `<span style="font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;color:${c[0]};background:${c[1]};">${esc(type)}</span>`;
 }
 function olActive() { return currentOrgLevels().filter((l) => l.status !== "deleted"); }
-function olChildren(parentId) {
-  return olActive().filter((l) => (l.parentId || "") === (parentId || "")).sort((a, b) => (a.order - b.order) || (a.createdAt - b.createdAt));
+/* b367: «إنشاء تقرير» لأي حساب — تقرير الحساب نفسه يُحفظ في «وحدة» مخفية تحته في الهيكل
+   (نوعها «تقرير ذاتي»، لا تظهر في صفحات الهيكل). مسارها يبدأ من المستوى اللي فوق صاحبتها. */
+const OL_SELF_TYPE = "تقرير ذاتي";
+function olIsHiddenLevel(l) { return !!l && l.type === OL_SELF_TYPE; }
+function olSelfHolderLevel(levelId) { return olActive().find((l) => l.parentId === levelId && olIsHiddenLevel(l) && l.linkKind === "unit" && l.linkId) || null; }
+function ensureLevelSelfUnit(levelId) {
+  const lv = olFind(levelId); if (!lv) return null;
+  const h = olSelfHolderLevel(levelId);
+  if (h) { const u = (S.units || []).find((x) => x.id === h.linkId); if (u) return u; }
+  const u = { id: uid("unit"), name: "تقرير " + lv.name, role: "self_report", status: "active", createdAt: Date.now(), departmentId: "" };
+  S.units = [...(S.units || []), u];
+  dataStore.saveUnits(S.units);
+  const list = currentOrgLevels().filter((l) => !(h && l.id === h.id));
+  list.push({ id: uid("lvl"), name: u.name, type: OL_SELF_TYPE, parentId: levelId, linkKind: "unit", linkId: u.id, loginId: "", password: "", roleId: "", status: "active", order: 9999, createdAt: Date.now() });
+  saveOrgLevels(list);
+  return u;
+}
+// نقل تقارير «القسم/المكتب نفسه» القديمة (المربوطة بالخانة القديمة) إلى الهيكل تحت مربع صاحبتها — مرة واحدة من حساب مديرة النظام
+function migrateSelfReportsToTree() {
+  if (!canManageUsers() || !Array.isArray(S.units)) return;
+  const lv = currentOrgLevels(); if (!lv.length) return;
+  const act = lv.filter((l) => l.status !== "deleted");
+  const add = [];
+  S.units.filter((u) => u.role === "self_report").forEach((u) => {
+    if (act.some((l) => l.linkKind === "unit" && l.linkId === u.id)) return;
+    const owner = u.departmentId ? act.find((l) => l.linkKind === "dept" && l.linkId === u.departmentId)
+      : u.officeId ? act.find((l) => l.linkKind === "office" && l.linkId === u.officeId) : null;
+    if (!owner || olSelfHolderLevel(owner.id) || add.some((x) => x.parentId === owner.id)) return;
+    add.push({ id: uid("lvl"), name: "تقرير " + owner.name, type: OL_SELF_TYPE, parentId: owner.id, linkKind: "unit", linkId: u.id, loginId: "", password: "", roleId: "", status: "active", order: 9999, createdAt: Date.now() });
+  });
+  if (add.length) saveOrgLevels([...lv, ...add]);
+}
+function olChildren(parentId, withHidden) {
+  return olActive().filter((l) => (l.parentId || "") === (parentId || "") && (withHidden || !olIsHiddenLevel(l))).sort((a, b) => (a.order - b.order) || (a.createdAt - b.createdAt));
 }
 function olFind(id) { return olActive().find((l) => l.id === id) || null; }
 function olDescendantIds(id) {
   const out = [];
-  const walk = (pid) => olChildren(pid).forEach((c) => { out.push(c.id); walk(c.id); });
+  const walk = (pid) => olChildren(pid, true).forEach((c) => { out.push(c.id); walk(c.id); });
   walk(id);
   return out;
 }
@@ -7381,7 +7417,7 @@ function olSyncEntityParent(levelId) {
 }
 function olSyncSubtree(levelId) { [levelId, ...olDescendantIds(levelId)].forEach(olSyncEntityParent); }
 // الصفحات اللي تشتغل لحساب مستوى (يرى عدة وحدات) — أي صفحة أخرى بالدور تُتجاهل له.
-const LEVEL_COMPATIBLE_PAGES = ["items-inbox", "exec-decisions", "reports-content", "dashboard", "executive-dashboard", "custom-path-inbox", "all-reports", "executive-summary", "executive-final-report", "office-summary", "office-archive", "unit-notifications", "department-curation", "unit-settings"];
+const LEVEL_COMPATIBLE_PAGES = ["unit-reports", "unit-report", "items-inbox", "exec-decisions", "reports-content", "dashboard", "executive-dashboard", "custom-path-inbox", "all-reports", "executive-summary", "executive-final-report", "office-summary", "office-archive", "unit-notifications", "department-curation", "unit-settings"];
 function levelRoleSummary(roleId) {
   if (!roleId) return null;
   const role = rolesList().find((r) => r.id === roleId);
@@ -7406,7 +7442,7 @@ function olScopeUnitIds(levelId) {
 function scopeUnitsFilter(list) { return S.levelScope ? (list || []).filter((u) => S.levelScope.unitIds.has(u.id)) : list; }
 function scopeDeptsFilter(list) {
   if (!S.levelScope) return list;
-  const d = new Set((S.units || []).filter((u) => S.levelScope.unitIds.has(u.id)).map((u) => u.departmentId));
+  const d = new Set((S.units || []).filter((u) => S.levelScope.unitIds.has(u.id)).map((u) => unitDeptId(u)));
   return (list || []).filter((x) => d.has(x.id));
 }
 
@@ -7653,7 +7689,7 @@ function olUnlinkedDeleteHtml(list) {
   if (!x) return "";
   const type = x.linkKind === "office" ? "office" : x.linkKind === "dept" ? "dept" : "unit";
   const reports = type === "unit" ? ensureUnitReportsLoaded(x.id).length : 0;
-  const under = type === "dept" ? (S.units || []).filter((u) => u.departmentId === x.id).length : type === "office" ? (S.departments || []).filter((d) => d.officeId === x.id).length : 0;
+  const under = type === "dept" ? (S.units || []).filter((u) => unitDeptId(u) === x.id).length : type === "office" ? (S.departments || []).filter((d) => d.officeId === x.id).length : 0;
   const step2 = S.ui.olUnlinkedDelStep === 2;
   const msg = type === "unit"
     ? (reports ? `⚠️ هذا الحساب له <b>${reports}</b> تقرير، و<b>حذفه يحذف تقاريره من القاعدة نهائيًا</b>. إذا تبين تحتفظين بها، استخدمي «تعطيل» بدل الحذف.` : "ما له تقارير. يُحذف الحساب نهائيًا.")
@@ -8855,7 +8891,7 @@ function dashPreviewHtml(kind) {
   let h = "";
   try {
     if (kind === "unit") { if (!S.currentUnitId && act[0]) S.currentUnitId = act[0].id; h = renderUnitDashboard(); }
-    else if (kind === "dept") { const d = (S.departments || []).find((x) => x.status === "active" && act.some((u) => u.departmentId === x.id)) || (S.departments || [])[0]; const us = d ? act.filter((u) => u.departmentId === d.id) : act; h = renderDashboardBody(us, { kind: "dept", title: d ? d.name : "القسم" }); }
+    else if (kind === "dept") { const d = (S.departments || []).find((x) => x.status === "active" && act.some((u) => unitDeptId(u) === x.id)) || (S.departments || [])[0]; const us = d ? act.filter((u) => u.departmentId === d.id) : act; h = renderDashboardBody(us, { kind: "dept", title: d ? d.name : "القسم" }); }
     else if (kind === "office") h = renderDashboardBody(act, { kind: "office", title: "المكتب" });
     else if (kind === "executive") h = renderExecutiveDashboard();
     else if (kind === "role_asst") h = renderExecutiveDashboard(undefined, undefined, { kind: "role_asst" });
@@ -9501,7 +9537,7 @@ function aggReportData(s, opt) {
   const scoped = !!(s.scopeLevelId && olFind(s.scopeLevelId));
   if (scoped) { const ids = olScopeUnitIds(s.scopeLevelId); units = units.filter((u) => ids.has(u.id)); }
   const exU = new Set((s.excl && s.excl.units) || []), exD = new Set((s.excl && s.excl.depts) || []);
-  if (exU.size || exD.size) units = units.filter((u) => !exU.has(u.id) && !exD.has(u.departmentId));
+  if (exU.size || exD.size) units = units.filter((u) => !exU.has(u.id) && !exD.has(unitDeptId(u)));
   const year = aggReportYear(s);
   let flat = collectReportsFlatForUnits(units);
   if (year) flat = flat.filter((x) => reportHijriYearNum(x.report) === year);
@@ -9509,7 +9545,7 @@ function aggReportData(s, opt) {
   const exDr = execDraftsOn();
   if (!pv && !exDr) flat = flat.filter((x) => x.report.status === "approved" || x.report.status === "completed"); // التقرير النهائي: فقط ما أنهى مسار الاعتماد
   let depts = scopeDeptsFilter(S.departments.filter((d) => d.status === "active" && !exD.has(d.id)));
-  if (scoped) depts = depts.filter((d) => units.some((u) => u.departmentId === d.id));
+  if (scoped) depts = depts.filter((d) => units.some((u) => unitDeptId(u) === d.id));
   const latest = (uid) => {
     const l = flat.filter((x) => x.unit.id === uid);
     return l.length ? l[l.length - 1].report : emptyReport();
@@ -9540,8 +9576,8 @@ function aggReportData(s, opt) {
   flat.forEach((x) => (x.report.sections?.initiatives?.data?.initiatives || []).filter((it) => pv || curated(x, "initiative", it.id)).forEach((it) => initiatives.push({ ...it, unitName: x.unit.name })));
   const nextTasks = [];
   flat.forEach((x) => (x.report.sections?.nextplan?.data?.mainTasks || []).filter((t) => pv || !t.id || curated(x, "task", t.id)).forEach((t) => nextTasks.push({ ...t, unitName: x.unit.name })));
-  const deptPerf = depts.map((dept) => {
-    const du = units.filter((u) => u.departmentId === dept.id);
+  const deptPerf = unitBoxGroups(units).filter((g) => !exD.has(g.id)).map((dept) => {
+    const du = dept.units;
     const pcts = du.map((u) => computeProgress(latest(u.id)).percent);
     return { name: dept.name, count: du.length, avg: pcts.length ? Math.round(pcts.reduce((a, v) => a + v, 0) / pcts.length) : 0 };
   });
@@ -10107,12 +10143,14 @@ function aggReportDocHtml(s, data) {
       if (!c.custom && !extra && /^\s*<div class="hint">\s*لا توجد[^<]*<\/div>\s*$/.test(String(bodyH || ""))) { RPT_CTX.section = null; return; } // قسم فارغ: لا يظهر
       pages[pages.length - 1] += rpxApplyChapter(rvApply(tvApply(execChapterHtml(i + 1, rptIcon(c.icon), rptChapterTitle(c, s), extra + bodyH), "fr:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key]))), s, c.key), c.custom ? null : (c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key])), data.flat || []);
       RPT_CTX.section = null;
-      if (uStyle && !uDone && c.key === "summary") { uDone = true; try { aggUnitStylePages(data).forEach((h) => pages.push(h)); forceNew = true; } catch (e) { console.error(e); } }
+      if (!c.custom && (c.key === "programs" || AGG_SEC_MAP[c.key] === "programs")) { try { pages[pages.length - 1] += cuNamesBlockHtml(data.flat || []); } catch (e) { console.error(e); } }
+      if (uStyle && !uDone && c.key === "summary") { uDone = true; try { aggUnitStylePages(data).forEach((h) => pages.push(h)); { const cb = cuNamesBlockHtml(data.flat || []); if (cb) pages.push(cb); } forceNew = true; } catch (e) { console.error(e); } }
     });
     if (per === 1) { const np = []; pages.forEach((x, k) => { const parts = k === closingPage ? [x] : rptSplitPages(x); if (parts.length > 1 && closingPage > k) closingPage += parts.length - 1; parts.forEach((y) => np.push(y)); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
     try { const kept = []; let nc = closingPage; pages.forEach((x, k) => { const h = k === closingPage ? x : rptDropEmptyChapters(x); if (h !== null) { if (k === closingPage) nc = kept.length; kept.push(h); } }); if (kept.length) { pages.length = 0; kept.forEach((x) => pages.push(x)); closingPage = closingPage >= 0 ? nc : closingPage; } } catch (e) { console.error(e); }
     const stBody = statsPageBodyHtml(s, data.flat || []);
-    if (stBody) { const stH = execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody); if (closingPage >= 0) pages.splice(closingPage, 0, stH); else pages.push(stH); } // قبل صفحة الاعتماد
+    if (stBody) { const stH = execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody); if (closingPage >= 0) pages.splice(closingPage, 0, stH); else pages.push(stH); }
+    { let cuB = ""; try { cuB = cuNamesBlockHtml(data.flat || []); } catch (e) { console.error(e); } if (cuB) { const cuH = execChapterHtml("", rptIcon(""), "وحدات العدّ المشاركة", cuB); if (closingPage >= 0) { pages.splice(closingPage + (stBody ? 1 : 0), 0, cuH); } else pages.push(cuH); } } // قبل صفحة الاعتماد
     if (s.chartsPage === true) { const cp = chartsSummaryPages(pages.join(""), s.chartsTitle || "الرسوم البيانية"); if (cp.length) { const ci = closingPage >= 0 ? pages.findIndex((x, k) => k > closingPage - 1 && /rpt-closing|اعتماد/.test("")) : -1; const at = closingPage >= 0 ? closingPage + (stBody ? 1 : 0) : pages.length; pages.splice(at, 0, ...cp); } }
     const hasCover = !!s.showCover;
     const total = pages.length + (hasCover ? 1 : 0);
@@ -11139,7 +11177,7 @@ function scopedUnitSwitcherHtml() {
     const kind = S.isDepartmentUser ? "department" : "office";
     const scopeId = S.isDepartmentUser ? S.currentDepartmentId : S.currentOfficeId;
     const realUnits = (S.isDepartmentUser
-      ? S.units.filter((u) => u.departmentId === scopeId && u.status === "active")
+      ? S.units.filter((u) => unitDeptId(u) === scopeId && u.status === "active")
       : officeUnits(scopeId)).filter((u) => u.role !== "self_report");
     // أول خيار دائمًا: تقرير القسم/المكتب نفسه (ذاتي) — يُنشأ تلقائيًا عند
     // الحاجة؛ هذا هو ما يتيح للقسم/المكتب نفسه إنشاء تقريره الخاص، منفصلاً
@@ -11225,7 +11263,7 @@ function isItemCurated(unit, key) {
   const rid = String(key).split(":")[1];
   const rep = rid && ensureUnitReportsLoaded(unit.id).find((r) => r.id === rid);
   if (rep && ((rep.shared || {}).curatedKeys || []).includes(key)) return true;
-  const dept = S.departments.find((d) => d.id === unit.departmentId);
+  const dept = S.departments.find((d) => d.id === unitDeptId(unit));
   if (dept && isDeptCurated(dept, key)) return true;
   const office = dept ? (S.offices || []).find((o) => o.id === dept.officeId) : null;
   return office ? isOfficeCurated(office, key) : false;
@@ -11348,7 +11386,7 @@ function scopedAccessUnitsAndDepts() {
   else if (!S.isAdmin && !S.isExecutive && !S.isOfficeUser && S.currentUnitId) units = S.units.filter((u) => u.id === S.currentUnitId);
   else units = S.units;
   units = units.filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive");
-  const depts = S.departments.filter((d) => d.status === "active" && units.some((u) => u.departmentId === d.id));
+  const depts = S.departments.filter((d) => d.status === "active" && units.some((u) => unitDeptId(u) === d.id));
   return { units, depts };
 }
 function usesOfficeScope() { return S.isAdmin || S.isOfficeUser; }
@@ -11537,8 +11575,8 @@ function reportsRuleApplies(unit) {
   try { if (execDraftsOn()) return false; } catch (e) {} // b129: مفتاح «المسودات لإدارة التعليم النسائي»
   if (!(S.isDepartmentUser || S.isOfficeUser || S.isExecutive || S.levelScope)) return false;
   if (unit.role === "self_report") {
-    if (S.isDepartmentUser && unit.departmentId === S.currentDepartmentId) return false;
-    if (S.isOfficeUser && unit.officeId === S.currentOfficeId && !unit.departmentId) return false;
+    if (S.isDepartmentUser && unitDeptId(unit) === S.currentDepartmentId) return false;
+    if (S.isOfficeUser && unit.officeId === S.currentOfficeId && !unitDeptId(unit)) return false;
   }
   return true;
 }
@@ -11600,7 +11638,7 @@ function officeUnitsBase(officeId) {
   // تشمل أيضًا "وحدة" تقرير المكتب الذاتي نفسه (role: self_report, officeId
   // مباشرة بلا قسم) — بهذا تظهر تلقائيًا بـ"جميع التقارير" لأي حساب أعلى من
   // المكتب (مديرة النظام/الإدارة العليا) دون أي تعديل إضافي بتلك الصفحات.
-  return S.units.filter((u) => (deptIds.includes(u.departmentId) || officeScopeIds(officeId).includes(u.officeId)) && u.status === "active");
+  return S.units.filter((u) => (deptIds.includes(unitDeptId(u)) || officeScopeIds(officeId).includes(u.officeId)) && u.status === "active");
 }
 // "وحدة" افتراضية (role: self_report) تمثّل تقرير القسم أو المكتب نفسه —
 // يُنشأ تلقائيًا أول مرة تُطلب، وتُستخدم لتخزين/عرض هذا التقرير بنفس محرك
@@ -11611,6 +11649,7 @@ function officeUnitsBase(officeId) {
 // kind: "department" | "office"
 function ensureSelfReportUnit(kind, scopeId) {
   if (!scopeId) return null;
+  { const ol = olActive().find((l) => l.linkKind === (kind === "office" ? "office" : "dept") && l.linkId === scopeId); if (ol) { const hu = ensureLevelSelfUnit(ol.id); if (hu) return hu; } }
   const field = kind === "office" ? "officeId" : "departmentId";
   let u = S.units.find((x) => x.role === "self_report" && x[field] === scopeId && (kind === "office" ? !x.departmentId : true));
   if (u) return u;
@@ -11649,6 +11688,10 @@ function ensureUnitContextForNav(navView) {
   // اختيار صريح (نفس ملاحظة نجود: "ابي اقدر أضيف إذا احتاج إنشاء تقرير").
   // تبقى كل الوحدات التابعة متاحة بوضوح من قائمة "اختيار الوحدة" (📁 يميّز
   // الذاتي عنها) لو احتاجت فعلًا تنشئ/تعدّل تقرير وحدة معيّنة بنفسها.
+  if (S.levelScope && S.levelScope.levelId && (navView === "unit-reports" || navView === "unit-report")) {
+    const selfUnit = ensureLevelSelfUnit(S.levelScope.levelId);
+    if (selfUnit) { if (S.levelScope.unitIds) S.levelScope.unitIds.add(selfUnit.id); S.currentUnitId = selfUnit.id; return; }
+  }
   if (S.currentDepartmentId) {
     const selfUnit = ensureSelfReportUnit("department", S.currentDepartmentId);
     if (selfUnit) { S.currentUnitId = selfUnit.id; return; }
@@ -12730,8 +12773,8 @@ function renderExecutiveDashboard(scopeUnits, scopeDepartments, opts) {
     const lv = olFind(S.levelScope.levelId);
     // حساب مستوى باسم دور «مساعدة مدير…» أو «سكرتارية»: يأخذ إعدادات لوحة ذلك الدور لا لوحة القسم
     const rk = dashRoleKind();
-    if (!rk && dashLevelIsExec(lv)) return renderExecutiveDashboard(units, S.departments.filter((d) => d.status === "active" && units.some((u) => u.departmentId === d.id)), { kind: "executive", subtitle: `نظرة على ${units.length} وحدة تحت هذا المستوى` });
-    if (rk === "role_asst") return renderExecutiveDashboard(units, S.departments.filter((d) => d.status === "active" && units.some((u) => u.departmentId === d.id)), { kind: "role_asst", subtitle: `نظرة على ${units.length} وحدة تحت هذا المستوى` });
+    if (!rk && dashLevelIsExec(lv)) return renderExecutiveDashboard(units, S.departments.filter((d) => d.status === "active" && units.some((u) => unitDeptId(u) === d.id)), { kind: "executive", subtitle: `نظرة على ${units.length} وحدة تحت هذا المستوى` });
+    if (rk === "role_asst") return renderExecutiveDashboard(units, S.departments.filter((d) => d.status === "active" && units.some((u) => unitDeptId(u) === d.id)), { kind: "role_asst", subtitle: `نظرة على ${units.length} وحدة تحت هذا المستوى` });
     return renderDashboardBody(units, { kind: rk === "role_sec" ? "role_sec" : "dept", title: lv ? lv.name : "لوحة المعلومات", subtitle: `نظرة على ${units.length} وحدة تحت هذا المستوى` });
   }
   const activeDepartments = scopeDepartments || scopeDeptsFilter(S.departments.filter((d) => d.status === "active"));
@@ -12742,8 +12785,8 @@ function renderExecutiveDashboard(scopeUnits, scopeDepartments, opts) {
   const overdue = flat.filter((x) => isReportOverdue(x.report)).length;
   const completionPct = total ? Math.round((completed / total) * 100) : 0;
 
-  const deptPerf = activeDepartments.map((dept) => {
-    const deptUnits = units.filter((u) => u.departmentId === dept.id);
+  const deptPerf = unitBoxGroups(units).map((dept) => {
+    const deptUnits = dept.units;
     const pcts = deptUnits.map((u) => computeProgress(latestReportForUnit(u.id)).percent);
     const avg = pcts.length ? Math.round(pcts.reduce((s, v) => s + v, 0) / pcts.length) : 0;
     return { label: dept.name, value: avg, color: "var(--rpt-burgundy)" };
@@ -12882,8 +12925,8 @@ function renderExecutiveSummary(scopeUnits, scopeDepartments, opts) {
   const periodRange = startDates.length && endDates.length ? `${esc(startDates[0])} — ${esc(endDates[endDates.length - 1])}` : "لم تُحدَّد فترات بعد";
 
   const scopeUnitsList = scopeUnits || S.units.filter((u) => u.status === "active");
-  const deptRows = activeDepartments.map((dept) => {
-    const deptUnits = scopeUnitsList.filter((u) => u.departmentId === dept.id);
+  const deptRows = unitBoxGroups(scopeUnitsList).map((dept) => {
+    const deptUnits = dept.units;
     const pcts = deptUnits.map((u) => computeProgress(latestReportForUnit(u.id)).percent);
     const avg = pcts.length ? Math.round(pcts.reduce((s, v) => s + v, 0) / pcts.length) : 0;
     return [esc(dept.name), deptUnits.length, avg + "٪"];
@@ -13057,7 +13100,7 @@ function upMergeReturn(key, note) {
 }
 function upExpectedKeys() {
   const out = [];
-  (S.departments || []).filter((d) => d.status === "active").forEach((d) => { if (upRealUnits((S.units || []).filter((u) => u.departmentId === d.id)).length) out.push("dept:" + d.id); });
+  (S.departments || []).filter((d) => d.status === "active").forEach((d) => { if (upRealUnits((S.units || []).filter((u) => unitDeptId(u) === d.id)).length) out.push("dept:" + d.id); });
   (S.offices || []).filter((o) => o.status !== "disabled").forEach((o) => out.push("office:" + o.id));
   return out;
 }
@@ -13617,7 +13660,7 @@ function renderAllReports() {
   if (S.isAdmin || S.isExecutive) {
     scopeUnits = scopeUnitsFilter(S.units.filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive"));
   } else if (S.isDepartmentUser) {
-    scopeUnits = S.units.filter((u) => u.status === "active" && u.departmentId === S.currentDepartmentId);
+    scopeUnits = S.units.filter((u) => u.status === "active" && unitDeptId(u) === S.currentDepartmentId);
   } else if (S.isOfficeUser) {
     scopeUnits = officeUnits(S.currentOfficeId);
   } else {
@@ -13790,7 +13833,7 @@ function renderUnitReportsHub() {
   if (S.isDepartmentUser || S.isOfficeUser) { try { const su = ensureSelfReportUnit(S.isDepartmentUser ? "department" : "office", S.isDepartmentUser ? S.currentDepartmentId : S.currentOfficeId); if (su && S.currentUnitId !== su.id) S.currentUnitId = su.id; } catch (e) {} }
   const unit = S.units.find((u) => u.id === S.currentUnitId);
   if (!unit) return S.isAdmin ? unitNotFoundPageHtml() : `<div class="page-wrap">تعذر إيجاد الوحدة.</div>`;
-  const dept = S.departments.find((d) => d.id === unit.departmentId);
+  const dept = unitDeptView(unit);
   const list = reportsVisibleForMe(unit, ensureUnitReportsLoaded(unit.id));
   let filter = S.ui.unitReportsFilter || "all";
   const typeFilter = S.ui.unitReportsTypeFilter || "";
@@ -15765,7 +15808,7 @@ const UNIT_ALL_REPORTS_STATUS_OPTIONS = [
 function renderUnitAllReportsPage() {
   const unit = S.units.find((u) => u.id === S.currentUnitId);
   if (!unit) return `<div class="page-wrap">تعذر إيجاد الوحدة.</div>`;
-  const dept = S.departments.find((d) => d.id === unit.departmentId);
+  const dept = unitDeptView(unit);
   const list = reportsVisibleForMe(unit, ensureUnitReportsLoaded(unit.id));
   const yearFilter = S.ui.unitAllReportsYearFilter || "";
   const periodFilter = S.ui.unitAllReportsPeriodFilter || "";
@@ -20147,6 +20190,59 @@ function reportApprovalHtml(report, title, boxes, extra) {
    مرحلة التنفيذ ← مرحلة التقييم ← الأثر والتميز ← التحديات ← التوصيات ← الإغلاق والاعتماد ←
    خطة الفترة القادمة ← الأدلة والمرفقات. الترتيب والإخفاء والأسماء والأعمدة من «إدارة التقارير»
    (unitChapterDefs = أقسام التعبئة نفسها). في وضع المراجعة (afterPage) تظهر كل الفصول والأعمدة دائمًا. */
+/* b368: «وحدات العدّ المشاركة» — عمود لكل وحدة عدّ بعدد الأسماء المشاركة (من كل البرامج، كل اسم مرة)،
+   مقارنة بالفترة السابقة (تقرير الوحدة نفسها للفترة اللي قبلها)، والأسماء تحت الرسم. يظهر بعد «الأعمال والبرامج» وقبل الاعتماد. */
+function cuNamesOf(report) {
+  const m = new Map();
+  const progs = (report && report.sections && report.sections.programs && report.sections.programs.data && report.sections.programs.data.programs) || [];
+  progs.forEach((p) => (p.counts || []).forEach((c) => {
+    const u = String((c && c.unit) || "").trim(); if (!u) return;
+    (c.names || []).forEach((n) => { const nm = String((n && n.name) || "").trim(); if (!nm) return; if (!m.has(u)) m.set(u, new Set()); m.get(u).add(nm); });
+  }));
+  return m;
+}
+function cuPrevReport(unit, report) {
+  try {
+    const pt = reportPeriodType(report), t = report.createdAt || 0;
+    const list = (ensureUnitReportsLoaded(unit.id) || []).filter((r) => r && r.id !== report.id && reportPeriodType(r) === pt && (r.createdAt || 0) < t);
+    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return list[0] || null;
+  } catch (e) { return null; }
+}
+function cuMerge(pairs, prev) {
+  const m = new Map();
+  (pairs || []).forEach((x) => { const r = prev ? cuPrevReport(x.unit, x.report) : x.report; if (!r) return; cuNamesOf(r).forEach((set, u) => { if (!m.has(u)) m.set(u, new Set()); set.forEach((n) => m.get(u).add(n)); }); });
+  return m;
+}
+function cuNamesBlockHtml(pairs) {
+  const cur = cuMerge(pairs, false); if (!cur.size) return "";
+  const prev = cuMerge(pairs, true), hasPrev = prev.size > 0;
+  const units = [...cur.keys()];
+  const vals = units.map((u) => ({ u, now: cur.get(u).size, prev: prev.has(u) ? prev.get(u).size : (hasPrev ? 0 : null), names: [...cur.get(u)] }));
+  const max = Math.max(1, ...vals.map((v) => Math.max(v.now, v.prev || 0)));
+  const A = (n) => arabicDigits(n);
+  const W = 560, H = 210, base = 170, bw = 26, slot = Math.min(140, Math.floor((W - 20) / vals.length));
+  let bars = "";
+  vals.forEach((v, i) => {
+    const cx = W - 10 - slot * i - slot / 2;
+    const h = (n) => Math.max(2, Math.round((n / max) * 130));
+    if (hasPrev) {
+      const hp = h(v.prev || 0), hn = h(v.now);
+      bars += `<rect x="${cx + 3}" y="${base - hp}" width="${bw}" height="${hp}" rx="6" fill="#e6cdd5"/><text x="${cx + 3 + bw / 2}" y="${base - hp - 5}" text-anchor="middle" font-size="11" fill="#6f5f66">${A(v.prev || 0)}</text>`;
+      bars += `<rect x="${cx - 3 - bw}" y="${base - hn}" width="${bw}" height="${hn}" rx="6" fill="${ROSE}"/><text x="${cx - 3 - bw / 2}" y="${base - hn - 5}" text-anchor="middle" font-size="11" fill="#3a2a30">${A(v.now)}</text>`;
+      const df = v.now - (v.prev || 0);
+      if (df) bars += `<text x="${cx}" y="16" text-anchor="middle" font-size="12" fill="${df > 0 ? "#1f8a5b" : "#c0392b"}">${df > 0 ? "▲" : "▼"}</text>`;
+    } else {
+      const hn = h(v.now);
+      bars += `<rect x="${cx - bw / 2}" y="${base - hn}" width="${bw}" height="${hn}" rx="6" fill="${ROSE}"/><text x="${cx}" y="${base - hn - 5}" text-anchor="middle" font-size="11" fill="#3a2a30">${A(v.now)}</text>`;
+    }
+    bars += `<text x="${cx}" y="${base + 20}" text-anchor="middle" font-size="12.5" fill="#3a2a30">${esc(v.u)}</text>`;
+  });
+  const leg = `<div style="display:flex;gap:14px;justify-content:center;font-size:11.5px;color:#6f5f66;margin:2px 0 4px;"><span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${ROSE};margin-left:5px;vertical-align:-1px"></i>هذه الفترة</span>${hasPrev ? `<span><i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#e6cdd5;margin-left:5px;vertical-align:-1px"></i>الفترة السابقة</span>` : ""}</div>`;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:640px;display:block;margin:0 auto" role="img" aria-label="وحدات العد المشاركة"><line x1="10" y1="${base}" x2="${W - 10}" y2="${base}" stroke="#e8dde1"/>${bars}</svg>`;
+  const lists = vals.map((v) => `<div style="margin-top:8px;font-size:12.5px;line-height:1.9;"><b style="color:${ROSE}">${esc(v.u)} (${A(v.now)}):</b> ${v.names.map(esc).join(" · ")}</div>`).join("");
+  return `<div class="cu-names rpt-avoid-break" style="margin:14px 0;padding:12px 14px;border:1px solid #efe3e7;border-radius:14px;background:#fff;"><div style="text-align:center;font-weight:800;color:${ROSE};font-size:15px;margin-bottom:2px;">وحدات العدّ المشاركة</div><div style="text-align:center;font-size:11.5px;color:#6f5f66;margin-bottom:6px;">عدد ما شارك من كل وحدة عدّ في كل البرامج · كل اسم يُعدّ مرة واحدة</div>${leg}${svg}${lists}</div>`;
+}
 function fullReportOrPreviewBody(unit, report, afterPage, opts) {
   opts = opts || {};
   const s = opts.settings || rptUnitSettings(unit);
@@ -20175,10 +20271,12 @@ function fullReportOrPreviewBody(unit, report, afterPage, opts) {
       else if (c.special === "approval") { pg.html += reportApprovalHtml(report, title, s.approvalBoxes, extra); pg.appr = true; }
       else if (c.group) { const gh = rpxGroupHtml(c, title, [{ unit, report }], false, null); pg.html += gh || rvApply(tvApply(rptGroupChapterHtml(c, rptIcon(c.icon), title, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key); pg.ids.push(...c.sections); inPage++; }
       else { pg.html += rpxApplyChapter(rvApply(tvApply(reportChapterHtml(rptIcon(c.icon), title, c.sections, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key), c.sections, [{ unit, report }]); pg.ids.push(...c.sections); inPage++; }
+      if (!opts.capture && (c.key === "programs" || (c.sections || []).includes("programs"))) { try { pg.html += cuNamesBlockHtml([{ unit, report }]); } catch (e) { console.error(e); } }
     });
     if (per === 1 && !opts.capture) { const np = []; pages.forEach((x) => { const parts = x.appr ? [x.html] : rptSplitPages(x.html); parts.forEach((y, i) => np.push(i ? { html: y, ids: [], summary: false } : { ...x, html: y })); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
     const stBody = opts.capture ? "" : statsPageBodyHtml(s, [{ unit, report }]);
-    if (stBody) { const stPg = { html: execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody), ids: [], summary: false }; const ai = pages.findIndex((p) => p.appr); if (ai >= 0) pages.splice(ai, 0, stPg); else pages.push(stPg); } // الإحصائيات قبل صفحة الاعتماد
+    if (stBody) { const stPg = { html: execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody), ids: [], summary: false }; const ai = pages.findIndex((p) => p.appr); if (ai >= 0) pages.splice(ai, 0, stPg); else pages.push(stPg); }
+    if (!opts.capture) { let cuB = ""; try { cuB = cuNamesBlockHtml([{ unit, report }]); } catch (e) { console.error(e); } if (cuB) { const cuPg = { html: execChapterHtml("", rptIcon(""), "وحدات العدّ المشاركة", cuB), ids: [], summary: false }; const ai3 = pages.findIndex((p) => p.appr); if (ai3 >= 0) pages.splice(ai3, 0, cuPg); else pages.push(cuPg); } } // الإحصائيات قبل صفحة الاعتماد
     if (!opts.capture && s.chartsPage === true) { const cp = chartsSummaryPages(pages.map((x) => x.html).join(""), s.chartsTitle || "الرسوم البيانية"); if (cp.length) { const ai2 = pages.findIndex((p) => p.appr); const at = ai2 >= 0 ? ai2 : pages.length; pages.splice(at, 0, ...cp.map((h) => ({ html: h, ids: [], summary: false }))); } }
     const hasCover = !!s.showCover;
     const total = pages.length + (hasCover ? 1 : 0);
