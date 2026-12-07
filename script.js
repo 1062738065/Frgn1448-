@@ -8520,6 +8520,47 @@ function pageTplCardHtml(lite) {
   </div>`;
 }
 /* ===== الأرشفة وDrive: إعدادات الروابط ومفاتيح التشغيل (تُحفظ مع إعدادات الموقع؛ التنفيذ الفعلي للحفظ في Drive في الدفعة ٤) ===== */
+/* b338: إعادة أرشفة كل التقارير المعتمدة في Drive الحالي (بعد تغيير حساب Drive أو مجلده) */
+/* b340: نسخة احتياطية كاملة من بيانات الموقع إلى Drive (JSON) عبر السكربت */
+function arcBackupHtml() {
+  const s = S.ui.arcBk || {};
+  return `<div style="margin-top:12px;padding:12px 14px;border:1px solid ${BORDER};border-radius:14px;background:#fbf3f6;"><div style="font-weight:800;font-size:13px;margin-bottom:4px;">نسخة احتياطية من بيانات الموقع</div><div class="hint" style="margin:0 0 8px;">تحفظ في مجلد «نسخ احتياطية» داخل المجلد المركزي ملفًا واحدًا فيه التقارير بكل أقسامها والوحدات والأقسام والأهداف وإعدادات الموقع. يُحتفظ بآخر ٣٠ نسخة. الأفضل أخذ نسخة بعد كل اعتماد مهم أو مرة كل أسبوع. (الاسترجاع منها لم يُبنَ بعد، لكن النسخة تحفظ بياناتك لو حصل عطل.)</div>${s.busy ? `<div style="font-size:12.5px;font-weight:700;">جارٍ تجهيز النسخة ورفعها…</div>` : pillBtn("حفظ نسخة احتياطية الآن", { variant: "ghost", action: "arc-bk-now" })}${s.msg ? `<div class="hint" style="margin-top:8px;font-weight:700;color:${s.err ? DANGER : GREEN};">${esc(s.msg)}</div>` : ""}</div>`;
+}
+async function arcBackupRun() {
+  S.ui.arcBk = { busy: true }; render();
+  try {
+    const a = archiveCfg(themeOf(S.siteSettings || {}));
+    if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) throw new Error("رابط السكربت غير مضبوط");
+    const rootId = archiveFolderId(a.rootFolder); if (!rootId) throw new Error("المجلد المركزي غير مضبوط");
+    const reports = {};
+    (S.units || []).forEach((u) => { let r = []; try { r = ensureUnitReportsLoaded(u.id) || (S.reports || {})[u.id] || []; } catch (e) { r = (S.reports || {})[u.id] || []; } reports[u.id] = r; });
+    const pack = { app: "منصة التقارير", at: new Date().toISOString(), units: S.units || [], departments: S.departments || [], goalsDefinitions: S.goalsDefinitions || {}, siteSettings: S.siteSettings || {}, evidenceRepo: (typeof evdRepo === "function" ? evdRepo() : []).map((x) => ({ ...x, file_data: "" })), reports };
+    const out = await archivePost(a, { action: "saveBackup", rootFolderId: rootId, json: JSON.stringify(pack) });
+    S.ui.arcBk = { msg: "تم حفظ النسخة: " + (out.name || "") + (out.count ? " (عدد النسخ المحفوظة " + out.count + ")" : "") };
+  } catch (e) { S.ui.arcBk = { err: true, msg: "تعذّر الحفظ: " + ((e && e.message) || e) + " — تأكدي أنك نشرتِ آخر نسخة من Code.gs." }; }
+  render();
+}
+function arcReList() {
+  const out = [];
+  (S.units || []).forEach((u) => { let reps = []; try { reps = ensureUnitReportsLoaded(u.id) || (S.reports || {})[u.id] || []; } catch (e) { reps = (S.reports || {})[u.id] || []; }
+    reps.forEach((r) => { if (r && (r.status === "approved" || (r.archive && r.archive.drive && r.archive.drive.ok))) out.push({ unitId: u.id, reportId: r.id }); }); });
+  return out;
+}
+function arcReuploadHtml() {
+  const s = S.ui.arcRe || {};
+  const head = `<div style="margin-top:16px;padding:12px 14px;border:1px solid ${BORDER};border-radius:14px;background:#fbf3f6;"><div style="font-weight:800;font-size:13px;margin-bottom:4px;">إعادة الأرشفة إلى Drive الحالي</div><div class="hint" style="margin:0 0 8px;">استعمليها بعد تغيير حساب Drive أو رابط السكربت أو المجلد المركزي: ترفع كل التقارير المعتمدة (أو المؤرشفة سابقًا) من جديد من بيانات الموقع. تنشأ ملفات جديدة بروابط جديدة، والملفات القديمة تبقى في Drive القديم.</div>`;
+  if (s.busy) return head + `<div style="font-size:12.5px;font-weight:700;">جارٍ الرفع… ${s.done || 0} من ${s.total || 0}${s.fail ? ` · فشل ${s.fail}` : ""}</div><div class="hint">لا تغلقي الصفحة حتى ينتهي.</div></div>`;
+  if (s.ask) return head + `<div style="font-size:12.5px;margin-bottom:8px;">سيُرفع ${s.total} تقريرًا إلى Drive الحالي. هل نبدأ؟</div><div style="display:flex;gap:8px;">${pillBtn("نعم، ابدئي الرفع", { variant: "primary", action: "arc-re-go" })}${pillBtn("إلغاء", { variant: "ghost", action: "arc-re-cancel" })}</div></div>`;
+  return head + `${pillBtn("إعادة أرشفة كل التقارير المعتمدة", { variant: "ghost", action: "arc-re-ask" })}${s.msg ? `<div class="hint" style="margin-top:8px;font-weight:700;color:${s.fail ? DANGER : GREEN};">${esc(s.msg)}</div>` : ""}</div>`;
+}
+async function arcReRun() {
+  const list = arcReList(); S.ui.arcRe = { busy: true, total: list.length, done: 0, fail: 0 }; render();
+  for (const it of list) {
+    try { await archiveRun(it.unitId, it.reportId, ["drive"]); const r = ((S.reports || {})[it.unitId] || []).find((x) => x.id === it.reportId); if (!(r && r.archive && r.archive.drive && r.archive.drive.ok)) S.ui.arcRe.fail++; } catch (e) { S.ui.arcRe.fail++; }
+    S.ui.arcRe.done++; render();
+  }
+  S.ui.arcRe = { msg: `انتهى: رُفع ${list.length - S.ui.arcRe.fail} من ${list.length}${S.ui.arcRe.fail ? ` وفشل ${S.ui.arcRe.fail} (راجعي رابط السكربت وصلاحياته)` : ""}.`, fail: S.ui.arcRe.fail }; render();
+}
 function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, entityFolders: {}, ...((theme && theme.archive) || {}) }; }
 
 /* ===== نقل «دليل التحقق» القديم إلى «أدلة تحقق الهدف» (معاينة ثم تأكيد؛ لا يحذف القديم) ===== */
@@ -8671,6 +8712,7 @@ function archiveCardHtml(theme) {
     ${fld("مجلد خاص لكل وحدة", `<div>${tog("unitFolders", a.unitFolders ? "مفعّل" : "متوقف")}</div>`, "داخل المجلد المركزي. يُشارَك المجلد كـ«محرر» مع حساب الإرسال.")}
     ${(S.departments || []).length ? fld("مجلد كل قسم في Drive (اختياري)", (S.departments || []).map((dp) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(dp.name)}</div><input type="text" class="input" data-ar-dept="${esc(dp.id)}" value="${esc(((a.deptFolders || {})[dp.id]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join(""), "تُحفظ فيه نسخة من تقارير وحدات القسم المعتمدة. شاركيه «محرر» مع حساب الإرسال. أما مجلد الوحدة فيُضبط من «إعدادات الوحدة ← الأرشفة».") : ""}
     ${a.unitFolders ? fld("بريد حساب الإرسال (محرر)", inp("senderEmail", "name@gmail.com", "ltr")) : ""}` : ""}
+    ${a.drive ? arcReuploadHtml() + arcBackupHtml() : ""}
     <div class="hint" style="margin-top:6px;">اضغطي «حفظ» أسفل الصفحة ليثبت التغيير.</div>
   </div>`;
 }
@@ -19957,7 +19999,10 @@ function loadHtml2Canvas() {
 function reportFileBase(unit, report) {
   const clean = (x) => String(x || "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
   const yr = (report.shared && report.shared.hijriYear) || (report.sections && report.sections.basic && report.sections.basic.hijriYear) || "";
-  return clean(unit.name + " - " + (report.label || "تقرير") + (yr ? " " + yr : ""));
+  const sh = report.shared || {}, bs = (report.sections && report.sections.basic && report.sections.basic.data) || {};
+  const per = clean(sh.month || bs.month || sh.term || bs.term || "");
+  const sid = String(report.id || "").replace(/[^A-Za-z0-9]/g, "").slice(-5); // b339: معرّف قصير يمنع تطابق اسمي تقريرين مختلفين
+  return clean(unit.name + " - " + (report.label || "تقرير") + (yr ? " " + yr : "") + (per ? " - " + per : "") + (sid ? " - " + sid : ""));
 }
 // PDF بدقة عالية من نفس صفحات A4 المعروضة (يُبنى خارج الشاشة فلا يتأثر بالعرض الحالي)
 async function reportPdfBlob(unit, report, fast) {
@@ -21887,6 +21932,10 @@ function attachClickListener() {
           .finally(() => { const m = { ...(S.ui.arcBusy || {}) }; delete m[ds.reportId]; S.ui.arcBusy = m; render(); });
         break;
       }
+      case "arc-bk-now": if (!(S.ui.arcBk && S.ui.arcBk.busy)) arcBackupRun(); break;
+      case "arc-re-ask": { const n = arcReList().length; S.ui.arcRe = n ? { ask: true, total: n } : { msg: "لا توجد تقارير معتمدة لرفعها.", fail: 0 }; render(); break; }
+      case "arc-re-cancel": S.ui.arcRe = null; render(); break;
+      case "arc-re-go": if (!(S.ui.arcRe && S.ui.arcRe.busy)) arcReRun(); break;
       case "arc-up": {
         if ((S.ui.arcBusy || {})[ds.reportId]) break;
         const a = archiveCfg(themeOf(S.siteSettings || {}));
