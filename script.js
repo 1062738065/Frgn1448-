@@ -16749,6 +16749,16 @@ function svParseDate(v) {
 /* b350: جدول ملخّص جاهز (عمود «السؤال/البند…» وعمود «النسبة/المتوسط…») بدل إجابات المستجيبات */
 function svSummaryTable(rows) {
   if (!rows || rows.length < 2) return null;
+  // b351: إذا لُصق الجدول بمسافات بدل علامات الجدولة (عمود واحد)، نفصل الرقم/النسبة الأخيرة في آخر كل سطر
+  if (rows.every((r) => r.length === 1)) {
+    const hd = String(rows[0][0] || "").trim().split(/\s{2,}|\t/).filter(Boolean);
+    const hdr = hd.length === 2 ? hd : String(rows[0][0] || "").trim().split(/\s+/).filter(Boolean);
+    if (hdr.length !== 2) return null;
+    const re = /^(.*\S)\s+([\d٠-٩][\d٠-٩.,٫]*\s*[%٪]?)\s*$/;
+    const body = rows.slice(1).map((r) => re.exec(String(r[0] || "").trim())).filter(Boolean).map((m) => [m[1], m[2]]);
+    if (body.length < 2) return null;
+    rows = [hdr].concat(body);
+  }
   const head = rows[0].map((h) => String(h || "").trim());
   const qCol = head.findIndex((h) => /^(السؤال|الأسئلة|البند|البنود|المحور|المحاور|العبارة|الفقرة|المؤشر|المعيار|العنصر)/.test(h));
   const vCol = head.findIndex((h, j) => j !== qCol && /(النسبة|نسبة|المتوسط|النتيجة|الدرجة|%|٪)/.test(h));
