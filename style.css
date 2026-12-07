@@ -2438,3 +2438,17 @@ button.arx-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}button.
 .multi-box { position: relative; padding-inline-end: 34px; }
 .multi-box::after { content: ""; position: absolute; inset-inline-end: 14px; top: 50%; width: 7px; height: 7px; border-inline-end: 2px solid var(--subtle); border-bottom: 2px solid var(--subtle); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 .multi-dropdown-panel { border-radius: 8px; }
+
+/* b361: الأهداف بلا ألوان إلا الدائرة والخط وكلمة الحالة + المختار ينزل تحت الحقل */
+.og-side .og-aside{background:#fff;border-right:1px solid #e6dcdc;color:#2b1d21}
+.og-side .og-aside .og-ring{background:conic-gradient(#1e7a4d calc(var(--v)*1%),#ece6e6 0);color:#1e7a4d}
+.og-side .og-aside .og-ring span{background:#fff;color:#1e7a4d}
+.og-side .og-aside .og-trio>*{background:#fff;border:1px solid #e6dcdc}
+.og-side .og-aside label,.og-side .og-aside .field-label,.og-side .og-aside b,.og-side .og-aside summary{color:#2b1d21!important}
+.og-side .og-aside .hint{color:#8a7a7e!important}
+.og-side .og-aside select,.og-side .og-aside input{border:1px solid #e6dcdc}
+.ev-act>div{background:#fff;border:1px solid #e6dcdc}
+.ev-act label{color:#8a7a7e}
+.multi-sel-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.multi-sel-list .multi-chip{width:100%;justify-content:space-between;border-radius:6px}
+@media(max-width:640px){.og-block.og-side .og-aside{border-bottom:1px solid #e6dcdc}}

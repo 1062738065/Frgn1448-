@@ -2415,7 +2415,7 @@ const SIDEBAR_PAGES = [
 // مجموعة واحدة قابلة للطي ("unit-home")، فأصبحت الآن أربعة روابط رئيسية
 // مستقلة بالشريط الجانبي — بلا طي وبلا اشتراط مسبق بوحدة/قسم محدّد، تمامًا
 // بنفس أسلوب "جميع التقارير" — حسب طلب نجود الصريح.
-const SIDEBAR_GROUPS = ["الرئيسية", "إدارة التقارير", "__standalone__all-reports", "__standalone__units-manage", "__standalone__browse-structure", "__standalone__office-archive", "__standalone__office-summary", "__standalone__executive-summary", "__standalone__executive-final-report", "__standalone__reports-content", "التقارير المجمّعة", "الإدارة العليا", "مكتب الإشراف", "الهيكل التنظيمي", "__standalone__unit-dashboard", "__standalone__unit-reports", "__standalone__unit-report", "__standalone__unit-settings", "__standalone__unit-notifications", "__standalone__unit-all-reports"];
+const SIDEBAR_GROUPS = ["__standalone__dashboard", "__standalone__admin-reports", "__standalone__custom-path-inbox", "__standalone__department-curation", "__standalone__items-inbox", "__standalone__site-settings", "إدارة التقارير", "__standalone__all-reports", "__standalone__units-manage", "__standalone__browse-structure", "__standalone__office-archive", "__standalone__office-summary", "__standalone__executive-summary", "__standalone__executive-final-report", "__standalone__reports-content", "التقارير المجمّعة", "الإدارة العليا", "مكتب الإشراف", "الهيكل التنظيمي", "__standalone__unit-dashboard", "__standalone__unit-reports", "__standalone__unit-report", "__standalone__unit-settings", "__standalone__unit-notifications", "__standalone__unit-all-reports"];
 const SIDEBAR_GROUP_LABELS = { "unit-home": "الرئيسية", "الإدارة العليا": "إدارة التعليم النسائي" };
 
 // كتالوج "إجراءات" التقرير — يُستخدم لصلاحيات الأزرار في الأدوار. كل id هنا
@@ -15463,11 +15463,12 @@ function multiSelectDropdownHtml(fieldKey, options, values, placeholder, extra) 
   if (extra) {
     const inChips = values.map((v) => `<span class="multi-chip">${esc(v)}<span role="button" data-action="multi-toggle" data-key="${esc(fieldKey)}" data-value="${esc(v)}" style="cursor:pointer;color:${ROSE};display:inline-flex;padding:0 2px;">${iconX(10, ROSE)}</span></span>`).join("");
     return `<div style="position:relative;">
-      <div class="input multi-box" role="button" tabindex="0" data-action="toggle-multi-dropdown" data-key="${esc(fieldKey)}">${inChips || `<span style="color:${SUBTLE};">${esc(placeholder || "اختاري")}</span>`}</div>
-      ${open ? `<div class="multi-dropdown-panel mdp-float">${options.map((o) => `
+      <div class="input multi-box" role="button" tabindex="0" data-action="toggle-multi-dropdown" data-key="${esc(fieldKey)}"><span style="color:${SUBTLE};">${esc(placeholder || "اختاري")}</span></div>
+      ${open ? `<div class="multi-dropdown-panel mdp-float">${options.filter((o) => !values.includes(o)).map((o) => `
         <div class="multi-dropdown-item" data-action="multi-toggle" data-key="${esc(fieldKey)}" data-value="${esc(o)}">
           <input type="checkbox" ${values.includes(o) ? "checked" : ""} style="pointer-events:none;" /> ${esc(o)}
         </div>`).join("")}${extra}</div>` : ""}
+      ${inChips ? `<div class="multi-sel-list">${inChips}</div>` : ""}
     </div>`;
   }
   return `
@@ -19246,8 +19247,9 @@ function tlDropdown(t, st, items) {
   const sel = st.ids.filter((i) => byId[i]);
   const chips = sel.map((i) => `<span class="multi-chip" style="max-width:100%;white-space:normal;">${esc(byId[i].name)}<span role="button" data-action="tool-link-toggle" data-id="${esc(t.id)}" data-v="${esc(i)}" style="cursor:pointer;color:${ROSE};display:inline-flex;padding:0 2px;">${iconX(10, ROSE)}</span></span>`).join("");
   return `<div style="position:relative;margin-top:8px;">
-    <div class="input multi-box" role="button" tabindex="0" data-action="toggle-multi-dropdown" data-key="${esc(key)}">${chips || `<span style="color:${SUBTLE};">اختاري عنصرًا أو أكثر من المسجّل في النظام</span>`}</div>
-    ${open ? `<div class="multi-dropdown-panel mdp-float" style="max-height:260px;overflow-y:auto;">${items.map((it) => `<div class="multi-dropdown-item" data-action="tool-link-toggle" data-id="${esc(t.id)}" data-v="${esc(it.id)}"><input type="checkbox" ${st.ids.indexOf(it.id) !== -1 ? "checked" : ""} style="pointer-events:none;" /> ${esc(it.name)}</div>`).join("")}</div>` : ""}
+    <div class="input multi-box" role="button" tabindex="0" data-action="toggle-multi-dropdown" data-key="${esc(key)}"><span style="color:${SUBTLE};">اختاري عنصرًا أو أكثر من المسجّل في النظام</span></div>
+    ${open ? `<div class="multi-dropdown-panel mdp-float" style="max-height:260px;overflow-y:auto;">${items.filter((it) => st.ids.indexOf(it.id) === -1).map((it) => `<div class="multi-dropdown-item" data-action="tool-link-toggle" data-id="${esc(t.id)}" data-v="${esc(it.id)}"><input type="checkbox" ${st.ids.indexOf(it.id) !== -1 ? "checked" : ""} style="pointer-events:none;" /> ${esc(it.name)}</div>`).join("")}</div>` : ""}
+    ${chips ? `<div class="multi-sel-list">${chips}</div>` : ""}
   </div>`;
 }
 function toolLinkHtml(t) {
