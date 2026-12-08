@@ -8968,6 +8968,27 @@ function dashFieldsMergeHtml(kid) {
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${secs.map((sid) => `<label style="display:inline-flex;align-items:center;gap:5px;border:1px solid ${BORDER};border-radius:10px;padding:5px 10px;font-size:12.5px;background:#fff;"><input type="checkbox" class="dm-sec" value="${esc(sid)}" /> ${esc(dashFieldSecLabel(sid))}</label>`).join("")}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><input type="text" class="input" id="dm-title" placeholder="عنوان البطاقة" style="flex:1 1 200px;" /><select class="input" id="dm-mode" style="width:auto;"><option value="merge">دمج في بطاقة واحدة</option><option value="compare">مقارنة جنبًا إلى جنب</option></select><button type="button" class="pill-btn" data-action="dash-merge-add" data-kind="${esc(kid)}">إضافة</button></div>${mrows ? `<div style="margin-top:10px;">${mrows}</div>` : ""}</details>`;
 }
+/* b380: كل «العروض» في بطاقة واحدة — كل قسم سطر فيه قائمة منسدلة بالخيارات */
+function dashViewsMergedHtml(kid) {
+  if (!window.__vddL) { window.__vddL = 1; document.addEventListener("toggle", (e) => { const d = e.target; if (d && d.dataset && d.dataset.vdd) { S.ui.vddOpen = S.ui.vddOpen || {}; S.ui.vddOpen[d.dataset.vdd] = d.open; } }, true); }
+  const RX = /^\s*<div style="border:1px solid[^"]*"><div style="font-weight:800;font-size:14\.5px;color:#2b1f24;margin-bottom:\d+px;">([^<]*)<\/div>([\s\S]*)<\/div>\s*$/;
+  const picked = (h) => { const out = []; const re = /<label class="ic-ck on">[\s\S]*?<span>([^<]*)<\/span>/g; let m; while ((m = re.exec(h))) out.push(m[1]); return out; };
+  const sumOf = (h, extra) => { const n = picked(h); const t = !n.length ? "التصميم الجاهز" : n.length > 2 ? n.length + " مختارة" : n.join("، "); return extra ? t + " · " + extra : t; };
+  const row = (key, name, content, sum) => {
+    const open = !!((S.ui.vddOpen || {})[kid + ":" + key]);
+    return `<details class="vdd" data-vdd="${esc(kid + ":" + key)}"${open ? " open" : ""} style="border-top:1px solid ${BORDER};padding:9px 0;"><summary style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="flex:1 1 150px;font-size:13.5px;font-weight:800;">${esc(name)}</span><span style="flex:0 1 260px;min-width:0;border:1px solid ${BORDER};border-radius:10px;padding:7px 10px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;background:#fff;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${sum === "التصميم الجاهز" ? `color:${SUBTLE};` : ""}">${esc(sum)}</span><span>▾</span></span></summary><div style="margin-top:8px;border:1px solid ${ROSE};border-radius:12px;padding:10px;background:#fbf3f5;">${content}</div></details>`;
+  };
+  const safe = (f) => { try { return f(kid) || ""; } catch (e) { console.warn(e); return ""; } };
+  const one = (key, name, f) => { const h = safe(f); if (!h) return ""; const m = h.match(RX); if (!m) return h; let extra = ""; if (key === "ind") { const fm = m[2].match(/class="ic-sw on"[^>]*>([^<]*)</); if (fm) extra = "أولًا: " + fm[1]; } return row(key, name, m[2], sumOf(m[2], extra)); };
+  let rest = safe(dashSecShapesPickHtml);
+  const mr = rest.match(/^\s*<div style="border:1px solid[^"]*"><div style="font-weight:800;font-size:14\.5px;color:#2b1f24;margin-bottom:\d+px;">[^<]*<\/div><div class="hint"[^>]*>[^<]*<\/div>([\s\S]*)<\/div>\s*$/);
+  if (mr) rest = mr[1];
+  let ri = 0;
+  rest = rest.replace(/<details style="border-top:1px solid[^"]*;padding:10px 0;"(?: open)?><summary style="cursor:pointer;font-weight:800;font-size:13px;">([^<]*?) <span[^>]*>[^<]*<\/span><\/summary>([\s\S]*?)<\/details>/g, (all, lab, content) => row("sec" + (ri++), lab.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), content, sumOf(content)));
+  const body = one("ind", "مؤشرات الأداء", dashIndViewPickHtml) + one("goal", "الأهداف والمستهدفات", dashGoalViewPickHtml) + one("work", "الأعمال والبرامج وقياسها وتحليلها", dashWorkViewPickHtml) + rest;
+  if (!body) return "";
+  return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">عروض الأقسام لهذا الحساب</div><div class="hint" style="margin-bottom:6px;">اضغطي على قائمة أي قسم واختاري الأشكال اللي تظهر في لوحة هذا النوع من الحسابات. شكل واحد يظهر مباشرة، وأكثر من شكل يظهر بأزرار تبديل أو تحت بعض. وبدون اختيار يبقى التصميم الجاهز.</div>${body}</div>`;
+}
 function dashKindPanelHtml() {
   const kid = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit");
   const tabs = DASH_KINDS.map((k) => `<button type="button" data-action="dash-kind-tab" data-kind="${esc(k.id)}" style="font-family:inherit;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid ${k.id === kid ? ROSE : BORDER};background:${k.id === kid ? ROSE : "#fff"};color:${k.id === kid ? "#fff" : INK};font-size:13px;font-weight:800;cursor:pointer;">${esc(k.label)}</button>`).join("");
@@ -8988,7 +9009,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج، فإعداداتها تظهر لباقي الحسابات فقط.</div>` : `${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${dashGoalViewPickHtml(kid)}${dashSecShapesPickHtml(kid)}`}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج، فإعداداتها تظهر لباقي الحسابات فقط.</div>` : dashViewsMergedHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
