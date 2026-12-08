@@ -4449,7 +4449,7 @@ function dashIndViewPickHtml(kid) {
   const head = (n, t, h) => `<div style="font-weight:800;font-size:13.5px;color:${ROSE};margin-bottom:3px;"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:${ROSE};color:#fff;text-align:center;line-height:22px;font-size:12px;margin-left:6px;">${n}</span>${t}</div><div class="hint" style="margin-bottom:8px;">${h}</div>`;
   const checks = indViewsAll().map(([v, l, m]) => `<label class="ic-ck${allowed.indexOf(v) !== -1 ? " on" : ""}"><input type="checkbox" data-action="dash-indviews" data-kind="${esc(kid)}" data-v="${v}"${allowed.indexOf(v) !== -1 ? " checked" : ""} /><span>${l}</span>${m ? `<small>أكثر من وحدة</small>` : ""}</label>`).join("");
   const firsts = indViewsAll().filter((x) => allowed.indexOf(x[0]) !== -1).map(([v, l]) => `<button type="button" class="ic-sw${cur === v ? " on" : ""}" data-action="dash-indview" data-kind="${esc(kid)}" data-v="${v}">${l}</button>`).join("");
-  return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:10px;">عروض «مؤشرات الأداء» لهذا الحساب</div>${head("١", "العروض المتاحة", "ضعي علامة على ما يظهر في قائمة «العرض» عند هذا النوع من الحسابات. الباقي يختفي، وتقدرين ترجعينه متى شئتِ. (يلزم عرض واحد على الأقل.)")}<div class="ic-cks">${checks}</div><div style="height:1px;background:${BORDER};margin:14px 0;"></div>${head("٢", "العرض الذي يظهر أولًا", "يُختار من العروض المتاحة أعلاه. وعروض «أكثر من وحدة» لا تظهر إلا عند وجود أكثر من وحدة.")}<div style="display:flex;gap:6px;flex-wrap:wrap;">${firsts}</div></div>`;
+  return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:10px;">عروض «مؤشرات الأداء» لهذا الحساب</div>${head("١", "العروض المتاحة", "ضعي علامة على ما يظهر في قائمة «العرض» عند هذا النوع من الحسابات. الباقي يختفي، وتقدرين ترجعينه متى شئتِ. (يلزم عرض واحد على الأقل.)")}<div class="ic-cks">${checks}</div><div style="height:1px;background:${BORDER};margin:14px 0;"></div>${head("٢", "العرض الذي يظهر أولًا", "يُختار من العروض المتاحة أعلاه. وعروض «أكثر من وحدة» لا تظهر إلا عند وجود أكثر من وحدة.")}<select class="input" data-action="dash-indview-sel" data-kind="${esc(kid)}" style="max-width:320px;">${indViewsAll().filter((x) => allowed.indexOf(x[0]) !== -1).map(([v, l]) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select><span style="display:none">${firsts}</span></div>`;
 }
 function dashRoleKind() {
   // الربط الصريح من إعدادات اللوحة (بمعرّف الدور) يغلب على التعرّف من الاسم
@@ -8970,13 +8970,13 @@ function dashFieldsMergeHtml(kid) {
 }
 /* b380: كل «العروض» في بطاقة واحدة — كل قسم سطر فيه قائمة منسدلة بالخيارات */
 function dashViewsMergedHtml(kid) {
-  if (!window.__vddL) { window.__vddL = 1; document.addEventListener("toggle", (e) => { const d = e.target; if (d && d.dataset && d.dataset.vdd) { S.ui.vddOpen = S.ui.vddOpen || {}; S.ui.vddOpen[d.dataset.vdd] = d.open; } }, true); }
+  if (!window.__vddL) { window.__vddL = 1; document.addEventListener("toggle", (e) => { const d = e.target; if (d && d.dataset && d.dataset.vdd) { S.ui.vddOpen = S.ui.vddOpen || {}; if (!!S.ui.vddOpen[d.dataset.vdd] !== d.open) { S.ui.vddOpen[d.dataset.vdd] = d.open; render(); } } }, true); }
   const RX = /^\s*<div style="border:1px solid[^"]*"><div style="font-weight:800;font-size:14\.5px;color:#2b1f24;margin-bottom:\d+px;">([^<]*)<\/div>([\s\S]*)<\/div>\s*$/;
   const picked = (h) => { const out = []; const re = /<label class="ic-ck on">[\s\S]*?<span>([^<]*)<\/span>/g; let m; while ((m = re.exec(h))) out.push(m[1]); return out; };
   const sumOf = (h, extra) => { const n = picked(h); const t = !n.length ? "التصميم الجاهز" : n.length > 2 ? n.length + " مختارة" : n.join("، "); return extra ? t + " · " + extra : t; };
   const row = (key, name, content, sum) => {
     const open = !!((S.ui.vddOpen || {})[kid + ":" + key]);
-    return `<details class="vdd" data-vdd="${esc(kid + ":" + key)}"${open ? " open" : ""} style="border-top:1px solid ${BORDER};padding:9px 0;"><summary style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="flex:1 1 150px;font-size:13.5px;font-weight:800;">${esc(name)}</span><span style="flex:0 1 260px;min-width:0;border:1px solid ${BORDER};border-radius:10px;padding:7px 10px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;background:#fff;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${sum === "التصميم الجاهز" ? `color:${SUBTLE};` : ""}">${esc(sum)}</span><span>▾</span></span></summary><div style="margin-top:8px;border:1px solid ${ROSE};border-radius:12px;padding:10px;background:#fbf3f5;">${content}</div></details>`;
+    return `<details class="vdd" data-vdd="${esc(kid + ":" + key)}"${open ? " open" : ""} style="border:1px solid ${open ? ROSE : BORDER};border-radius:12px;padding:10px;background:${open ? "#fffafb" : "#fff"};${open ? "grid-column:1/-1;" : ""}"><summary style="list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:6px;"><span style="font-size:13.5px;font-weight:800;">${esc(name)}</span><span style="min-width:0;border:1px solid ${BORDER};border-radius:10px;padding:7px 10px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;background:#fff;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${sum === "التصميم الجاهز" ? `color:${SUBTLE};` : ""}">${esc(sum)}</span><span>▾</span></span></summary><div style="margin-top:8px;border:1px solid ${ROSE};border-radius:12px;padding:10px;background:#fbf3f5;">${content}</div></details>`;
   };
   const safe = (f) => { try { return f(kid) || ""; } catch (e) { console.warn(e); return ""; } };
   const one = (key, name, f) => { const h = safe(f); if (!h) return ""; const m = h.match(RX); if (!m) return h; let extra = ""; if (key === "ind") { const fm = m[2].match(/class="ic-sw on"[^>]*>([^<]*)</); if (fm) extra = "أولًا: " + fm[1]; } return row(key, name, m[2], sumOf(m[2], extra)); };
@@ -8987,7 +8987,7 @@ function dashViewsMergedHtml(kid) {
   rest = rest.replace(/<details style="border-top:1px solid[^"]*;padding:10px 0;"(?: open)?><summary style="cursor:pointer;font-weight:800;font-size:13px;">([^<]*?) <span[^>]*>[^<]*<\/span><\/summary>([\s\S]*?)<\/details>/g, (all, lab, content) => row("sec" + (ri++), lab.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), content, sumOf(content)));
   const body = one("ind", "مؤشرات الأداء", dashIndViewPickHtml) + one("goal", "الأهداف والمستهدفات", dashGoalViewPickHtml) + one("work", "الأعمال والبرامج وقياسها وتحليلها", dashWorkViewPickHtml) + rest;
   if (!body) return "";
-  return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">عروض الأقسام لهذا الحساب</div><div class="hint" style="margin-bottom:6px;">اضغطي على قائمة أي قسم واختاري الأشكال اللي تظهر في لوحة هذا النوع من الحسابات. شكل واحد يظهر مباشرة، وأكثر من شكل يظهر بأزرار تبديل أو تحت بعض. وبدون اختيار يبقى التصميم الجاهز.</div>${body}</div>`;
+  return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">عروض الأقسام لهذا الحساب</div><div class="hint" style="margin-bottom:6px;">اضغطي على قائمة أي قسم واختاري الأشكال اللي تظهر في لوحة هذا النوع من الحسابات. شكل واحد يظهر مباشرة، وأكثر من شكل يظهر بأزرار تبديل أو تحت بعض. وبدون اختيار يبقى التصميم الجاهز.</div><div class="vdd-grid">${body}</div></div>`;
 }
 function dashKindPanelHtml() {
   const kid = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit");
@@ -9028,7 +9028,7 @@ function dashSettingsCardHtml() {
   const anyHidden = DASH_KINDS.some((k) => (dashConfig()[k.id] && (dashConfig()[k.id].hidden || []).length));
   if (S.ui.dashPrevOff === undefined) { S.ui.dashPrevOff = true; S.ui.dashPrevKind = ""; } // المعاينة مغلقة افتراضيًا وتُفتح عند الطلب
   if (!S.ui.dashPrevKind && !S.ui.dashPrevOff && DASH_KINDS.length) S.ui.dashPrevKind = DASH_KINDS[0].id;
-  return `<div class="card dash-dockwrap" style="margin-bottom:16px;">
+  return `<div class="card${S.ui.dashPrevOff ? "" : " dash-dockwrap"}" style="margin-bottom:16px;">
     <div class="subhead" style="margin-top:0;">ما يظهر في لوحة المعلومات</div>
     <div class="hint" style="margin-bottom:14px;">اختاري نوع الحساب ثم شغّلي أو أطفئي ما يظهر له. الاختيار لنوع الجهة كله (كل الأقسام ترى الشكل نفسه). يُحفظ فورًا. الأصل أن كل شيء ظاهر.</div>
     ${(() => { const d = S.ui.dashSync; if (!d) return ""; const m = { ok: [GREEN, "✓ حُفظ في القاعدة وتأكدتُ بقراءته — ستظهر التغييرات في بقية الحسابات والأجهزة"], wait: [SUBTLE, "جارٍ الحفظ والتحقق…"], local: [GOLD, "⚠ حُفظ على هذا الجهاز فقط (الموقع غير مربوط بالقاعدة) — لن تظهر التغييرات في بقية الأجهزة"], bad: [DANGER, "✗ لم يُحفظ في القاعدة: " + (d.m || "") + " — لذلك لا تظهر التغييرات في الحسابات الأخرى"] }[d.s]; return `<div style="font-size:12.5px;font-weight:700;color:${m[0]};margin:-6px 0 12px;">${esc(m[1])}</div>`; })()}
@@ -21149,6 +21149,12 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.action === "ol-form-refresh") { olReadForm(); render(); return; }
     if (el.id === "struct-people-q") { S.ui.structPeopleQ = el.value; render(); const n = document.getElementById("struct-people-q"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } return; }
     if (el.dataset && el.dataset.action === "ap-auto-unit") { S.ui.apAutoUnit = el.value; render(); return; }
+    if (el.dataset && el.dataset.action === "dash-indview-sel") {
+      if (!S.isAdmin || !DASH_KINDS.some((k) => k.id === el.dataset.kind)) return;
+      const cfg = JSON.parse(JSON.stringify(dashConfig()));
+      cfg[el.dataset.kind] = { ...(cfg[el.dataset.kind] || {}), indView: el.value };
+      S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); S.ui.indView = ""; render(); return;
+    }
     if (el.dataset && el.dataset.action === "type-role-set") {
       const k = el.dataset.k, v = el.value;
       saveSiteTheme((th) => ({ typeRoles: { ...(th.typeRoles || {}), [k]: v } }));
