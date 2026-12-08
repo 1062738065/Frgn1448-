@@ -8988,7 +8988,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${dashGoalViewPickHtml(kid)}${dashSecShapesPickHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج، فإعداداتها تظهر لباقي الحسابات فقط.</div>` : `${dashIndViewPickHtml(kid)}${dashWorkViewPickHtml(kid)}${dashGoalViewPickHtml(kid)}${dashSecShapesPickHtml(kid)}`}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
