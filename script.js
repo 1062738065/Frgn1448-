@@ -14078,7 +14078,12 @@ function structSimpleRoleCardsHtml(type, e) {
       <span style="font-size:11.5px;color:${SUBTLE};">${structSimpleRoleCountsText(r)}</span></button>`;
   };
   const none = `<button type="button" data-action="struct-set-base-role" data-kind="${esc(kind)}" data-id="${esc(e.id)}" data-role="" style="text-align:right;font-family:inherit;cursor:pointer;padding:12px 14px;border-radius:14px;border:${!baseRoleIdsRaw(e).length ? `2px solid ${ROSE}` : `1px dashed #d9c6cd`};background:${!baseRoleIdsRaw(e).length ? "#f3e9ef" : "#fff"};">${(() => { const ts = typeRoleIdsOf(entityTypeKey(e)); const nm = ts.map((t) => (rolesList().find((x) => x.id === t) || {}).name).filter(Boolean); return nm.length ? `<b style="font-size:14px;color:${INK};">تلقائي حسب النوع</b><div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">${esc(nm.join("، "))} — يتغيّر مع الكل</div>` : `<b style="font-size:14px;color:${INK};">بلا دور</b><div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">لا صفحات عند الدخول المباشر</div>`; })()}</button>`;
-  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">${roles.map(card).join("")}${none}</div>
+  /* b375: نعرض أدوار نوع الجهة فقط (من «أدوار الدخول لكل نوع») + أي دور مختار لها؛ والباقي خلف «عرض كل الأدوار» */
+  const typeIds = typeRoleIdsOf(entityTypeKey(e)), showAll = (S.ui.roleShowAll || {})[e.id];
+  const shown = !typeIds.length || showAll ? roles : roles.filter((r) => typeIds.includes(r.id) || ownIds.includes(r.id));
+  const hiddenN = roles.length - shown.length;
+  const more = typeIds.length ? `<button type="button" data-action="role-show-all" data-id="${esc(e.id)}" style="font-family:inherit;cursor:pointer;background:none;border:none;padding:6px 2px;font-size:12.5px;font-weight:700;color:${ROSE};">${showAll ? "إخفاء الأدوار الثانية" : `عرض كل الأدوار (${hiddenN} غيرها)`}</button>` : `<div style="font-size:11.5px;color:${SUBTLE};margin-top:6px;">تظهر هنا كل الأدوار لأنك ما اخترتي أدوار لنوع هذه الجهة بعد — من تبويب «الأدوار» ← «أدوار الدخول لكل نوع».</div>`;
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">${shown.map(card).join("")}${none}</div>${hiddenN || showAll || !typeIds.length ? more : ""}
     <div style="font-size:11.5px;color:${SUBTLE};margin-top:8px;">لتغيير صفحات الدور أو أزراره نفسه: زر «الأدوار والصلاحيات» أعلى الصفحة. هنا تختارين فقط.</div>`;
 }
 function structSimpleCopyHtml(type, e, key) {
@@ -22531,6 +22536,7 @@ function attachClickListener() {
 
       /* ---------- departments management ---------- */
       /* ---------- نقطة الإضافة الموحدة (إدارة عليا/مديرة نظام/مكتب/قسم/وحدة/مركز) ---------- */
+      case "role-show-all": S.ui.roleShowAll = { ...(S.ui.roleShowAll || {}), [ds.id]: !(S.ui.roleShowAll || {})[ds.id] }; render(); break;
       case "type-role-toggle": {
         const k = ds.k, cur = typeRoleIdsOf(k), i = cur.indexOf(ds.role);
         if (i === -1) cur.push(ds.role); else cur.splice(i, 1);
