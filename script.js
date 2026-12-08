@@ -21326,7 +21326,13 @@ function attachClickListener() {
     if (adminReportsReadOnly() && ADMIN_READONLY_BLOCKED.includes(action)) { alert("حساب مديرة النظام للاطلاع فقط — لا يمكن تعديل التقارير أو اعتمادها من هنا."); return; }
     if (!S.currentUser && action.indexOf("portal-") === 0 && handlePortalAction(action, ds)) return;
     if ((action === "entry-clear" || (canManageUsers() && action.indexOf("entry-") === 0)) && handleEntryAction(action, ds)) return;
-    if (canManageUsers() && action !== "ol-form-refresh" && handleOrgLevelsAction(action, ds)) return;
+    if (canManageUsers() && action !== "ol-form-refresh") {
+      // b371: أي خطأ وقت حفظ مستوى يظهر كرسالة، والصفحة تنزل للرسالة بدل ما يبدو إن الزر ما يشتغل
+      let olDone = false;
+      try { olDone = handleOrgLevelsAction(action, ds); }
+      catch (err) { console.error(err); const u_ = olUi(); u_.formError = "تعذّر الحفظ: " + ((err && err.message) || err) + " — صوّري هذه الرسالة."; try { render(); } catch (e2) { console.error(e2); } olDone = true; }
+      if (olDone) { if (action === "ol-save" && olUi().formError) setTimeout(() => { const eb = document.querySelector(".error-box"); if (eb) eb.scrollIntoView({ block: "center", behavior: "smooth" }); }, 80); return; }
+    }
     if (action.indexOf("rm-") === 0 && rmCanEdit() && handleReportsManageAction(action, ds)) return;
 
     try {
