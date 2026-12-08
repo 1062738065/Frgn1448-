@@ -2799,10 +2799,10 @@ function roleActive(id) { return !!id && rolesList().some((r) => r.id === id && 
 /* b374: «دور كل نوع» يقبل أكثر من دور (مفصولة بفاصلة) — الوحدات مثلًا: رئيسة + مساعدة + إدارية */
 function typeRoleIdsOf(kind) { return String(typeRolesCfg()[kind] || "").split(",").map((x) => x.trim()).filter(roleActive); }
 function typeRoleOf(kind) { return typeRoleIdsOf(kind)[0] || ""; }
+/* b377: مكان واحد — أدوار الجهة تُختار من صفحتها في الهيكل فقط (بلا «دور كل نوع») */
+function usedRoleIdsOf(k) { const out = []; typeRoleAccounts(k).forEach((a) => baseRoleIdsRaw(a).filter(roleActive).forEach((id) => { if (!out.includes(id)) out.push(id); })); return out; }
 function baseRoleIdsOf(e) {
-  const own = baseRoleIdsRaw(e).filter(roleActive);
-  if (own.length) return own;
-  return typeRoleIdsOf(entityTypeKey(e));
+  return baseRoleIdsRaw(e).filter(roleActive);
 }
 function baseRoleChoiceCardsHtml(ids) {
   return ids.map((id) => {
@@ -14070,19 +14070,19 @@ function structSimplePeopleHtml(type, e, key) {
 function structSimpleRoleCardsHtml(type, e) {
   const kind = STRUCT_OWNER_KIND[type];
   const roles = rolesList();
-  const ownIds = baseRoleIdsRaw(e), autoIds = ownIds.length ? [] : typeRoleIdsOf(entityTypeKey(e));
+  const ownIds = baseRoleIdsRaw(e), autoIds = [];
   const card = (r) => {
     const on = ownIds.includes(r.id) || autoIds.includes(r.id);
     return `<button type="button" data-action="struct-set-base-role" data-kind="${esc(kind)}" data-id="${esc(e.id)}" data-role="${esc(r.id)}" style="text-align:right;font-family:inherit;cursor:pointer;padding:12px 14px;border-radius:14px;border:${on ? `2px solid ${ROSE}` : `1px solid ${BORDER}`};background:${on ? "#f3e9ef" : GRAY_BG};display:flex;flex-direction:column;gap:3px;">
       <span style="display:flex;align-items:center;gap:8px;"><span style="width:18px;height:18px;border-radius:50%;${on ? `background:${ROSE};` : "border:1.5px solid #cdb9c1;"}display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;">${on ? "✓" : ""}</span><b style="font-size:14px;color:${INK};">${esc(r.name)}</b>${autoIds.includes(r.id) ? `<span style="font-size:10.5px;color:${GREEN};font-weight:700;">تلقائي</span>` : ""}</span>
       <span style="font-size:11.5px;color:${SUBTLE};">${structSimpleRoleCountsText(r)}</span></button>`;
   };
-  const none = `<button type="button" data-action="struct-set-base-role" data-kind="${esc(kind)}" data-id="${esc(e.id)}" data-role="" style="text-align:right;font-family:inherit;cursor:pointer;padding:12px 14px;border-radius:14px;border:${!baseRoleIdsRaw(e).length ? `2px solid ${ROSE}` : `1px dashed #d9c6cd`};background:${!baseRoleIdsRaw(e).length ? "#f3e9ef" : "#fff"};">${(() => { const ts = typeRoleIdsOf(entityTypeKey(e)); const nm = ts.map((t) => (rolesList().find((x) => x.id === t) || {}).name).filter(Boolean); return nm.length ? `<b style="font-size:14px;color:${INK};">تلقائي حسب النوع</b><div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">${esc(nm.join("، "))} — يتغيّر مع الكل</div>` : `<b style="font-size:14px;color:${INK};">بلا دور</b><div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">لا صفحات عند الدخول المباشر</div>`; })()}</button>`;
+  const none = `<button type="button" data-action="struct-set-base-role" data-kind="${esc(kind)}" data-id="${esc(e.id)}" data-role="" style="text-align:right;font-family:inherit;cursor:pointer;padding:12px 14px;border-radius:14px;border:${!baseRoleIdsRaw(e).length ? `2px solid ${ROSE}` : `1px dashed #d9c6cd`};background:${!baseRoleIdsRaw(e).length ? "#f3e9ef" : "#fff"};">${(() => { return `<b style="font-size:14px;color:${INK};">بلا دور</b><div style="font-size:11.5px;color:${SUBTLE};margin-top:3px;">لا صفحات عند الدخول المباشر</div>`; })()}</button>`;
   /* b375: نعرض أدوار نوع الجهة فقط (من «أدوار الدخول لكل نوع») + أي دور مختار لها؛ والباقي خلف «عرض كل الأدوار» */
-  const typeIds = typeRoleIdsOf(entityTypeKey(e)), showAll = (S.ui.roleShowAll || {})[e.id];
+  const typeIds = usedRoleIdsOf(entityTypeKey(e)), showAll = (S.ui.roleShowAll || {})[e.id];
   const shown = !typeIds.length || showAll ? roles : roles.filter((r) => typeIds.includes(r.id) || ownIds.includes(r.id));
   const hiddenN = roles.length - shown.length;
-  const more = typeIds.length ? `<button type="button" data-action="role-show-all" data-id="${esc(e.id)}" style="font-family:inherit;cursor:pointer;background:none;border:none;padding:6px 2px;font-size:12.5px;font-weight:700;color:${ROSE};">${showAll ? "إخفاء الأدوار الثانية" : `عرض كل الأدوار (${hiddenN} غيرها)`}</button>` : `<div style="font-size:11.5px;color:${SUBTLE};margin-top:6px;">تظهر هنا كل الأدوار لأنك ما اخترتي أدوار لنوع هذه الجهة بعد — من تبويب «الأدوار» ← «أدوار الدخول لكل نوع».</div>`;
+  const more = typeIds.length ? `<button type="button" data-action="role-show-all" data-id="${esc(e.id)}" style="font-family:inherit;cursor:pointer;background:none;border:none;padding:6px 2px;font-size:12.5px;font-weight:700;color:${ROSE};">${showAll ? "إخفاء الأدوار الثانية" : `عرض كل الأدوار (${hiddenN} غيرها)`}</button>` : "";
   return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">${shown.map(card).join("")}${none}</div>${hiddenN || showAll || !typeIds.length ? more : ""}
     <div style="font-size:11.5px;color:${SUBTLE};margin-top:8px;">لتغيير صفحات الدور أو أزراره نفسه: زر «الأدوار والصلاحيات» أعلى الصفحة. هنا تختارين فقط.</div>`;
 }
@@ -14610,7 +14610,6 @@ function renderRolesManage() {
     <div class="card" style="background:${BLUE_BG};border:1px solid #cfe0f5;">
       <div style="font-size:12px;color:#3a5a85;">الأشخاص يُدارون من «الهيكل»: اختاري الجهة ← تبويب «الأشخاص». (${personsList().length} شخص مسجّل حاليًا)</div>
     </div>
-    <div style="margin-top:18px;">${typeRolesCardHtml()}</div>
     <details ${S.ui.rolesBulk ? "open" : ""} style="margin-top:6px;"><summary style="font-size:13px;font-weight:800;color:${ROSE};cursor:pointer;padding:8px 2px;">إعدادات متقدمة (اختياري)</summary>
       <div style="margin-top:10px;">${rolesBulkCardHtml()}</div></details>
     ${permLogCardHtml()}
@@ -22550,7 +22549,7 @@ function attachClickListener() {
         const holder0 = ds.kind === "department" ? (S.departments || []).find((d) => d.id === ds.id) : ds.kind === "office" ? (S.offices || []).find((o) => o.id === ds.id) : (S.units || []).find((u) => u.id === ds.id);
         let rid = "";
         if (ds.role) {
-          const cur = baseRoleIdsRaw(holder0).length ? baseRoleIdsRaw(holder0) : typeRoleIdsOf(entityTypeKey(holder0)).slice();
+          const cur = baseRoleIdsRaw(holder0);
           const i = cur.indexOf(ds.role);
           if (i === -1) cur.push(ds.role); else cur.splice(i, 1);
           rid = cur.join(",");
