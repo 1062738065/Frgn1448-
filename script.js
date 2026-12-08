@@ -5420,12 +5420,15 @@ function dashCCEditorHtml(kid) {
     ${pillBtn("إضافة بطاقة", { variant: "ghost", action: "cc-add", data: { kind: kid } })}
   </div>`;
 }
+const DASH_WORK_PARTS = ["fld_tools", "fld_analysisComparisons", "fld_evidence"];
 function dashOrderList(kind) {
   const keys = dashCatalog(kind).map((b) => b.key);
   const saved = ((dashConfig()[kind] || {}).order) || [];
   const out = [];
   (Array.isArray(saved) ? saved : []).forEach((k) => { if (keys.indexOf(k) !== -1 && out.indexOf(k) === -1) out.push(k); });
   keys.forEach((k) => { if (out.indexOf(k) === -1) out.push(k); });
+  /* b387: أجزاء «الأعمال والبرامج وقياسها وتحليلها» تمشي دائمًا بعد «الأعمال والبرامج» */
+  try { if (svMergeOn() && out.indexOf("fld_programs") !== -1) { const parts = DASH_WORK_PARTS.filter((k) => out.indexOf(k) !== -1); const rest = out.filter((k) => parts.indexOf(k) === -1); const at = rest.indexOf("fld_programs"); rest.splice(at + 1, 0, ...parts); return rest; } } catch (e) {}
   return out;
 }
 // كل عنصر في اللوحة يُغلَّف بـ order حسب الترتيب المحفوظ (ليظهر بالترتيب اللي تحدده مديرة النظام)
@@ -8971,6 +8974,12 @@ function dashFieldsMergeHtml(kid) {
 }
 /* b383: «أقسام اللوحة» — بطاقة لكل قسم: إظهار، ترتيب، العروض المتاحة، يظهر أولًا، الحقول الظاهرة */
 function dashViewsMergedHtml(kid) { return dashSectionTilesHtml(kid); }
+const DASH_TILE_SKIP = ["yearCompare", "fld_evidence", "exHeat", "exHeatGoal"];
+function dashTileOrder(kind) {
+  const cat = dashCatalog(kind).filter((b) => !(b.not && b.not.indexOf(kind) !== -1)), keys = new Set(cat.map((b) => b.key));
+  const secOk = new Set(dashFieldSecIds(true).map((x) => x === "kpiDeviation" ? "indBoard" : "fld_" + x).concat(["goalsBoard"]));
+  return dashOrderList(kind).filter((k) => keys.has(k) && DASH_TILE_SKIP.indexOf(k) === -1 && !(svMergeOn() && DASH_WORK_PARTS.indexOf(k) !== -1) && (!dashIsSecKey(k) || (kind !== "admin" && secOk.has(k))));
+}
 function dashSectionTilesHtml(kid) {
   if (!window.__vddL) { window.__vddL = 1; document.addEventListener("toggle", (e) => { const d = e.target; if (d && d.dataset && d.dataset.vdd) { S.ui.vddOpen = S.ui.vddOpen || {}; if (!!S.ui.vddOpen[d.dataset.vdd] !== d.open) { S.ui.vddOpen[d.dataset.vdd] = d.open; render(); } } }, true); }
   const vo = S.ui.vddOpen || {}, cfgK = (dashConfig() || {})[kid] || {};
@@ -8981,13 +8990,13 @@ function dashSectionTilesHtml(kid) {
   const blkCk = (k, l) => hasBlk(k) ? `<label class="ic-ck${!dashHidden(kid, k) ? " on" : ""}"><input type="checkbox" data-action="dash-toggle" data-kind="${esc(kid)}" data-key="${esc(k)}"${!dashHidden(kid, k) ? " checked" : ""} /><span>${esc(l)}</span><small>بطاقة مستقلة</small></label>` : "";
   const blkName = (k, l) => hasBlk(k) && !dashHidden(kid, k) ? [l] : [];
   const sumNames = (names, all) => !names.length ? "التصميم الجاهز" : (all && names.length === all) ? "الكل (" + names.length + ")" : names.length > 2 ? names.length + " مختارة" : names.join("، ");
-  const ordSec = dashOrderList(kid).filter(dashIsSecKey);
+  const ordSec = dashTileOrder(kid);
   const swOf = (x) => x === "kpiDeviation" ? "indBoard" : x === "__goals" ? "goalsBoard" : "fld_" + x;
   const secs = dashFieldSecIds(true).concat(["__goals"]).sort((a, b) => { const k = (x) => { const i = ordSec.indexOf(swOf(x)); return i < 0 ? 999 : i; }; return k(a) - k(b); });
   const tile = (key, label, swKey, withArrows, parts) => {
     const onSw = !swKey || !dashHidden(kid, swKey);
     const oi = withArrows ? ordSec.indexOf(swKey) : -1;
-    const arH = oi < 0 ? "" : dashMoveBtn(kid, swKey, "up", oi === 0, "sec", 28) + dashMoveBtn(kid, swKey, "down", oi === ordSec.length - 1, "sec", 28);
+    const arH = oi < 0 ? "" : dashMoveBtn(kid, swKey, "up", oi === 0, "all", 28) + dashMoveBtn(kid, swKey, "down", oi === ordSec.length - 1, "all", 28);
     const swH = swKey ? `<button type="button" class="sw-tg ${onSw ? "on" : ""}" data-action="dash-toggle" data-kind="${esc(kid)}" data-key="${esc(swKey)}" aria-pressed="${onSw}" title="${onSw ? "ظاهر — اضغطي للإخفاء" : "مخفي — اضغطي للإظهار"}" style="flex:none;"><i></i></button>` : "";
     const anyOpen = Object.keys(vo).some((k) => vo[k] && k.indexOf(kid + ":" + key + ":") === 0);
     return `<div style="border:1px ${onSw ? "solid" : "dashed"} ${anyOpen ? ROSE : BORDER};border-radius:12px;padding:10px;background:${onSw ? "#fff" : "#faf7f8"};${anyOpen ? "grid-column:1/-1;" : ""}"><div style="display:flex;align-items:center;gap:8px;">${swH}<span style="flex:1;font-weight:800;font-size:13.5px;${onSw ? "" : `color:${SUBTLE};`}">${esc(label)}</span>${onSw ? arH : `<span style="font-size:11px;color:${SUBTLE};">مخفي</span>`}</div>${onSw ? parts : ""}</div>`;
@@ -9000,10 +9009,11 @@ function dashSectionTilesHtml(kid) {
     const n = fl.filter(on).length;
     return dd(kid + ":" + sid + ":fld", "الحقول الظاهرة", n === fl.length ? `كل الحقول (${fl.length})` : `${n} من ${fl.length}`, fl.map((f) => `<button type="button" class="flt-chip${on(f) ? " on" : ""}" aria-pressed="${on(f)}" data-action="dash-fld" data-kind="${esc(kid)}" data-sid="${esc(sid)}" data-f="${esc(f.id)}">${esc(f.label)}</button>`).join(""));
   };
-  const out = [];
+  const out = [], secTiles = {};
   const goalsParts = () => { const ga = dashGoalAllowed(kid), gf = cfgK.goalFirst && ga.indexOf(cfgK.goalFirst) !== -1 ? cfgK.goalFirst : ga[0]; return dd(kid + ":goals:views", "العروض المتاحة", sumNames(GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => x[1]).concat(blkName("exHeatGoal", "خريطة تحقق الأهداف")), GOAL_VIEWS.length + (hasBlk("exHeatGoal") ? 1 : 0)), GOAL_VIEWS.map(([v, l]) => ck("dash-goalviews", "", v, l, ga.indexOf(v) !== -1)).join("") + blkCk("exHeatGoal", "خريطة تحقق الأهداف")) + firstSel("dash-goalfirst-sel", "goals", GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), gf); };
   secs.forEach((sid) => {
-    if (sid === "__goals") { out.push(tile("goals", "الأهداف والمستهدفات", "goalsBoard", true, goalsParts())); return; }
+    if (sid === "__goals") { secTiles.goalsBoard = tile("goals", "الأهداف والمستهدفات", "goalsBoard", true, goalsParts()); return; }
+    if (svMergeOn() && (sid === "tools" || sid === "analysisComparisons" || sid === "evidence")) return;
     const swKey = swOf(sid);
     let parts = "";
     if (sid === "kpiDeviation") {
@@ -9014,15 +9024,29 @@ function dashSectionTilesHtml(kid) {
     } else if (sid === "programs") {
       const allowed = dashWorkAllowed(kid);
       parts += dd(kid + ":" + sid + ":views", "الأجزاء الظاهرة", sumNames(WORK_VIEWS.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => x[1]), WORK_VIEWS.length), WORK_VIEWS.map(([v, l]) => ck("dash-workviews", "", v, l, allowed.indexOf(v) !== -1)).join(""));
+      if (svMergeOn()) {
+        const sub = (psid, plab) => { const pk = "fld_" + psid; if (!SECTION_FIELD_SCHEMAS[psid] || !dashCatalog(kid).some((b) => b.key === pk)) return ""; const on = !dashHidden(kid, pk); return `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed ${BORDER};"><div style="display:flex;align-items:center;gap:8px;"><button type="button" class="sw-tg ${on ? "on" : ""}" data-action="dash-toggle" data-kind="${esc(kid)}" data-key="${esc(pk)}" aria-pressed="${on}" style="flex:none;transform:scale(.85);"><i></i></button><span style="font-weight:800;font-size:12.5px;${on ? "" : `color:${SUBTLE};`}">${esc(plab)}</span>${on ? "" : `<span style="font-size:11px;color:${SUBTLE};">مخفي</span>`}</div>${on ? fieldsDd(psid) : ""}</div>`; };
+        parts += fieldsDd("programs").replace("الحقول الظاهرة", "حقول الأعمال والبرامج") + sub("tools", "أدوات القياس") + sub("analysisComparisons", "تحليل النتائج");
+        secTiles[swKey] = tile(sid, SV_MERGED_LABEL, swKey, true, parts);
+        return;
+      }
     } else if (SD_CATALOG[sid]) {
       const sel = dashSdSel(kid, sid);
       parts += dd(kid + ":" + sid + ":views", "العروض المتاحة", sumNames(sel.map(sdName)), (SD_CATALOG[sid] || []).map((id) => ck("dash-sdpick", ` data-sid="${esc(sid)}"`, id, sdName(id), sel.indexOf(id) !== -1)).join(""), !sel.length);
       parts += firstSel("dash-sdfirst-sel", sid, sel.map((id) => [id, sdName(id)]), sel[0]);
     }
     parts += fieldsDd(sid);
-    out.push(tile(sid, dashFieldSecLabel(sid), swKey, true, parts));
+    secTiles[swKey] = tile(sid, dashFieldSecLabel(sid), swKey, true, parts);
   });
-  return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">أقسام اللوحة لهذا الحساب</div><div class="hint" style="margin-bottom:10px;">لكل قسم: المفتاح يظهّره أو يخفيه، والأسهم ترتّبه، و«العروض المتاحة» الأشكال اللي يقدر ينعرض فيها، و«يظهر أولًا» العرض اللي يطلع أول (والباقي بأزرار تبديل)، و«الحقول الظاهرة» وش يطلع من بياناته. يُحفظ فورًا.</div><div class="vdd-grid">${out.join("")}</div></div>`;
+  const cat = dashCatalog(kid), gm = cfgK.grp || {}, gnames = [...new Set(Object.values(gm))];
+  ordSec.forEach((k) => {
+    if (secTiles[k]) { out.push(secTiles[k]); return; }
+    if (dashIsSecKey(k)) return;
+    const b = cat.find((x) => x.key === k); if (!b) return;
+    const g = `<select class="input" data-grp-kind="${esc(kid)}" data-grp-key="${esc(k)}" title="البطاقات في المجموعة نفسها تظهر متجاورة تحت عنوان واحد" aria-label="المجموعة" style="width:100%;margin-top:8px;padding:5px 8px;font-size:12px;"><option value="">بدون مجموعة</option>${gnames.map((n) => `<option value="${esc(n)}" ${n === (gm[k] || "") ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="__new__">+ مجموعة جديدة…</option></select>`;
+    out.push(tile("o_" + k, b.label, k, true, `<div style="font-size:11px;color:${SUBTLE};margin-top:4px;">${esc(dashGroupOf(k) || "")}</div>${g}`));
+  });
+  return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">أقسام اللوحة لهذا الحساب</div><div class="hint" style="margin-bottom:10px;">كل اللوحة هنا بترتيبها: لكل بطاقة المفتاح يظهّرها أو يخفيها، والأسهم ترتّبها، و«العروض المتاحة» الأشكال اللي يقدر ينعرض فيها، و«يظهر أولًا» العرض اللي يطلع أول (والباقي بأزرار تبديل)، و«الحقول الظاهرة» وش يطلع من بياناته. يُحفظ فورًا.</div><div class="vdd-grid">${out.join("")}</div></div>`;
 }
 function dashKindPanelHtml() {
   const kid = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit");
@@ -9044,7 +9068,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج، فإعداداتها تظهر لباقي الحسابات فقط.</div>` : dashViewsMergedHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج.</div>` : ""}${dashViewsMergedHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body ? "" : ""}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
@@ -9080,7 +9104,6 @@ function dashSettingsCardHtml() {
       <select class="input" id="dash-prev-kind" style="max-width:300px;margin-bottom:12px;"><option value="">بدون معاينة</option>${DASH_KINDS.map((k) => `<option value="${esc(k.id)}" ${S.ui.dashPrevKind === k.id ? "selected" : ""}>${esc(k.label)}</option>`).join("")}</select>
       ${S.ui.dashPrevKind ? `<div class="dash-dock-body" style="border:2px dashed ${BORDER};border-radius:18px;padding:6px;background:#faf6f6;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;"><div style="pointer-events:none;">${dashPreviewHtml(S.ui.dashPrevKind)}</div></div>` : ""}
     </div>`}
-    ${dashOrderCardHtml()}
   </div>`;
 }
 /* =============================== إدارة التقارير ===============================
@@ -21770,7 +21793,7 @@ function attachClickListener() {
         const list = dashOrderList(kind);
         let i = Number(ds.i), j = ds.dir === "up" ? i - 1 : i + 1;
         if (ds.key) { // التحرك بين عناصر نفس المجموعة (أقسام التقرير / بقية العناصر) حتى لو تخللتها عناصر أخرى
-          const grp = list.filter((k) => dashIsSecKey(k) === (ds.set === "sec")), p = grp.indexOf(ds.key), nb = grp[ds.dir === "up" ? p - 1 : p + 1];
+          const grp = ds.set === "all" ? dashTileOrder(kind) : list.filter((k) => dashIsSecKey(k) === (ds.set === "sec") && !(svMergeOn() && DASH_WORK_PARTS.indexOf(k) !== -1)), p = grp.indexOf(ds.key), nb = grp[ds.dir === "up" ? p - 1 : p + 1];
           if (p < 0 || nb == null) break; i = list.indexOf(ds.key); j = list.indexOf(nb);
         }
         if (isNaN(i) || j < 0 || j >= list.length) break;
