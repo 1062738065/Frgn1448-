@@ -2797,7 +2797,7 @@ function entityTypeKey(e) {
 }
 function roleActive(id) { return !!id && rolesList().some((r) => r.id === id && r.status !== "disabled"); }
 /* b374: «دور كل نوع» يقبل أكثر من دور (مفصولة بفاصلة) — الوحدات مثلًا: رئيسة + مساعدة + إدارية */
-function typeRoleIdsOf(kind) { return String(typeRolesCfg()[kind] || "").split(",").map((x) => x.trim()).filter(roleActive); }
+function typeRoleIdsOf(kind) { if (kind !== "level") return []; /* b389: أدوار الأنواع القديمة ما عاد لها أثر */ return String(typeRolesCfg()[kind] || "").split(",").map((x) => x.trim()).filter(roleActive); }
 function typeRoleOf(kind) { return typeRoleIdsOf(kind)[0] || ""; }
 /* b377: مكان واحد — أدوار الجهة تُختار من صفحتها في الهيكل فقط (بلا «دور كل نوع») */
 function usedRoleIdsOf(k) { const out = []; typeRoleAccounts(k).forEach((a) => baseRoleIdsRaw(a).filter(roleActive).forEach((id) => { if (!out.includes(id)) out.push(id); })); return out; }
@@ -3522,6 +3522,7 @@ const DASH_KINDS = [
   { id: "admin", label: "مديرة النظام" }, { id: "executive", label: "إدارة التعليم النسائي" },
   { id: "office", label: "المكتب" }, { id: "dept", label: "القسم" }, { id: "unit", label: "الوحدة" },
   { id: "role_sec", label: "السكرتارية" }, { id: "role_asst", label: "مساعدة مدير إدارة التعليم النسائي" },
+  { id: "level", label: "المسؤولة في الهيكل" },
 ];
 // يُتعرَّف على هذين الحسابين من اسم الدور (يحتوي «سكرتار» / «مساعد» مع «مدير»)
 const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1]];
@@ -5157,7 +5158,7 @@ function dashFieldShapeHtml(kind, sid, units) {
   { const sdSel = SD_SEC_IDS.indexOf(sid) !== -1 ? dashSdSel(kind, sid) : []; if (sdSel.length) { try { const h0 = sdDashHtml(kind, sid, units, sdSel); if (h0) return h0; } catch (e) {} } }
   // الشكل المختار لقسم في اللوحة يحلّ محل البطاقة القديمة (أرقام + توزيع + قائمة) بدل أن يُطبَّق على جدول غير موجود
   // الصعوبات: التصميم الخاص (الأبراج) هو الافتراضي، وأي شكل تختاره مديرة النظام من المكتبة يحلّ محله
-  const dm = (dashConfig() || {})._dashShapes || {}; const pk = dashSecShapePick(kind, sid); const v = pk ? "shape:" + pk : (dm[sid] || "");
+  const dm = (dashConfig() || {})._dashShapes || {}; const pk = dashSecShapePick(kind, sid); const v = pk ? "shape:" + pk : ""; void dm; /* b389: اختيارات زر «الشكل» القديمة ما عاد لها أثر — العروض من «أقسام اللوحة» */
   if (sid === "challenges" && !pk && !((dashConfig() || {})._dashShapesV2 || {})[sid]) return ""; // شكل قديم محفوظ قبل الأبراج يُتجاهل حتى تختار مديرة النظام شكلًا جديدًا
   if (!/^shape:/.test(v) || v === "shape:auto" || !SHAPES_LIB[v.slice(6)]) return "";
   try {
@@ -6523,6 +6524,9 @@ function renderDashboard() {
     if (!rkl && dashLevelIsExec(olFind(S.levelScope.levelId))) return renderExecutiveDashboard(undefined, undefined, { kind: "executive" });
     if (rkl === "role_asst") return renderExecutiveDashboard(undefined, undefined, { kind: "role_asst" });
     if (rkl === "role_sec") return renderDashboardBody(S.units.filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive" && (!S.levelScope.unitIds || !S.levelScope.unitIds.has || S.levelScope.unitIds.has(u.id))), { kind: "role_sec" });
+    /* b391: مسؤولة في الهيكل (مديرة/مجلس…) تحتها وحدات: لوحة تجمع كل وحداتها */
+    { const lv0 = olFind(S.levelScope.levelId); const us0 = S.units.filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive" && S.levelScope.unitIds && S.levelScope.unitIds.has && S.levelScope.unitIds.has(u.id));
+      if (lv0 && us0.length) return renderDashboardBody(us0, { kind: "level", title: lv0.name, subtitle: `مرحبًا — نظرة شاملة على ${us0.length} وحدة تحت ${lv0.name}` }); }
   }
   if (!S.isAdmin && !S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && !S.currentUnitId) ensureUnitContextForNav("unit-dashboard");
   if (!S.isAdmin && !S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && S.currentUnitId) {
@@ -8919,6 +8923,7 @@ function dashPreviewHtml(kind) {
     else if (kind === "executive") h = renderExecutiveDashboard();
     else if (kind === "role_asst") h = renderExecutiveDashboard(undefined, undefined, { kind: "role_asst" });
     else if (kind === "role_sec") h = renderDashboardBody(act, { kind: "role_sec" });
+    else if (kind === "level") { const lv = olActive().find((l) => l.loginId && !dashLevelIsExec(l) && olScopeUnitIds(l.id).size > 0); const ids = lv ? olScopeUnitIds(lv.id) : null; const us = ids ? act.filter((u) => ids.has(u.id)) : act; h = renderDashboardBody(us, { kind: "level", title: lv ? lv.name : "المسؤولة في الهيكل" }); }
     else h = renderDashboardBody(act, {});
   } catch (e) { h = `<div class="hint">تعذّرت المعاينة: ${esc(String(e && e.message || e))}</div>`; }
   S.currentUnitId = keep.cu;
@@ -8974,7 +8979,7 @@ function dashFieldsMergeHtml(kid) {
 }
 /* b383: «أقسام اللوحة» — بطاقة لكل قسم: إظهار، ترتيب، العروض المتاحة، يظهر أولًا، الحقول الظاهرة */
 function dashViewsMergedHtml(kid) { return dashSectionTilesHtml(kid); }
-const DASH_TILE_SKIP = ["yearCompare", "fld_evidence", "exHeat", "exHeatGoal"];
+const DASH_TILE_SKIP = ["yearCompare", "fld_evidence", "exHeat", "exHeatGoal", "programs", "sharedInd"];
 function dashTileOrder(kind) {
   const cat = dashCatalog(kind).filter((b) => !(b.not && b.not.indexOf(kind) !== -1)), keys = new Set(cat.map((b) => b.key));
   const secOk = new Set(dashFieldSecIds(true).map((x) => x === "kpiDeviation" ? "indBoard" : "fld_" + x).concat(["goalsBoard"]));
@@ -9019,11 +9024,11 @@ function dashSectionTilesHtml(kid) {
     if (sid === "kpiDeviation") {
       const allowed = dashIndAllowed(kid), all = indViewsAll();
       const cfgV = cfgK.indView || (kid === "executive" ? "map" : "cards"), cur = allowed.indexOf(cfgV) !== -1 ? cfgV : allowed[0];
-      parts += dd(kid + ":" + sid + ":views", "العروض المتاحة", sumNames(all.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => x[1]).concat(blkName("exHeat", "خريطة الأداء")), all.length + (hasBlk("exHeat") ? 1 : 0)), all.map(([v, l, m]) => ck("dash-indviews", "", v, l, allowed.indexOf(v) !== -1, m ? "أكثر من وحدة" : "")).join("") + blkCk("exHeat", "خريطة الأداء (المؤشرات)"));
+      parts += dd(kid + ":" + sid + ":views", "العروض المتاحة", sumNames(all.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => x[1]).concat(blkName("exHeat", "خريطة الأداء"), blkName("sharedInd", "المؤشرات المشتركة")), all.length + (hasBlk("exHeat") ? 1 : 0) + (hasBlk("sharedInd") ? 1 : 0)), all.map(([v, l, m]) => ck("dash-indviews", "", v, l, allowed.indexOf(v) !== -1, m ? "أكثر من وحدة" : "")).join("") + blkCk("exHeat", "خريطة الأداء (المؤشرات)") + blkCk("sharedInd", "المؤشرات المشتركة بين وحدات"));
       parts += firstSel("dash-indview-sel", sid, all.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), cur);
     } else if (sid === "programs") {
       const allowed = dashWorkAllowed(kid);
-      parts += dd(kid + ":" + sid + ":views", "الأجزاء الظاهرة", sumNames(WORK_VIEWS.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => x[1]), WORK_VIEWS.length), WORK_VIEWS.map(([v, l]) => ck("dash-workviews", "", v, l, allowed.indexOf(v) !== -1)).join(""));
+      parts += dd(kid + ":" + sid + ":views", "الأجزاء الظاهرة", sumNames(WORK_VIEWS.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => x[1]).concat(blkName("programs", "جدول الأعمال")), WORK_VIEWS.length + (hasBlk("programs") ? 1 : 0)), WORK_VIEWS.map(([v, l]) => ck("dash-workviews", "", v, l, allowed.indexOf(v) !== -1)).join("") + blkCk("programs", "جدول الأعمال والبرامج"));
       if (svMergeOn()) {
         const sub = (psid, plab) => { const pk = "fld_" + psid; if (!SECTION_FIELD_SCHEMAS[psid] || !dashCatalog(kid).some((b) => b.key === pk)) return ""; const on = !dashHidden(kid, pk); return `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed ${BORDER};"><div style="display:flex;align-items:center;gap:8px;"><button type="button" class="sw-tg ${on ? "on" : ""}" data-action="dash-toggle" data-kind="${esc(kid)}" data-key="${esc(pk)}" aria-pressed="${on}" style="flex:none;transform:scale(.85);"><i></i></button><span style="font-weight:800;font-size:12.5px;${on ? "" : `color:${SUBTLE};`}">${esc(plab)}</span>${on ? "" : `<span style="font-size:11px;color:${SUBTLE};">مخفي</span>`}</div>${on ? fieldsDd(psid) : ""}</div>`; };
         parts += fieldsDd("programs").replace("الحقول الظاهرة", "حقول الأعمال والبرامج") + sub("tools", "أدوات القياس") + sub("analysisComparisons", "تحليل النتائج");
@@ -9046,7 +9051,7 @@ function dashSectionTilesHtml(kid) {
     const g = `<select class="input" data-grp-kind="${esc(kid)}" data-grp-key="${esc(k)}" title="البطاقات في المجموعة نفسها تظهر متجاورة تحت عنوان واحد" aria-label="المجموعة" style="width:100%;margin-top:8px;padding:5px 8px;font-size:12px;"><option value="">بدون مجموعة</option>${gnames.map((n) => `<option value="${esc(n)}" ${n === (gm[k] || "") ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="__new__">+ مجموعة جديدة…</option></select>`;
     out.push(tile("o_" + k, b.label, k, true, `<div style="font-size:11px;color:${SUBTLE};margin-top:4px;">${esc(dashGroupOf(k) || "")}</div>${g}`));
   });
-  return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">أقسام اللوحة لهذا الحساب</div><div class="hint" style="margin-bottom:10px;">كل اللوحة هنا بترتيبها: لكل بطاقة المفتاح يظهّرها أو يخفيها، والأسهم ترتّبها، و«العروض المتاحة» الأشكال اللي يقدر ينعرض فيها، و«يظهر أولًا» العرض اللي يطلع أول (والباقي بأزرار تبديل)، و«الحقول الظاهرة» وش يطلع من بياناته. يُحفظ فورًا.</div><div class="vdd-grid">${out.join("")}</div></div>`;
+  return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;flex:1;">أقسام اللوحة لهذا الحساب</div>${pillBtn(S.ui.dashCopyOpen ? "إغلاق" : "نسخ إعدادات هذه اللوحة إلى…", { variant: "ghost", action: "dash-copy-open" })}</div>${S.ui.dashCopyOpen ? `<div style="border:1px solid ${ROSE};border-radius:12px;padding:12px;background:#fbf3f5;margin-bottom:10px;"><div style="font-size:12.5px;margin-bottom:8px;">انسخي من لوحة «${esc((DASH_KINDS.find((k) => k.id === kid) || {}).label || kid)}» إلى (الظاهر والمخفي، الترتيب، العروض، يظهر أولًا، الحقول، المجموعات). العناصر الخاصة بلوحة ما تنتقل لغيرها. وبعد النسخ كل لوحة تتعدّل لحالها.</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${DASH_KINDS.filter((k) => k.id !== kid && k.id !== "admin").map((k) => `<label class="ic-ck"><input type="checkbox" class="dcp-k" value="${esc(k.id)}" /><span>${esc(k.label)}</span></label>`).join("")}</div>${pillBtn("نسخ", { action: "dash-copy-do", data: { kind: kid } })}${S.ui.dashCopyMsg ? `<span style="margin-inline-start:10px;color:${GREEN};font-weight:800;font-size:12.5px;">${esc(S.ui.dashCopyMsg)}</span>` : ""}</div>` : ""}<div class="hint" style="margin-bottom:10px;">كل اللوحة هنا بترتيبها: لكل بطاقة المفتاح يظهّرها أو يخفيها، والأسهم ترتّبها، و«العروض المتاحة» الأشكال اللي يقدر ينعرض فيها، و«يظهر أولًا» العرض اللي يطلع أول (والباقي بأزرار تبديل)، و«الحقول الظاهرة» وش يطلع من بياناته. يُحفظ فورًا.</div><div class="vdd-grid">${out.join("")}</div></div>`;
 }
 function dashKindPanelHtml() {
   const kid = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit");
@@ -19143,7 +19148,23 @@ function dashShapesPanelHtml() {
     return `<div style="padding:8px 0;border-top:1px solid ${BORDER};"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><div style="flex:1;min-width:160px;"><div style="font-weight:700;font-size:13px;">${esc(dashFieldSecLabel(id))}</div>${(() => { let sg = null; try { sg = shpSuggestFor([id === "kpiDeviation" ? "kpi" : own]); } catch (e) {} return sg ? `<div class="hint" style="margin:2px 0 0;font-size:11.5px;">المناسب: <b>${esc(sg.label)}</b> — ${esc(sg.why)}</div>` : ""; })()}</div><span class="badge" style="background:${GRAY_BG};color:${ROSE};">${esc(curName)}</span><button type="button" class="pill-btn" style="padding:5px 12px;" data-action="dsh-open" data-id="${esc(id)}">${isOpen ? "إغلاق ▴" : "اختاري من المكتبة ▾"}</button><button type="button" class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="dsh-pick" data-id="${esc(id)}" data-shape="">${id === "challenges" ? "أبراج الصعوبات" : id === "kpiDeviation" ? "تصميم المؤشرات" : "تلقائي"}</button><button type="button" class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="dsh-pick" data-id="${esc(id)}" data-shape="__table">جدول</button></div>${isOpen ? `<div style="margin-top:8px;"><div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap;">${(id === "challenges" || id === "kpiDeviation") ? `<button type="button" class="shp-card${cur === "" ? " on" : ""}" style="max-width:170px;" data-action="dsh-pick" data-id="${esc(id)}" data-shape=""><div class="shp-prev rpt-v5" style="pointer-events:none;">${id === "challenges" ? challTowersHtml([{ name: "أ", area: "", severity: "حرجة" }, { name: "ب", area: "", severity: "مرتفعة" }, { name: "ج", area: "", severity: "متوسطة" }]) : `<div style="padding:8px;display:grid;gap:6px;">${[80, 55, 30].map((v) => `<div style="height:8px;border-radius:9px;background:#f3e8eb;"><i style="display:block;height:100%;width:${v}%;border-radius:9px;background:#c4577a;"></i></div>`).join("")}</div>`}</div><div class="shp-nm">${id === "challenges" ? "أبراج الصعوبات" : "تصميم المؤشرات"} — الافتراضي</div></button>` : ""}<button type="button" class="pill-btn pill-ghost" style="padding:5px 12px;" data-action="dsh-all">${S.ui.dshAll ? "عرض المقترحة فقط" : "عرض كل الأشكال في المكتبة"}</button></div>${dashCCCandidatesHtml("dsh", { id, secs: [own], title: "", shape: /^shape:/.test(cur) ? cur.slice(6) : "", view: /^shape:/.test(cur) ? "shape" : "", max: S.ui.dshAll ? 500 : 30 }, "dsh-pick")}</div>` : ""}</div>`; }).join("");
   return `<details class="card" style="margin-bottom:14px;" open><summary style="font-weight:800;cursor:pointer;">🎛️ شكل الأقسام وحقولها في لوحة المعلومات</summary><div class="hint" style="margin-top:6px;">اختاري لكل قسم شكله في اللوحات فقط (لا يغيّر التقارير). يُحفظ ويظهر في اللوحة على طول.</div>${rows}</details>`;
 }
+/* b389: مسح اختيارات «الشكل» القديمة وأدوار الأنواع المحفوظة (مرة وحدة، من حساب مديرة النظام) */
+function wipeOldShapesAndTypeRoles() {
+  if (!S.isAdmin || S.ui._wipedOld) return; S.ui._wipedOld = true;
+  try {
+    const c = dashConfig() || {};
+    if ((c._dashShapes && Object.keys(c._dashShapes).length) || (c._dashShapesV2 && Object.keys(c._dashShapesV2).length)) {
+      const cfg = JSON.parse(JSON.stringify(c)); delete cfg._dashShapes; delete cfg._dashShapesV2;
+      S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+    }
+  } catch (e) { console.warn("wipe shapes", e); }
+  try {
+    const tr = typeRolesCfg();
+    if (Object.keys(tr).some((k) => k !== "level" && tr[k])) saveSiteTheme((th) => ({ typeRoles: (th.typeRoles && th.typeRoles.level) ? { level: th.typeRoles.level } : {} }));
+  } catch (e) { console.warn("wipe typeRoles", e); }
+}
 function renderShapesLibraryPage() {
+  wipeOldShapesAndTypeRoles();
   const T = [["dash", "لوحة المعلومات"], ["rep", "أقسام التقرير"], ["rpx", "رسوم وجداول التقارير"], ["lib", "مكتبة الأشكال"]];
   const cur = T.some((x) => x[0] === S.ui.dzTab) ? S.ui.dzTab : "dash", sh = (t) => (t === cur ? "" : "display:none;");
   const tabs = `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${cur === id ? " on" : ""}" data-action="dz-tab" data-tab="${id}" data-dz-btn="${id}">${l}</button>`).join("")}</div>`;
@@ -21681,6 +21702,18 @@ function attachClickListener() {
         const cfg = JSON.parse(JSON.stringify(dashConfig()));
         cfg[ds.kind] = { ...(cfg[ds.kind] || {}), indView: ds.v };
         S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); S.ui.indView = ""; render(); break;
+      }
+      case "dash-copy-open": S.ui.dashCopyOpen = !S.ui.dashCopyOpen; S.ui.dashCopyMsg = ""; render(); break;
+      case "dash-copy-do": {
+        if (!S.isAdmin) break;
+        const src = ds.kind, tg = [...document.querySelectorAll(".dcp-k:checked")].map((x) => x.value).filter((k) => k !== src && DASH_KINDS.some((d) => d.id === k));
+        if (!tg.length) { S.ui.dashCopyMsg = "اختاري لوحة وحدة على الأقل"; render(); break; }
+        const cfg = JSON.parse(JSON.stringify(dashConfig())), from = cfg[src] || {};
+        const KEYS = ["hidden", "order", "indViews", "indView", "goalViews", "goalFirst", "workViews", "sdShapes", "sdMode", "fields", "grp", "merges"];
+        tg.forEach((t) => { const nv = { ...(cfg[t] || {}) }; KEYS.forEach((k) => { if (from[k] !== undefined) nv[k] = JSON.parse(JSON.stringify(from[k])); else delete nv[k]; }); cfg[t] = nv; });
+        S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+        S.ui.dashCopyMsg = "✓ نُسخت إلى: " + tg.map((k) => (DASH_KINDS.find((d) => d.id === k) || {}).label || k).join("، ");
+        render(); break;
       }
       case "dash-toggle": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
