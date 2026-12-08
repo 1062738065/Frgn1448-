@@ -2176,6 +2176,7 @@ function dashAnimPickHtml() {
 function render() {
   if (S.currentUser && UP_LIVE_VIEWS.includes(S.view) && S.ui && S.ui.upSeen !== S.view) { S.ui.upSeen = S.view; setTimeout(() => upRefresh(false), 0); }
   else if (S.ui && !UP_LIVE_VIEWS.includes(S.view)) S.ui.upSeen = null;
+  try { if (S.ui && S.ui.ol && S.ui.ol.form && document.getElementById("ol-f-name")) olReadForm(); } catch (e) {}
   const pv = document.querySelector(".rm-preview-scroll"), pt = pv ? pv.scrollTop : null;
   render0();
   try { if (/dashboard/.test(String(S.view || ""))) { if (S.ui && S.ui._daView !== S.view) { S.ui._daView = S.view; dashAnimPulse(); } } else if (S.ui) S.ui._daView = null; } catch (e) {}
@@ -7646,15 +7647,25 @@ function olPathListHtml(l) {
   return `<div style="border-top:1px solid ${BORDER};padding-top:12px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><span style="font-size:13.5px;font-weight:800;">مسار الاعتماد</span><span style="font-size:11px;color:${SUBTLE};">تلقائي من الهيكل · ${st.length} مراحل</span></div><div style="display:flex;flex-direction:column;gap:8px;">${rows}<div style="display:flex;align-items:center;gap:10px;"><span style="width:28px;height:28px;border-radius:50%;background:${GREEN_BG};color:${GREEN};font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">✓</span><span style="font-size:13px;color:${GREEN};font-weight:700;">معتمد نهائيًا</span></div></div><div style="margin-top:8px;"><button type="button" data-action="ol-section" data-section="paths" style="font-family:inherit;font-size:12px;color:${ROSE};font-weight:700;background:none;border:none;cursor:pointer;padding:0;">تعديل المسار ›</button></div></div>`;
 }
 const OL_TABS = [{ id: "info", label: "البيانات والحساب" }, { id: "people", label: "الأشخاص" }, { id: "paths", label: "المسارات" }, { id: "link", label: "رابط الدخول" }];
+/* b373: تبويب «الأشخاص» للوحدات فقط؛ القسم/المكتب يظهر له لو فيه أشخاص أو ضغطتِ «إضافة أشخاص» */
+function olPeopleTabShown(l, ref) {
+  if (!ref || !STRUCT_OWNER_KIND[ref.type]) return false;
+  if (ref.type === "unit") return true;
+  if ((olUi().peopleShow || {})[l.id]) return true;
+  const ok = STRUCT_OWNER_KIND[ref.type];
+  return personsList().some((x) => (x.ownerKind || "unit") === ok && x.ownerId === ref.e.id);
+}
 function olSidePanelHtml(l) {
   const ui = olUi();
-  const tab = OL_TABS.some((t) => t.id === ui.tab) ? ui.tab : "info";
   const ref = olEntityRef(l);
+  const peopleOn = olPeopleTabShown(l, ref);
+  const tabs = OL_TABS.filter((t) => t.id !== "people" || peopleOn);
+  const tab = tabs.some((t) => t.id === ui.tab) ? ui.tab : "info";
   const linked = olLinkedEntity(l);
   const path = olPath(l.id);
   const needEntity = (what) => `<div style="font-size:12.5px;color:#6f5f66;line-height:2;padding:6px 2px;">${what} تكون للجهات اللي لها حساب (وحدة، قسم، مكتب). هذا المستوى ${ref && ref.type === "exec" ? "حساب إدارة عليا" : "بدون حساب جهة"}.<br>${ref ? "" : "لإنشاء حساب له: تبويب «البيانات والحساب» ← «تعديل / نقل» ← «+ إنشاء حساب جديد»."}</div>`;
   let body = "";
-  if (tab === "info") body = olDetailsHtml(l) + olPathListHtml(l) + olAccountHtml(l);
+  if (tab === "info") body = olDetailsHtml(l) + olPathListHtml(l) + olAccountHtml(l) + (!peopleOn && ref && (ref.type === "dept" || ref.type === "office") ? `<div style="border-top:1px solid ${BORDER};padding-top:10px;">${pillBtn(ref.type === "dept" ? "إضافة أشخاص لهذا القسم" : "إضافة أشخاص لهذا المكتب", { variant: "ghost", icon: iconPlus(13, INK), action: "ol-people-show", data: { id: l.id } })}</div>` : "");
   else if (tab === "people") body = ref && STRUCT_OWNER_KIND[ref.type]
     ? `${S.ui.structPersonAdd === ref.type + ":" + ref.e.id ? "" : `<div style="margin-bottom:10px;">${pillBtn("إضافة شخص", { icon: iconPlus(14, "#fff"), action: "struct-person-add-open", data: { key: ref.type + ":" + ref.e.id } })}</div>`}${structSimplePeopleHtml(ref.type, ref.e, ref.type + ":" + ref.e.id)}`
     : needEntity("الأشخاص");
@@ -7667,7 +7678,7 @@ function olSidePanelHtml(l) {
       <div style="font-size:11.5px;color:#6f5f66;line-height:1.8;">${path.map((p) => esc(p.name)).join("  ›  ")}</div></div>
     </div>
     <div role="tablist" style="display:flex;flex-wrap:wrap;border-bottom:1px solid ${BORDER};">
-      ${OL_TABS.map((t) => `<button type="button" role="tab" data-action="ol-tab" data-tab="${t.id}" style="font-family:inherit;font-size:13px;cursor:pointer;padding:8px 2px;margin-inline-end:16px;background:none;border:none;border-bottom:2.5px solid ${tab === t.id ? ROSE : "transparent"};margin-bottom:-1px;font-weight:${tab === t.id ? 800 : 600};color:${tab === t.id ? ROSE : "#8a7b82"};">${t.label}</button>`).join("")}
+      ${tabs.map((t) => `<button type="button" role="tab" data-action="ol-tab" data-tab="${t.id}" style="font-family:inherit;font-size:13px;cursor:pointer;padding:8px 2px;margin-inline-end:16px;background:none;border:none;border-bottom:2.5px solid ${tab === t.id ? ROSE : "transparent"};margin-bottom:-1px;font-weight:${tab === t.id ? 800 : 600};color:${tab === t.id ? ROSE : "#8a7b82"};">${t.label}</button>`).join("")}
     </div>
     ${body}
   </div>`;
@@ -8084,6 +8095,7 @@ function handleOrgLevelsAction(action, ds) {
   switch (action) {
     case "ol-select": ui.selected = ds.id; ui.form = null; ui.confirmDelete = null; S.ui.treeEditFor = null; S.ui.treeConfirmDel = null; break;
     case "ol-tab": ui.tab = ds.tab; break;
+    case "ol-people-show": ui.peopleShow = { ...(ui.peopleShow || {}), [ds.id]: true }; ui.tab = "people"; break;
     case "ol-card-go": { ui.selected = ds.id; ui.form = null; ui.confirmDelete = null; S.ui.treeEditFor = null; S.ui.treeConfirmDel = null; ui.tab = ds.tab || "info"; if (ds.add) { const l = olFind(ds.id); if (l && l.linkKind === "unit") { S.ui.structPersonAdd = "unit:" + l.linkId; S.ui.structPersonError = null; } } break; }
     case "ol-section": ui.section = ds.section || ""; break;
     case "ol-entity-status": { const e = treeEntity(ds.type === "exec" ? "unit" : ds.type, ds.id); if (e) treeSetEntity(ds.type === "exec" ? "unit" : ds.type, ds.id, { status: e.status === "disabled" ? "active" : "disabled" }); break; }
@@ -8159,7 +8171,7 @@ function handleOrgLevelsAction(action, ds) {
       }
       saveOrgLevels(list);
       olSyncSubtree(ui.selected);
-      ui.form = null; ui.formError = "";
+      ui.form = null; ui.formError = ""; ui.msg = "تم الحفظ ✓";
       break;
     }
     case "ol-toggle-login": saveOrgLevels(levels().map((l) => (l.id === ds.id ? { ...l, status: l.status === "disabled" ? "active" : "disabled" } : l))); break;
@@ -14099,7 +14111,15 @@ function structSimplePeopleViewHtml() {
   if (q) list = list.filter((p) => olNorm(p.name).includes(q) || olNorm(ownerOf(p).name).includes(q));
   const stChip = (id, label) => `<button type="button" data-action="struct-people-status" data-f="${id}" style="font-family:inherit;cursor:pointer;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid ${BORDER};background:${stF === id ? ROSE : "#fff"};color:${stF === id ? "#fff" : INK};">${label}</button>`;
   const chip = (id, label) => `<button type="button" data-action="struct-people-filter" data-f="${esc(id)}" style="font-family:inherit;cursor:pointer;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid ${BORDER};background:${filt === id ? ROSE : "#fff"};color:${filt === id ? "#fff" : INK};">${label}</button>`;
-  const cards = list.map((p) => {
+  const roleRank = (p) => { const r = roles.find((x) => x.id === p.roleId); const n = r ? r.name : ""; return /رئيس/.test(n) ? 0 : /مساعد/.test(n) ? 1 : r ? 2 : 3; };
+  const treeOrder = {}; let ti = 0;
+  (function walk(pid) { olChildren(pid, true).forEach((l) => { if (l.linkKind && l.linkId) { const k = (l.linkKind === "unit" && ((S.units || []).find((u) => u.id === l.linkId) || {}).role === "executive" ? "unit" : l.linkKind) + ":" + l.linkId; if (!(k in treeOrder)) treeOrder[k] = ti++; } walk(l.id); }); })("");
+  const groups = {};
+  list.forEach((p) => { const o = ownerOf(p); (groups[o.key] = groups[o.key] || { o, people: [] }).people.push(p); });
+  const noFilter = filt === "all" && stF === "all" && !q;
+  if (noFilter) (S.units || []).filter((u) => u.status !== "disabled" && !["admin", "executive", "self_report"].includes(u.role) && ("unit:" + u.id) in treeOrder).forEach((u) => { const k = "unit:" + u.id; if (!groups[k]) groups[k] = { o: { key: k, name: u.name, type: "unit", ent: u }, people: [] }; });
+  const glist = Object.values(groups).sort((a, b) => ((a.o.key in treeOrder ? treeOrder[a.o.key] : 1e9) - (b.o.key in treeOrder ? treeOrder[b.o.key] : 1e9)) || String(a.o.name).localeCompare(String(b.o.name), "ar"));
+  const card = (p) => {
     const o = ownerOf(p);
     const r = roles.find((x) => x.id === p.roleId);
     const on = p.status !== "disabled";
@@ -14110,11 +14130,21 @@ function structSimplePeopleViewHtml() {
         <div style="font-size:12px;color:${SUBTLE};">${esc(r ? r.name : "بلا دور")} · <button type="button" data-action="struct-open-entity" data-key="${esc(o.key)}" style="font-family:inherit;cursor:pointer;background:none;border:none;padding:0;font-size:12px;color:${ROSE};font-weight:700;">${esc(o.name)} ›</button></div></div>
       <select class="input" data-action="struct-person-role" data-id="${esc(p.id)}" style="width:auto;flex:0 1 150px;padding:5px 8px;font-size:12.5px;"><option value="">— بلا دور —</option>${roles.map((x) => `<option value="${esc(x.id)}" ${p.roleId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
       <button type="button" data-action="person-toggle" data-id="${esc(p.id)}" title="${on ? "اضغطي لإيقافه" : "اضغطي لتفعيله"}" aria-label="${on ? "فعّال — إيقاف" : "موقوف — تفعيل"}" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:700;padding:3px 10px 3px 4px;border-radius:999px;border:1px solid ${on ? "#bfe0cf" : BORDER};background:${on ? GREEN_BG : GRAY_BG};color:${on ? GREEN : SUBTLE};"><span style="width:30px;height:18px;border-radius:999px;background:${on ? "#4aa37a" : "#c9bcc2"};position:relative;display:inline-block;"><i style="position:absolute;top:2px;${on ? "inset-inline-start:2px" : "inset-inline-end:2px"};width:14px;height:14px;border-radius:50%;background:#fff;"></i></span>${on ? "فعّال" : "موقوف"}</button>
-      <span style="font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;${pin ? `color:${GREEN};background:${GREEN_BG};` : `color:${DANGER};background:${DANGER_BG};`}">${pin ? "رقم سري ✓" : "بلا رقم"}</span>
+      <span style="font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;${pin ? `color:${GREEN};background:${GREEN_BG};` : `color:#7a6870;background:${GRAY_BG};`}">${pin ? "له دخول خاص" : (o.type === "unit" ? "يدخل بحساب الوحدة" : "يدخل بحساب الجهة")}</span>
       ${S.ui.personConfirmDeleteId === p.id
         ? `<span style="font-size:12px;color:${DANGER};font-weight:700;">حذف «${esc(p.name)}»؟</span>${pillBtn("تأكيد", { variant: "danger", action: "person-delete", data: { id: p.id } })}${pillBtn("تراجع", { variant: "ghost", action: "person-delete-cancel" })}`
         : `<button class="icon-btn" style="width:32px;height:32px;background:${DANGER_BG}" data-action="person-delete-ask" data-id="${esc(p.id)}" title="حذف الشخص" aria-label="حذف">${iconTrash(13, DANGER)}</button>`}
       ${!r ? `<div style="flex-basis:100%;font-size:11.5px;color:#9a6420;font-weight:700;">⚠ بلا دور، فلا يرى أي صفحة.</div>` : ""}
+    </div>`;
+  };
+  const cards = glist.map((g) => {
+    const ppl = g.people.slice().sort((a, b) => (roleRank(a) - roleRank(b)) || String(a.name).localeCompare(String(b.name), "ar"));
+    return `<div class="card" style="padding:4px 16px;margin-bottom:12px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 4px 10px;border-bottom:1.5px solid ${BORDER};">
+        <button type="button" data-action="struct-open-entity" data-key="${esc(g.o.key)}" style="font-family:inherit;cursor:pointer;background:none;border:none;padding:0;font-size:15px;color:${ROSE};font-weight:800;text-align:right;">${esc(g.o.name)} <span style="font-size:12px;color:${SUBTLE};font-weight:600;">(${ppl.length})</span></button>
+        ${pillBtn("＋ شخص", { variant: "soft", action: "struct-people-add-in", data: { key: g.o.key } })}
+      </div>
+      ${ppl.length ? ppl.map(card).join("") : `<div style="font-size:12.5px;color:${SUBTLE};padding:12px 4px;">لا يوجد أشخاص</div>`}
     </div>`;
   }).join("");
   const selStyle = "width:auto;flex:0 1 190px;font-weight:700;";
@@ -14122,8 +14152,8 @@ function structSimplePeopleViewHtml() {
       <select class="input" data-action="struct-people-status-sel" aria-label="الحالة" style="${selStyle}"><option value="all" ${stF === "all" ? "selected" : ""}>كل الحالات</option><option value="on" ${stF === "on" ? "selected" : ""}>● فعّال</option><option value="off" ${stF === "off" ? "selected" : ""}>○ موقوف</option></select>
       <select class="input" data-action="struct-people-filter-sel" aria-label="الدور" style="${selStyle}"><option value="all" ${filt === "all" ? "selected" : ""}>كل الأدوار</option>${roles.map((r) => `<option value="${esc(r.id)}" ${filt === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="none" ${filt === "none" ? "selected" : ""}>بلا دور ⚠</option></select>
       <span style="font-size:12px;color:${SUBTLE};">${list.length} شخص</span></div>
-    <div class="card" style="padding:4px 16px;">${cards || `<div class="card" style="text-align:center;color:${SUBTLE};padding:30px;border-style:dashed;grid-column:1/-1;">لا يوجد أشخاص بهذا الفلتر.</div>`}</div>
-    <div style="font-size:11.5px;color:${SUBTLE};margin-top:10px;">لإضافة شخص جديد: «الهيكل»، ثم اختاري الجهة ← تبويب «الأشخاص».</div>`;
+    ${cards || `<div class="card" style="text-align:center;color:${SUBTLE};padding:30px;border-style:dashed;">لا يوجد أشخاص بهذا الفلتر.</div>`}
+    <div style="font-size:11.5px;color:${SUBTLE};margin-top:10px;">لإضافة شخص: اضغطي «＋ شخص» جنب الوحدة.</div>`;
 }
 
 
@@ -22515,6 +22545,14 @@ function attachClickListener() {
       case "struct-person-add-cancel": S.ui.structPersonAdd = null; S.ui.structPersonError = null; render(); break;
       case "struct-people-filter": S.ui.structPeopleFilter = ds.f; render(); break;
       case "struct-people-status": S.ui.structPeopleStatus = ds.f; render(); break;
+      case "struct-people-add-in": {
+        const [k0, ...r0] = String(ds.key).split(":"); const k = k0 === "exec" ? "unit" : k0; const id = r0.join(":");
+        let lv = olActive().find((l) => l.linkKind === k && l.linkId === id);
+        if (!lv) { olImportEntities(k + ":" + id); lv = olActive().find((l) => l.linkKind === k && l.linkId === id); }
+        const ui = olUi(); ui.section = ""; ui.tab = "people"; if (lv) { ui.selected = lv.id; ui.peopleShow = { ...(ui.peopleShow || {}), [lv.id]: true }; }
+        S.ui.structPersonAdd = ds.key; S.ui.structPersonError = null;
+        render(); break;
+      }
       case "struct-open-entity": {
         // من "كل الأشخاص": يفتح جهة الشخص في الهيكل (تبويب الأشخاص)، ويضيفها للشجرة لو ما كانت فيها
         const [k0, ...r0] = String(ds.key).split(":"); const k = k0 === "exec" ? "unit" : k0; const id = r0.join(":");
@@ -23595,6 +23633,19 @@ function applySessionPermsLive() {
   const ids = baseRoleIdsOf(ent || {});
   if (ids.length === 1) { S.allowedActions = null; S.allowedButtons = null; applyPersonPerms({ roleId: ids[0], permsOverride: null }); }
 }
+/* b372: فيه خانة كتبتي فيها ولسا ما انحفظت؟ (أو نموذج تعديل مفتوح) — التحديث التلقائي ينتظر */
+function liveDirty() {
+  try {
+    if (S.ui && ((S.ui.ol && S.ui.ol.form) || S.ui.treeEditFor)) return true;
+    const els = document.querySelectorAll("input, textarea, select");
+    for (const el of els) {
+      if (el.tagName === "SELECT") { if ([...el.options].some((o) => o.selected !== o.defaultSelected) && [...el.options].some((o) => o.defaultSelected)) return true; continue; }
+      if (["button", "checkbox", "radio", "submit", "file", "hidden"].includes(el.type)) continue;
+      if (el.value !== el.defaultValue) return true;
+    }
+  } catch (e) {}
+  return false;
+}
 function liveTyping() {
   const a = document.activeElement;
   return !!a && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && !["button", "checkbox", "radio", "submit"].includes(a.type)));
@@ -23612,14 +23663,14 @@ async function liveSync() {
     if (lastDbWriteAt >= started) { setTimeout(liveSync, 5000); return; }
     if (liveSig() === before) return;
     applySessionPermsLive();
-    if (liveTyping()) S.ui.livePending = true; else render();
+    if (liveTyping() || liveDirty()) S.ui.livePending = true; else render();
   } finally { liveSyncBusy = false; }
 }
 function startLiveSync() {
   setInterval(liveSync, LIVE_SYNC_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) liveSync(); });
   window.addEventListener("focus", () => liveSync());
-  document.addEventListener("focusout", () => setTimeout(() => { if (S.ui && S.ui.livePending && !liveTyping()) { S.ui.livePending = false; render(); } }, 200));
+  document.addEventListener("focusout", () => setTimeout(() => { if (S.ui && S.ui.livePending && !liveTyping() && !liveDirty()) { S.ui.livePending = false; render(); } }, 200));
 }
 function boot() {
   { const qp = new URLSearchParams(location.search); if (SB_AVAILABLE && dbConnected() && qp.get("s")) { sbPublicBoot(qp.get("s")); return; } if (SB_AVAILABLE && dbConnected() && qp.get("r")) { sbResultsBoot(qp.get("r"), qp.get("k") || ""); return; } }
