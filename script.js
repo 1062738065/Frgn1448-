@@ -8886,7 +8886,7 @@ function archiveCardHtml(theme) {
     <div class="hint" style="margin-top:6px;">اضغطي «حفظ» أسفل الصفحة ليثبت التغيير.</div>
   </div>`;
 }
-function dashIsSecKey(k) { return k === "indBoard" || String(k).indexOf("fld_") === 0; }
+function dashIsSecKey(k) { return k === "indBoard" || k === "goalsBoard" || String(k).indexOf("fld_") === 0; }
 function dashMoveBtn(kind, key, dir, dis, set, sz) { return `<button type="button" data-action="dash-move" data-kind="${esc(kind)}" data-key="${esc(key)}" data-set="${set}" data-dir="${dir}" ${dis ? "disabled" : ""} aria-label="${dir === "up" ? "أعلى" : "أسفل"}" style="width:${sz}px;height:${sz}px;border:1px solid ${BORDER};border-radius:10px;background:#fff;cursor:${dis ? "default" : "pointer"};opacity:${dis ? 0.35 : 1};font-size:15px;font-family:inherit;flex:none;">${dir === "up" ? "↑" : "↓"}</button>`; }
 function dashOrderCardHtml() {
   const kind = DASH_KINDS.some((k) => k.id === S.ui.dashOrderKind) ? S.ui.dashOrderKind : "office";
@@ -8977,9 +8977,13 @@ function dashSectionTilesHtml(kid) {
   const ck = (act, extra, v, l, on, small) => `<label class="ic-ck${on ? " on" : ""}"><input type="checkbox" data-action="${act}" data-kind="${esc(kid)}"${extra} data-v="${esc(v)}"${on ? " checked" : ""} /><span>${esc(l)}</span>${small ? `<small>${esc(small)}</small>` : ""}</label>`;
   const dd = (key, label, sum, content, muted) => { const open = !!vo[key]; return `<details class="vdd" data-vdd="${esc(key)}"${open ? " open" : ""} style="margin-top:8px;"><summary style="list-style:none;cursor:pointer;"><div style="font-size:11.5px;color:${SUBTLE};margin-bottom:3px;">${esc(label)}</div><div style="border:1px solid ${open ? ROSE : BORDER};border-radius:10px;padding:6px 10px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;background:#fff;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${muted ? `color:${SUBTLE};` : ""}">${esc(sum)}</span><span>▾</span></div></summary><div style="margin-top:6px;border:1px solid ${ROSE};border-radius:12px;padding:10px;background:#fbf3f5;display:flex;flex-wrap:wrap;gap:6px;">${content}</div></details>`; };
   const firstSel = (act, sid, opts, cur) => opts.length > 1 ? `<div style="margin-top:8px;"><div style="font-size:11.5px;color:${SUBTLE};margin-bottom:3px;">يظهر أولًا</div><select class="input" data-action="${act}" data-kind="${esc(kid)}" data-sid="${esc(sid || "")}" style="width:100%;padding:6px 10px;font-size:12.5px;">${opts.map(([v, l]) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>` : "";
+  const hasBlk = (k) => dashCatalog(kid).some((b) => b.key === k && !(b.not && b.not.indexOf(kid) !== -1));
+  const blkCk = (k, l) => hasBlk(k) ? `<label class="ic-ck${!dashHidden(kid, k) ? " on" : ""}"><input type="checkbox" data-action="dash-toggle" data-kind="${esc(kid)}" data-key="${esc(k)}"${!dashHidden(kid, k) ? " checked" : ""} /><span>${esc(l)}</span><small>بطاقة مستقلة</small></label>` : "";
+  const blkName = (k, l) => hasBlk(k) && !dashHidden(kid, k) ? [l] : [];
   const sumNames = (names, all) => !names.length ? "التصميم الجاهز" : (all && names.length === all) ? "الكل (" + names.length + ")" : names.length > 2 ? names.length + " مختارة" : names.join("، ");
   const ordSec = dashOrderList(kid).filter(dashIsSecKey);
-  const secs = dashFieldSecIds(true).slice().sort((a, b) => { const k = (x) => { const i = ordSec.indexOf(x === "kpiDeviation" ? "indBoard" : "fld_" + x); return i < 0 ? 999 : i; }; return k(a) - k(b); });
+  const swOf = (x) => x === "kpiDeviation" ? "indBoard" : x === "__goals" ? "goalsBoard" : "fld_" + x;
+  const secs = dashFieldSecIds(true).concat(["__goals"]).sort((a, b) => { const k = (x) => { const i = ordSec.indexOf(swOf(x)); return i < 0 ? 999 : i; }; return k(a) - k(b); });
   const tile = (key, label, swKey, withArrows, parts) => {
     const onSw = !swKey || !dashHidden(kid, swKey);
     const oi = withArrows ? ordSec.indexOf(swKey) : -1;
@@ -8997,13 +9001,15 @@ function dashSectionTilesHtml(kid) {
     return dd(kid + ":" + sid + ":fld", "الحقول الظاهرة", n === fl.length ? `كل الحقول (${fl.length})` : `${n} من ${fl.length}`, fl.map((f) => `<button type="button" class="flt-chip${on(f) ? " on" : ""}" aria-pressed="${on(f)}" data-action="dash-fld" data-kind="${esc(kid)}" data-sid="${esc(sid)}" data-f="${esc(f.id)}">${esc(f.label)}</button>`).join(""));
   };
   const out = [];
+  const goalsParts = () => { const ga = dashGoalAllowed(kid), gf = cfgK.goalFirst && ga.indexOf(cfgK.goalFirst) !== -1 ? cfgK.goalFirst : ga[0]; return dd(kid + ":goals:views", "العروض المتاحة", sumNames(GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => x[1]).concat(blkName("exHeatGoal", "خريطة تحقق الأهداف")), GOAL_VIEWS.length + (hasBlk("exHeatGoal") ? 1 : 0)), GOAL_VIEWS.map(([v, l]) => ck("dash-goalviews", "", v, l, ga.indexOf(v) !== -1)).join("") + blkCk("exHeatGoal", "خريطة تحقق الأهداف")) + firstSel("dash-goalfirst-sel", "goals", GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), gf); };
   secs.forEach((sid) => {
-    const swKey = sid === "kpiDeviation" ? "indBoard" : "fld_" + sid;
+    if (sid === "__goals") { out.push(tile("goals", "الأهداف والمستهدفات", "goalsBoard", true, goalsParts())); return; }
+    const swKey = swOf(sid);
     let parts = "";
     if (sid === "kpiDeviation") {
       const allowed = dashIndAllowed(kid), all = indViewsAll();
       const cfgV = cfgK.indView || (kid === "executive" ? "map" : "cards"), cur = allowed.indexOf(cfgV) !== -1 ? cfgV : allowed[0];
-      parts += dd(kid + ":" + sid + ":views", "العروض المتاحة", sumNames(all.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => x[1]), all.length), all.map(([v, l, m]) => ck("dash-indviews", "", v, l, allowed.indexOf(v) !== -1, m ? "أكثر من وحدة" : "")).join(""));
+      parts += dd(kid + ":" + sid + ":views", "العروض المتاحة", sumNames(all.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => x[1]).concat(blkName("exHeat", "خريطة الأداء")), all.length + (hasBlk("exHeat") ? 1 : 0)), all.map(([v, l, m]) => ck("dash-indviews", "", v, l, allowed.indexOf(v) !== -1, m ? "أكثر من وحدة" : "")).join("") + blkCk("exHeat", "خريطة الأداء (المؤشرات)"));
       parts += firstSel("dash-indview-sel", sid, all.filter((x) => allowed.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), cur);
     } else if (sid === "programs") {
       const allowed = dashWorkAllowed(kid);
@@ -9015,22 +9021,13 @@ function dashSectionTilesHtml(kid) {
     }
     parts += fieldsDd(sid);
     out.push(tile(sid, dashFieldSecLabel(sid), swKey, true, parts));
-    if (sid === "kpiDeviation") {
-      const ga = dashGoalAllowed(kid), gf = cfgK.goalFirst && ga.indexOf(cfgK.goalFirst) !== -1 ? cfgK.goalFirst : ga[0];
-      const gp = dd(kid + ":goals:views", "العروض المتاحة", sumNames(GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => x[1]), GOAL_VIEWS.length), GOAL_VIEWS.map(([v, l]) => ck("dash-goalviews", "", v, l, ga.indexOf(v) !== -1)).join("")) + firstSel("dash-goalfirst-sel", "goals", GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), gf);
-      out.push(tile("goals", "الأهداف والمستهدفات", "goalsBoard", false, gp));
-    }
   });
-  if (!out.some((x) => x.indexOf("الأهداف والمستهدفات") !== -1)) {
-    const ga = dashGoalAllowed(kid), gf = cfgK.goalFirst && ga.indexOf(cfgK.goalFirst) !== -1 ? cfgK.goalFirst : ga[0];
-    out.unshift(tile("goals", "الأهداف والمستهدفات", "goalsBoard", false, dd(kid + ":goals:views", "العروض المتاحة", sumNames(GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => x[1]), GOAL_VIEWS.length), GOAL_VIEWS.map(([v, l]) => ck("dash-goalviews", "", v, l, ga.indexOf(v) !== -1)).join("")) + firstSel("dash-goalfirst-sel", "goals", GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), gf)));
-  }
   return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;margin-bottom:6px;">أقسام اللوحة لهذا الحساب</div><div class="hint" style="margin-bottom:10px;">لكل قسم: المفتاح يظهّره أو يخفيه، والأسهم ترتّبه، و«العروض المتاحة» الأشكال اللي يقدر ينعرض فيها، و«يظهر أولًا» العرض اللي يطلع أول (والباقي بأزرار تبديل)، و«الحقول الظاهرة» وش يطلع من بياناته. يُحفظ فورًا.</div><div class="vdd-grid">${out.join("")}</div></div>`;
 }
 function dashKindPanelHtml() {
   const kid = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit");
   const tabs = DASH_KINDS.map((k) => `<button type="button" data-action="dash-kind-tab" data-kind="${esc(k.id)}" style="font-family:inherit;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid ${k.id === kid ? ROSE : BORDER};background:${k.id === kid ? ROSE : "#fff"};color:${k.id === kid ? "#fff" : INK};font-size:13px;font-weight:800;cursor:pointer;">${esc(k.label)}</button>`).join("");
-  const items = dashCatalog(kid).filter((b) => !(b.not && b.not.indexOf(kid) !== -1) && b.key.indexOf("fld_") !== 0 && b.key !== "indBoard"); // «حقول: …» و«مؤشرات الأداء» صارت في لوحة «الحقول الظاهرة في كل قسم»
+  const items = dashCatalog(kid).filter((b) => !(b.not && b.not.indexOf(kid) !== -1) && b.key.indexOf("fld_") !== 0 && b.key !== "indBoard" && b.key !== "goalsBoard" && b.key !== "exHeat" && b.key !== "exHeatGoal"); // «حقول: …» و«مؤشرات الأداء» صارت في لوحة «الحقول الظاهرة في كل قسم»
   const groups = DASH_GROUPS.map(([name]) => [name, items.filter((b) => dashGroupOf(b.key) === name)]).filter(([, l]) => l.length);
   const sw = (on, key) => `<button type="button" class="sw-tg ${on ? "on" : ""}" data-action="dash-toggle" data-kind="${esc(kid)}" data-key="${esc(key)}" aria-pressed="${on}" title="${on ? "ظاهر — اضغطي للإخفاء" : "مخفي — اضغطي للإظهار"}" style="flex:none;"><i></i></button>`;
   const hiddenAll = items.filter((b) => dashHidden(kid, b.key));
@@ -9065,7 +9062,7 @@ function dashSettingsCardHtml() {
   };
   const anyHidden = DASH_KINDS.some((k) => (dashConfig()[k.id] && (dashConfig()[k.id].hidden || []).length));
   if (S.ui.dashPrevOff === undefined) { S.ui.dashPrevOff = true; S.ui.dashPrevKind = ""; } // المعاينة مغلقة افتراضيًا وتُفتح عند الطلب
-  if (!S.ui.dashPrevKind && !S.ui.dashPrevOff && DASH_KINDS.length) S.ui.dashPrevKind = DASH_KINDS[0].id;
+  if (!S.ui.dashPrevKind && !S.ui.dashPrevOff && DASH_KINDS.length) S.ui.dashPrevKind = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit");
   return `<div class="card${S.ui.dashPrevOff ? "" : " dash-dockwrap"}" style="margin-bottom:16px;">
     <div class="subhead" style="margin-top:0;">ما يظهر في لوحة المعلومات</div>
     <div class="hint" style="margin-bottom:14px;">اختاري نوع الحساب ثم شغّلي أو أطفئي ما يظهر له. الاختيار لنوع الجهة كله (كل الأقسام ترى الشكل نفسه). يُحفظ فورًا. الأصل أن كل شيء ظاهر.</div>
@@ -21507,7 +21504,7 @@ function attachClickListener() {
       }
       case "nav-back-admin": S.view = "browse-structure"; render(); break;
       case "tv-toggle": { S.ui.tv = S.ui.tv || {}; S.ui.tv[ds.id] = !S.ui.tv[ds.id]; render(); break; }
-      case "dash-prev-toggle": { if (S.ui.dashPrevOff) { S.ui.dashPrevOff = false; S.ui.dashPrevKind = S.ui.dashPrevKind || (DASH_KINDS[0] || {}).id || ""; } else { S.ui.dashPrevOff = true; S.ui.dashPrevKind = ""; } render(); break; }
+      case "dash-prev-toggle": { if (S.ui.dashPrevOff) { S.ui.dashPrevOff = false; S.ui.dashPrevKind = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit"); } else { S.ui.dashPrevOff = true; S.ui.dashPrevKind = ""; } render(); break; }
       case "imp-cell": S.ui.impCell = S.ui.impCell === ds.c ? "" : ds.c; render(); break;
       case "ind-all-toggle": { S.ui.indAll = S.ui.indAll || {}; S.ui.indAll[ds.grp] = !S.ui.indAll[ds.grp]; render(); break; }
       case "dash-order-toggle": { S.ui.dashOrderOpen = !S.ui.dashOrderOpen; render(); break; }
@@ -21531,7 +21528,7 @@ function attachClickListener() {
       case "cc-view": { dashCCSave(ds.kind, (c) => { const k = c.cards.find((x) => x.id === ds.id); if (k) k.view = ds.view; }); render(); break; }
       case "cc-apply": { dashCCSave(ds.kind, (c) => { const k = c.cards.find((x) => x.id === ds.id); if (k) { k.view = "shape"; k.shape = ds.shape; } }); render(); break; }
       case "cc-tbl": { S.ui.ccTbl = S.ui.ccTbl || {}; S.ui.ccTbl[ds.id] = !S.ui.ccTbl[ds.id]; render(); break; }
-      case "dash-kind-tab": { S.ui.dashKindTab = ds.kind; render(); break; }
+      case "dash-kind-tab": { S.ui.dashKindTab = ds.kind; if (!S.ui.dashPrevOff) S.ui.dashPrevKind = ds.kind; render(); break; }
       case "dash-group": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         const kind = ds.kind; if (!DASH_KINDS.some((k) => k.id === kind)) break;
