@@ -3522,8 +3522,15 @@ const DASH_KINDS = [
   { id: "admin", label: "مديرة النظام" }, { id: "executive", label: "إدارة التعليم النسائي" },
   { id: "office", label: "المكتب" }, { id: "dept", label: "القسم" }, { id: "unit", label: "الوحدة" },
   { id: "role_sec", label: "السكرتارية" }, { id: "role_asst", label: "مساعدة مدير إدارة التعليم النسائي" },
-  { id: "level", label: "المسؤولة في الهيكل" },
 ];
+/* b393: لكل مسؤولة في الهيكل (مربع له دخول وتحته وحدات، غير الإدارة/السكرتارية/المساعدة) لوحة باسمها: النوع "lvl:<id>" */
+function dashLevelKinds() {
+  try {
+    const map = (dashConfig() || {})._roles || {};
+    return olActive().filter((l) => l.loginId && !olIsHiddenLevel(l) && !dashLevelIsExec(l)).filter((l) => { const rid = l.roleId || typeRoleOf("level"); return !(rid && (rid === map.role_sec || rid === map.role_asst)); }).filter((l) => olScopeUnitIds(l.id).size > 0).map((l) => ({ id: "lvl:" + l.id, label: l.name }));
+  } catch (e) { return []; }
+}
+function syncDashKinds() { for (let i = DASH_KINDS.length - 1; i >= 0; i--) if (/^lvl:/.test(DASH_KINDS[i].id)) DASH_KINDS.splice(i, 1); dashLevelKinds().forEach((k) => DASH_KINDS.push(k)); }
 // يُتعرَّف على هذين الحسابين من اسم الدور (يحتوي «سكرتار» / «مساعد» مع «مدير»)
 const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1]];
 /* b149: أشكال المكتبة تظهر ضمن قائمة عروض المؤشرات بجانب العروض الحالية (غير مفعّلة افتراضيًا، وتفعّلها مديرة النظام بعلامة) */
@@ -4465,8 +4472,9 @@ function dashRoleKind() {
   try { const p = S.currentPersonId ? personsList().find((x) => x.id === S.currentPersonId) : null; const r = p ? rolesList().find((x) => x.id === p.roleId) : null; pr = (r && r.name) || ""; } catch (e) { /* تجاهل */ }
   let lvRole = ""; try { const lr = S.levelScope && S.levelScope.roleId ? rolesList().find((x) => x.id === S.levelScope.roleId) : null; lvRole = (lr && lr.name) || ""; } catch (e) { /* تجاهل */ }
   const n = String(S.currentEntryRoleName || "") + " " + pr + " " + lvRole + " " + String((S.currentUser && (S.currentUser.roleName || S.currentUser.name)) || "");
-  if (/سكرتار/.test(n)) return "role_sec";
-  if (/مساعد/.test(n) && /(مدير|إدارة)/.test(n)) return "role_asst";
+  /* b392: لو اختارت مديرة النظام الدور صراحة، نعتمد عليه فقط (بلا تعرّف من الاسم) */
+  if (!map.role_sec && /سكرتار/.test(n)) return "role_sec";
+  if (!map.role_asst && /مساعد/.test(n) && /(مدير|إدارة)/.test(n)) return "role_asst";
   return null;
 }
 // حساب مستوى هو «إدارة التعليم النسائي» نفسها (قمة الهيكل أو بالاسم): يأخذ إعدادات «لوحة إدارة التعليم النسائي»
@@ -6526,7 +6534,7 @@ function renderDashboard() {
     if (rkl === "role_sec") return renderDashboardBody(S.units.filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive" && (!S.levelScope.unitIds || !S.levelScope.unitIds.has || S.levelScope.unitIds.has(u.id))), { kind: "role_sec" });
     /* b391: مسؤولة في الهيكل (مديرة/مجلس…) تحتها وحدات: لوحة تجمع كل وحداتها */
     { const lv0 = olFind(S.levelScope.levelId); const us0 = S.units.filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive" && S.levelScope.unitIds && S.levelScope.unitIds.has && S.levelScope.unitIds.has(u.id));
-      if (lv0 && us0.length) return renderDashboardBody(us0, { kind: "level", title: lv0.name, subtitle: `مرحبًا — نظرة شاملة على ${us0.length} وحدة تحت ${lv0.name}` }); }
+      if (lv0 && us0.length) return renderDashboardBody(us0, { kind: "lvl:" + lv0.id, title: lv0.name, subtitle: `مرحبًا — نظرة شاملة على ${us0.length} وحدة تحت ${lv0.name}` }); }
   }
   if (!S.isAdmin && !S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && !S.currentUnitId) ensureUnitContextForNav("unit-dashboard");
   if (!S.isAdmin && !S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && S.currentUnitId) {
@@ -8923,7 +8931,7 @@ function dashPreviewHtml(kind) {
     else if (kind === "executive") h = renderExecutiveDashboard();
     else if (kind === "role_asst") h = renderExecutiveDashboard(undefined, undefined, { kind: "role_asst" });
     else if (kind === "role_sec") h = renderDashboardBody(act, { kind: "role_sec" });
-    else if (kind === "level") { const lv = olActive().find((l) => l.loginId && !dashLevelIsExec(l) && olScopeUnitIds(l.id).size > 0); const ids = lv ? olScopeUnitIds(lv.id) : null; const us = ids ? act.filter((u) => ids.has(u.id)) : act; h = renderDashboardBody(us, { kind: "level", title: lv ? lv.name : "المسؤولة في الهيكل" }); }
+    else if (/^lvl:/.test(kind)) { const lv = olFind(kind.slice(4)); const ids = lv ? olScopeUnitIds(lv.id) : null; const us = ids ? act.filter((u) => ids.has(u.id)) : act; h = renderDashboardBody(us, { kind, title: lv ? lv.name : "" }); }
     else h = renderDashboardBody(act, {});
   } catch (e) { h = `<div class="hint">تعذّرت المعاينة: ${esc(String(e && e.message || e))}</div>`; }
   S.currentUnitId = keep.cu;
@@ -9054,6 +9062,7 @@ function dashSectionTilesHtml(kid) {
   return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;flex:1;">أقسام اللوحة لهذا الحساب</div>${pillBtn(S.ui.dashCopyOpen ? "إغلاق" : "نسخ إعدادات هذه اللوحة إلى…", { variant: "ghost", action: "dash-copy-open" })}</div>${S.ui.dashCopyOpen ? `<div style="border:1px solid ${ROSE};border-radius:12px;padding:12px;background:#fbf3f5;margin-bottom:10px;"><div style="font-size:12.5px;margin-bottom:8px;">انسخي من لوحة «${esc((DASH_KINDS.find((k) => k.id === kid) || {}).label || kid)}» إلى (الظاهر والمخفي، الترتيب، العروض، يظهر أولًا، الحقول، المجموعات). العناصر الخاصة بلوحة ما تنتقل لغيرها. وبعد النسخ كل لوحة تتعدّل لحالها.</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${DASH_KINDS.filter((k) => k.id !== kid && k.id !== "admin").map((k) => `<label class="ic-ck"><input type="checkbox" class="dcp-k" value="${esc(k.id)}" /><span>${esc(k.label)}</span></label>`).join("")}</div>${pillBtn("نسخ", { action: "dash-copy-do", data: { kind: kid } })}${S.ui.dashCopyMsg ? `<span style="margin-inline-start:10px;color:${GREEN};font-weight:800;font-size:12.5px;">${esc(S.ui.dashCopyMsg)}</span>` : ""}</div>` : ""}<div class="hint" style="margin-bottom:10px;">كل اللوحة هنا بترتيبها: لكل بطاقة المفتاح يظهّرها أو يخفيها، والأسهم ترتّبها، و«العروض المتاحة» الأشكال اللي يقدر ينعرض فيها، و«يظهر أولًا» العرض اللي يطلع أول (والباقي بأزرار تبديل)، و«الحقول الظاهرة» وش يطلع من بياناته. يُحفظ فورًا.</div><div class="vdd-grid">${out.join("")}</div></div>`;
 }
 function dashKindPanelHtml() {
+  syncDashKinds();
   const kid = (DASH_KINDS.some((k) => k.id === S.ui.dashKindTab) ? S.ui.dashKindTab : "unit");
   const tabs = DASH_KINDS.map((k) => `<button type="button" data-action="dash-kind-tab" data-kind="${esc(k.id)}" style="font-family:inherit;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid ${k.id === kid ? ROSE : BORDER};background:${k.id === kid ? ROSE : "#fff"};color:${k.id === kid ? "#fff" : INK};font-size:13px;font-weight:800;cursor:pointer;">${esc(k.label)}</button>`).join("");
   const items = dashCatalog(kid).filter((b) => !(b.not && b.not.indexOf(kid) !== -1) && b.key.indexOf("fld_") !== 0 && b.key !== "indBoard" && b.key !== "goalsBoard" && b.key !== "exHeat" && b.key !== "exHeatGoal"); // «حقول: …» و«مؤشرات الأداء» صارت في لوحة «الحقول الظاهرة في كل قسم»
@@ -21479,6 +21488,7 @@ function attachClickListener() {
     if (adminReportsReadOnly() && ADMIN_READONLY_BLOCKED.includes(action)) { alert("حساب مديرة النظام للاطلاع فقط — لا يمكن تعديل التقارير أو اعتمادها من هنا."); return; }
     if (!S.currentUser && action.indexOf("portal-") === 0 && handlePortalAction(action, ds)) return;
     if ((action === "entry-clear" || (canManageUsers() && action.indexOf("entry-") === 0)) && handleEntryAction(action, ds)) return;
+    try { if (/^dash-|^dcp-/.test(action)) syncDashKinds(); } catch (e) {}
     if (canManageUsers() && action !== "ol-form-refresh") {
       // b371: أي خطأ وقت حفظ مستوى يظهر كرسالة، والصفحة تنزل للرسالة بدل ما يبدو إن الزر ما يشتغل
       let olDone = false;
