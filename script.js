@@ -5662,7 +5662,8 @@ function dashEff(kind) {
 function dashB(kind, key, html) {
   if (key === "indicators" || key === "indMatrix" || key === "goals" || key === "goalMatrix") return ""; // دُمجتا في بطاقة «مؤشرات الأداء» (indBoard)
   if (key === "yearCompare" || key === "fld_evidence") return ""; // حُذفتا من اللوحة: مقارنة 3 سنوات، والشواهد والمرفقات (مكانها التقارير)
-  if (!html || dashHidden(kind, key)) return "";
+  if (dashHidden(kind, key)) return "";
+  if (!html) { if (!S.ui._inDashPrev) return ""; const lb = ((dashCatalog(kind).find((b) => b.key === key)) || {}).label || (/^fld_/.test(key) ? dashFieldSecLabel(key.slice(4)) : key); const eff0 = dashEff(kind), e0 = eff0.findIndex((x) => x.k === key); return `<div class="dash-blk" data-dk="${esc(key)}" style="order:${((e0 === -1 ? 500 : e0) + 1) * 2};border:1.5px dashed ${BORDER};border-radius:14px;padding:14px;color:${SUBTLE};background:#faf7f8;"><b style="color:${INK};">${esc(lb)}</b> — ما فيه بيانات حاليًا <span style="font-size:11px;">(يظهر هنا في المعاينة بس)</span></div>`; }
   const eff = dashEff(kind), e = eff.findIndex((x) => x.k === key), o = (e === -1 ? 500 : e) + 1;
   let head = "";
   if (e > 0 && eff[e].grp && eff[e - 1].head && dashEff(kind).filter((x) => x.grp === eff[e].grp && !dashHidden(kind, x.k))[0].k === key) head = `<div class="dash-grp-h" style="order:${o * 2 - 1};">${esc(eff[e].grp)}</div>`;
@@ -6557,9 +6558,11 @@ function renderDashboard() {
 // جداول المؤشرات/الأهداف) — مُعمَّم ليأخذ أي قائمة وحدات، كي يُعاد استخدامه
 // بالضبط بنفس الشكل لكل نطاق (مديرة النظام: كل الوحدات، أو قسم/مكتب/وحدة
 // محدّدة)، بدل تكرار نفس الكود. opts: { title, subtitle, topBarRight, extraTop }.
+let _dashKindNow = "";
+function dashBlkCfg(kind, key) { const c = ((dashConfig() || {})[kind || _dashKindNow] || {}); const v = (c.blkViews || {})[key], f = (c.blkFirst || {})[key]; return { views: Array.isArray(v) && v.length ? v : null, first: f || "" }; }
 function renderDashboardBody(activeUnits, opts) {
   opts = opts || {};
-  const dkind = opts.kind || "admin";
+  const dkind = opts.kind || "admin"; _dashKindNow = dkind;
   let totalCompleted = 0, totalSections = 0;
   const allIndicators = [], allGoals = [];
   const allReportsFlat = [];
@@ -8923,7 +8926,7 @@ function dashPreviewHtml(kind) {
   if (!DASH_KINDS.some((k) => k.id === kind)) return "";
   const act = (S.units || []).filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive");
   const keep = { cu: S.currentUnitId, ui: S.ui.dashPeriod, a: S.isAdmin, e: S.isExecutive };
-  let h = "";
+  let h = ""; S.ui._inDashPrev = true;
   try {
     if (kind === "unit") { if (!S.currentUnitId && act[0]) S.currentUnitId = act[0].id; h = renderUnitDashboard(); }
     else if (kind === "dept") { const d = (S.departments || []).find((x) => x.status === "active" && act.some((u) => unitDeptId(u) === x.id)) || (S.departments || [])[0]; const us = d ? act.filter((u) => u.departmentId === d.id) : act; h = renderDashboardBody(us, { kind: "dept", title: d ? d.name : "القسم" }); }
@@ -8934,7 +8937,7 @@ function dashPreviewHtml(kind) {
     else if (/^lvl:/.test(kind)) { const lv = olFind(kind.slice(4)); const ids = lv ? olScopeUnitIds(lv.id) : null; const us = ids ? act.filter((u) => ids.has(u.id)) : act; h = renderDashboardBody(us, { kind, title: lv ? lv.name : "" }); }
     else h = renderDashboardBody(act, {});
   } catch (e) { h = `<div class="hint">تعذّرت المعاينة: ${esc(String(e && e.message || e))}</div>`; }
-  S.currentUnitId = keep.cu;
+  S.currentUnitId = keep.cu; S.ui._inDashPrev = false;
   return h;
 }
 const DASH_GROUPS = [
@@ -9057,7 +9060,13 @@ function dashSectionTilesHtml(kid) {
     if (dashIsSecKey(k)) return;
     const b = cat.find((x) => x.key === k); if (!b) return;
     const g = `<select class="input" data-grp-kind="${esc(kid)}" data-grp-key="${esc(k)}" title="البطاقات في المجموعة نفسها تظهر متجاورة تحت عنوان واحد" aria-label="المجموعة" style="width:100%;margin-top:8px;padding:5px 8px;font-size:12px;"><option value="">بدون مجموعة</option>${gnames.map((n) => `<option value="${esc(n)}" ${n === (gm[k] || "") ? "selected" : ""}>${esc(n)}</option>`).join("")}<option value="__new__">+ مجموعة جديدة…</option></select>`;
-    out.push(tile("o_" + k, b.label, k, true, `<div style="font-size:11px;color:${SUBTLE};margin-top:4px;">${esc(dashGroupOf(k) || "")}</div>${g}`));
+    const BLK_V = { achieve: ACH_SHAPES.map((x) => [x, x]), statsCmp: [["all", "جدول ورسم"], ["table", "جدول"], ["chart", "رسم"]] };
+    let vp = "";
+    if (BLK_V[k]) {
+      const bc = dashBlkCfg(kid, k), al = BLK_V[k].filter((x) => !bc.views || bc.views.indexOf(x[0]) !== -1), fst = al.some((x) => x[0] === bc.first) ? bc.first : (al[0] || [""])[0];
+      vp = dd(kid + ":" + k + ":views", "العروض المتاحة", sumNames(al.map((x) => x[1]), BLK_V[k].length), BLK_V[k].map(([v, l]) => ck("dash-blkviews", ` data-key="${esc(k)}"`, v, l, al.some((x) => x[0] === v))).join("")) + firstSel("dash-blkfirst-sel", k, al, fst);
+    }
+    out.push(tile("o_" + k, b.label, k, true, `<div style="font-size:11px;color:${SUBTLE};margin-top:4px;">${esc(dashGroupOf(k) || "")}</div>${vp}${g}`));
   });
   return `<style>.vdd>summary::-webkit-details-marker{display:none}.vdd>summary::marker{content:""}.vdd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;align-items:start}</style><div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:14px;margin-bottom:12px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:800;font-size:14.5px;color:#2b1f24;flex:1;">أقسام اللوحة لهذا الحساب</div>${pillBtn(S.ui.dashCopyOpen ? "إغلاق" : "نسخ إعدادات هذه اللوحة إلى…", { variant: "ghost", action: "dash-copy-open" })}</div>${S.ui.dashCopyOpen ? `<div style="border:1px solid ${ROSE};border-radius:12px;padding:12px;background:#fbf3f5;margin-bottom:10px;"><div style="font-size:12.5px;margin-bottom:8px;">انسخي من لوحة «${esc((DASH_KINDS.find((k) => k.id === kid) || {}).label || kid)}» إلى (الظاهر والمخفي، الترتيب، العروض، يظهر أولًا، الحقول، المجموعات). العناصر الخاصة بلوحة ما تنتقل لغيرها. وبعد النسخ كل لوحة تتعدّل لحالها.</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${DASH_KINDS.filter((k) => k.id !== kid && k.id !== "admin").map((k) => `<label class="ic-ck"><input type="checkbox" class="dcp-k" value="${esc(k.id)}" /><span>${esc(k.label)}</span></label>`).join("")}</div>${pillBtn("نسخ", { action: "dash-copy-do", data: { kind: kid } })}${S.ui.dashCopyMsg ? `<span style="margin-inline-start:10px;color:${GREEN};font-weight:800;font-size:12.5px;">${esc(S.ui.dashCopyMsg)}</span>` : ""}</div>` : ""}<div class="hint" style="margin-bottom:10px;">كل اللوحة هنا بترتيبها: لكل بطاقة المفتاح يظهّرها أو يخفيها، والأسهم ترتّبها، و«العروض المتاحة» الأشكال اللي يقدر ينعرض فيها، و«يظهر أولًا» العرض اللي يطلع أول (والباقي بأزرار تبديل)، و«الحقول الظاهرة» وش يطلع من بياناته. يُحفظ فورًا.</div><div class="vdd-grid">${out.join("")}</div></div>`;
 }
@@ -11996,7 +12005,9 @@ function statsCmpCardHtml(units, kind, bare) {
   });
   let cmH = ""; try { cmH = dashFieldShapeHtml(kind || "admin", "analysisComparisons", units) || dashFieldBlockHtml(kind || "admin", "analysisComparisons", units) || ""; } catch (e) {}
   if (!n && !cmH) return "";
-  const scv = (S.ui && S.ui.scView) || "all";
+  const SC_ALL = [["all", "جدول ورسم"], ["table", "جدول"], ["chart", "رسم"]], scb = dashBlkCfg(kind || "admin", "statsCmp"), scAllow = SC_ALL.filter((x) => !scb.views || scb.views.indexOf(x[0]) !== -1);
+  let scv = (S.ui && S.ui.scView) || (scAllow.some((x) => x[0] === scb.first) ? scb.first : (scAllow[0] || SC_ALL[0])[0]);
+  if (!scAllow.some((x) => x[0] === scv)) scv = (scAllow[0] || SC_ALL[0])[0];
   const tile = (v, l) => `<div style="flex:1;min-width:90px;background:#fff;border:1px solid ${BORDER};border-radius:14px;padding:10px;text-align:center"><div style="font-size:21px;font-weight:800;color:${ROSE}">${v}</div><div style="font-size:11px;color:${SUBTLE}">${l}</div></div>`;
   const tiles = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px">${tile(arabicDigits(nT), "جدول إحصائي")}${tile(arabicDigits(n), "وحدات")}${tile(arabicDigits(pMax), "فترات للمقارنة")}${tile(arabicDigits(nC), "مقارنة بتنفيذات سابقة")}</div>`;
   if (bare) return tiles + out + (cmH ? `<div class="subhead" style="margin:12px 0 6px">مقارنات بالتنفيذات السابقة</div>${cmH}` : "");
@@ -12007,7 +12018,7 @@ function statsCmpCardHtml(units, kind, bare) {
   const chipsH = entF.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px">${entF.map((e) => `<button type="button" class="pill-btn ${scI === e.k ? "pill-primary" : "pill-ghost"}" data-action="sc-item" data-k="${esc(e.k)}">${esc(e.t)}${scU ? "" : (uIds.length > 1 ? " · " + esc(e.un) : "")}</button>`).join("")}</div>` : "";
   const openE = entF.find((e) => e.k === scI);
   const bodyH = chipsH + (openE ? `<div style="margin-top:4px">${openE.h}</div>` : (entF.length ? `<div class="hint">اضغطي على اسم الجدول أو المقارنة لعرض تفاصيله.</div>` : ""));
-  const scSel = "", scHd = ddHd("sc", [["all", "جدول ورسم"], ["table", "جدول"], ["chart", "رسم"]], scv, "sc-view-pick", unitSelH);
+  const scSel = "", scHd = ddHd("sc", scAllow, scv, "sc-view-pick", unitSelH);
   const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
   return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:8px">الإحصاءات والمقارنات${scHd}</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${bodyH}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
@@ -12387,7 +12398,8 @@ const ACH_RX = { "المستفيدات": /مستفيد|طالب/, "المقرا�
 function achKey() { return "achCfg:" + (S.currentPersonId || S.currentUnitId || (S.isAdmin ? "admin" : "x")); }
 function achCfg() {
   if (!S.ui.achCfg) { let c = (entityPrefs(achKey()) || {}).ach || null; if (!c) { try { c = JSON.parse(localStorage.getItem(achKey()) || "{}"); } catch (e) { c = {}; } } S.ui.achCfg = { ...c }; }
-  return { d: ACH_DATA.includes(S.ui.achCfg.d) ? S.ui.achCfg.d : "المستفيدات", s: ACH_SHAPES.includes(S.ui.achCfg.s) ? S.ui.achCfg.s : "جدول", by: S.ui.achCfg.by === "type" ? "type" : "unit" };
+  const bc = dashBlkCfg("", "achieve"), allowS = bc.views || ACH_SHAPES; const s0 = allowS.includes(S.ui.achCfg.s) ? S.ui.achCfg.s : (allowS.includes(bc.first) ? bc.first : allowS[0]);
+  return { d: ACH_DATA.includes(S.ui.achCfg.d) ? S.ui.achCfg.d : "المستفيدات", s: s0, by: S.ui.achCfg.by === "type" ? "type" : "unit", allowS };
 }
 function achMetric(items, data) {
   if (data === "البرامج") return items.length;
@@ -12418,7 +12430,7 @@ function achSwitcherHtml(units, year) {
   else if (cfg.s === "خط") view = d.hasPrev ? stLineH(d, false) : `<div class="shp-need">${esc(ST_NEED.prev)}</div>`;
   else if (cfg.s === "نقاط مرتبة") view = d.hasPrev ? stDumbH(d) : `<div class="shp-need">${esc(ST_NEED.prev)}</div>`;
   if (cfg.s !== "جدول" && !d.types.length) view = "";
-  return `<div class="ach-sw no-print"><div class="ach-l">البيانات</div><div class="ach-row">${ACH_DATA.map((x) => chip("d", x, cfg.d === x)).join("")}</div>${multi ? `<div class="ach-l">التجميع</div><div class="ach-row">${chip("by", "حسب الوحدة", cfg.by === "unit").replace('data-v="حسب الوحدة"', 'data-v="unit"')}${chip("by", "حسب نوع العمل", cfg.by === "type").replace('data-v="حسب نوع العمل"', 'data-v="type"')}</div>` : ""}<div class="ach-l">الشكل</div><div class="ach-row">${ACH_SHAPES.map((x) => chip("s", x, cfg.s === x)).join("")}</div></div>${cfg.s === "جدول" ? "" : `<div class="st ach-view">${view || `<div class="shp-need">لا توجد بيانات لهذا الاختيار.</div>`}</div>`}`;
+  return `<div class="ach-sw no-print"><div class="ach-l">البيانات</div><div class="ach-row">${ACH_DATA.map((x) => chip("d", x, cfg.d === x)).join("")}</div>${multi ? `<div class="ach-l">التجميع</div><div class="ach-row">${chip("by", "حسب الوحدة", cfg.by === "unit").replace('data-v="حسب الوحدة"', 'data-v="unit"')}${chip("by", "حسب نوع العمل", cfg.by === "type").replace('data-v="حسب نوع العمل"', 'data-v="type"')}</div>` : ""}<div class="ach-l">الشكل</div><div class="ach-row">${(cfg.allowS || ACH_SHAPES).map((x) => chip("s", x, cfg.s === x)).join("")}</div></div>${cfg.s === "جدول" ? "" : `<div class="st ach-view">${view || `<div class="shp-need">لا توجد بيانات لهذا الاختيار.</div>`}</div>`}`;
 }
 function achievementCardHtml(units) {
   const year = dashProgramsYear(units);
@@ -12878,7 +12890,7 @@ function yearCompareReportChapterBody(units) {
 // شي) ومن لوحة معلومات مكتب الإشراف (وحدات/أقسام مكتبه فقط) بنفس الدالة تمامًا.
 function renderExecutiveDashboard(scopeUnits, scopeDepartments, opts) {
   opts = opts || {};
-  const xk = opts.kind || "executive";
+  const xk = opts.kind || "executive"; _dashKindNow = xk;
   const units = scopeUnits || scopeUnitsFilter(S.units.filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive" && u.role !== "self_report"));
   // حساب مستوى من الهيكل المرن: لوحة بنفس شكل لوحة القسم، مقتصرة على ما تحته
   if (S.levelScope && !scopeUnits) {
@@ -21237,6 +21249,12 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.action === "ol-form-refresh") { olReadForm(); render(); return; }
     if (el.id === "struct-people-q") { S.ui.structPeopleQ = el.value; render(); const n = document.getElementById("struct-people-q"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } return; }
     if (el.dataset && el.dataset.action === "ap-auto-unit") { S.ui.apAutoUnit = el.value; render(); return; }
+    if (el.dataset && el.dataset.action === "dash-blkfirst-sel") {
+      if (!S.isAdmin || !DASH_KINDS.some((k) => k.id === el.dataset.kind)) return;
+      const cfg = JSON.parse(JSON.stringify(dashConfig())), k0 = cfg[el.dataset.kind] || {};
+      cfg[el.dataset.kind] = { ...k0, blkFirst: { ...(k0.blkFirst || {}), [el.dataset.sid]: el.value } };
+      S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); S.ui.achCfg = null; if (el.dataset.sid === "statsCmp") S.ui.scView = ""; render(); return;
+    }
     if (el.dataset && (el.dataset.action === "dash-goalfirst-sel" || el.dataset.action === "dash-sdfirst-sel")) {
       if (!S.isAdmin || !DASH_KINDS.some((k) => k.id === el.dataset.kind)) return;
       const kd = el.dataset.kind, cfg = JSON.parse(JSON.stringify(dashConfig())), k0 = cfg[kd] || {};
@@ -21713,13 +21731,22 @@ function attachClickListener() {
         cfg[ds.kind] = { ...(cfg[ds.kind] || {}), indView: ds.v };
         S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); S.ui.indView = ""; render(); break;
       }
+      case "dash-blkviews": {
+        if (!S.isAdmin || !DASH_KINDS.some((k) => k.id === ds.kind)) break;
+        const ALL = ds.key === "achieve" ? ACH_SHAPES.slice() : ["all", "table", "chart"];
+        const cfg = JSON.parse(JSON.stringify(dashConfig())), k0 = cfg[ds.kind] || {}, bv = { ...(k0.blkViews || {}) };
+        let cur = Array.isArray(bv[ds.key]) && bv[ds.key].length ? bv[ds.key].slice() : ALL.slice();
+        const i = cur.indexOf(ds.v); if (i === -1) cur.push(ds.v); else { if (cur.length === 1) { alert("لازم يبقى عرض واحد على الأقل"); break; } cur.splice(i, 1); }
+        cur = ALL.filter((x) => cur.indexOf(x) !== -1); bv[ds.key] = cur.length === ALL.length ? undefined : cur; if (!bv[ds.key]) delete bv[ds.key];
+        cfg[ds.kind] = { ...k0, blkViews: bv }; S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); S.ui.achCfg = null; render(); break;
+      }
       case "dash-copy-open": S.ui.dashCopyOpen = !S.ui.dashCopyOpen; S.ui.dashCopyMsg = ""; render(); break;
       case "dash-copy-do": {
         if (!S.isAdmin) break;
         const src = ds.kind, tg = [...document.querySelectorAll(".dcp-k:checked")].map((x) => x.value).filter((k) => k !== src && DASH_KINDS.some((d) => d.id === k));
         if (!tg.length) { S.ui.dashCopyMsg = "اختاري لوحة وحدة على الأقل"; render(); break; }
         const cfg = JSON.parse(JSON.stringify(dashConfig())), from = cfg[src] || {};
-        const KEYS = ["hidden", "order", "indViews", "indView", "goalViews", "goalFirst", "workViews", "sdShapes", "sdMode", "fields", "grp", "merges"];
+        const KEYS = ["hidden", "order", "indViews", "indView", "goalViews", "goalFirst", "workViews", "sdShapes", "sdMode", "fields", "grp", "merges", "blkViews", "blkFirst"];
         tg.forEach((t) => { const nv = { ...(cfg[t] || {}) }; KEYS.forEach((k) => { if (from[k] !== undefined) nv[k] = JSON.parse(JSON.stringify(from[k])); else delete nv[k]; }); cfg[t] = nv; });
         S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
         S.ui.dashCopyMsg = "✓ نُسخت إلى: " + tg.map((k) => (DASH_KINDS.find((d) => d.id === k) || {}).label || k).join("، ");
