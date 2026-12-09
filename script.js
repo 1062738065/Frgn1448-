@@ -3550,7 +3550,7 @@ function indViewsAll() { return IND_VIEWS.concat(indShapeViews()); }
 function dashIndShapeBody(units, id) {
   try { const items = dashCCItems(units, ["kpi"]); const h = items && items.length ? shapeRender(id, { auto: true }, { sectionId: "kpi", items, label: "", dash: true }) : ""; return h ? `<div class="rpt-v5">${h}</div>` : `<div class="hint">هذا الشكل لا يناسب بيانات المؤشرات الحالية.</div>`; } catch (e) { return `<div class="hint">تعذّر عرض هذا الشكل.</div>`; }
 }
-function dashIndAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).indViews; const base = IND_VIEWS.map((v) => v[0]); if (!(Array.isArray(a) && a.length)) return base; return indViewsAll().map((v) => v[0]).filter((x) => a.indexOf(x) !== -1); }
+function dashIndAllowed(kid) { dashHeatMig(kid); const a = ((dashConfig() || {})[kid] || {}).indViews; const base = IND_VIEWS.map((v) => v[0]); if (!(Array.isArray(a) && a.length)) return base; return indViewsAll().map((v) => v[0]).filter((x) => a.indexOf(x) !== -1); }
 const SEC_SHAPE_OPTS = {
   challenges: ["l-sidebar", "t-status", "cards3", "numcards", "t-cards"],
   recommendations: ["l-sidebar", "l-headcards", "numcards", "check", "ttask", "t-cards"],
@@ -4442,7 +4442,10 @@ function rpxGroupHtml(c, title, ents, multi, ctxwrap) {
 }
 
 const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"], ["heat", "خريطة تحقق الأهداف"]];
-function dashGoalAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).goalViews; const ids = GOAL_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
+function dashHeatMig(kid) { try { const c = (dashConfig() || {})[kid]; if (!c || c._heatMig) return; c._heatMig = 1;
+  if (Array.isArray(c.indViews) && c.indViews.length && c.indViews.indexOf("heat") === -1 && !(Array.isArray(c.hidden) && c.hidden.indexOf("exHeat") !== -1)) c.indViews.push("heat");
+  if (Array.isArray(c.goalViews) && c.goalViews.length && c.goalViews.indexOf("heat") === -1 && !(Array.isArray(c.hidden) && c.hidden.indexOf("exHeatGoal") !== -1)) c.goalViews.push("heat"); } catch (e) {} }
+function dashGoalAllowed(kid) { dashHeatMig(kid); const a = ((dashConfig() || {})[kid] || {}).goalViews; const ids = GOAL_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
 function dashGoalViewPickHtml(kid) {
   const allowed = dashGoalAllowed(kid);
   const checks = GOAL_VIEWS.map(([v, l]) => `<label class="ic-ck${allowed.indexOf(v) !== -1 ? " on" : ""}"><input type="checkbox" data-action="dash-goalviews" data-kind="${esc(kid)}" data-v="${v}"${allowed.indexOf(v) !== -1 ? " checked" : ""} /><span>${l}</span></label>`).join("");
