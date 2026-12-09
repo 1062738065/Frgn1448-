@@ -10100,7 +10100,7 @@ function rpxSumPickHtml() {
   const cur = (rpxCfg().summary || {}).chart || "";
   const ev = (rpxCfg().evidence || {}).chart || "";
   const evPick = `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>تنسيق الشواهد والمرفقات (كل التقارير)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${EV_SHAPES.map(([v, l]) => `<button type="button" class="pill-btn ${ev === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="evidence" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`;
-  return evPick + `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>تنسيق الملخص (كل التقارير: الوحدة والنهائي)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي (إنفوجرافيك)"], ["sm-dash", "أ — لوحة القيادة"], ["sm-brief", "د — صفحة رسمية مختصرة"]].map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="summary" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`;
+  return evPick + giPickHtml() + `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>تنسيق الملخص (كل التقارير: الوحدة والنهائي)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي (إنفوجرافيك)"], ["sm-dash", "أ — لوحة القيادة"], ["sm-brief", "د — صفحة رسمية مختصرة"]].map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="summary" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`;
 }
 function aggInfographicHtml(data, s) {
   { const sm = (rpxCfg().summary || {}).chart; if (sm === "sm-dash" || sm === "sm-brief") { try { return aggSummaryAltHtml(data, s, sm); } catch (e) { console.error(e); } } }
@@ -10146,6 +10146,8 @@ function aggChapterBody(key, data, s) {
     return chart + reportTable(["القسم", "عدد الوحدات", "نسبة الإنجاز"], data.deptPerf.map((d) => [esc(d.name), d.count, d.avg + "٪"])) + reportTable(["الوحدة", "القسم", "نسبة الإنجاز"], data.unitRows);
   }
   if (key === "indicators") return data.indicators.length ? reportTable(["الوحدة", "المؤشر", "المستهدف", "خط الأساس", "المتحقق"], data.indicators.map((r) => { let def = null, rs = r, bs = null; try { def = findIndicatorDef(r.name); rs = resolveIndicatorRow(r, def); const pb = r.unitId && r._rep ? indicatorPrevBaseline(r.unitId, r._rep, r.name) : null; bs = pb ? pb.value : (r.baseline !== "" && r.baseline != null ? r.baseline : null); } catch (e) {} return [esc(r.unitName), esc(r.name) + indMetaSpan(rs, indExtra(r, rs, (() => { try { return computeIndicatorStatus(rs); } catch (e) { return null; } })())), esc(def && def.target !== "" && def.target != null ? def.target : "—"), esc(bs != null ? bs : "—"), esc(r.actual !== "" && r.actual != null ? r.actual : "—")]; }), { mergeFirst: true }) : emptyHint("لا توجد مؤشرات مُدخلة بعد.");
+  if (key === "goalsChapter" && giOn("goals")) { try { const h = giGoalsHtml(data.flat || []); if (h) return h; } catch (e) { console.error(e); } }
+  if (key === "indicators" && giOn("kpi")) { try { const h = giIndHtml((data.indicators || []).map((r) => ({ row: r, unitName: r.unitName, unitId: r.unitId, report: r._rep }))); if (h) return h; } catch (e) { console.error(e); } }
   if (key === "goalsChapter") return data.goalsHtml ? data.goalsHtml() : "";
   if (key === "yearCompare") return data.yearCompareHtml();
   if (key === "statsAll") return data.statsAllHtml ? data.statsAllHtml() : "";
@@ -20340,8 +20342,77 @@ function routeViewerData(sid, d) {
     return { ...d, [key]: keep };
   } catch (e) { return d; }
 }
+/* b442: الأهداف والمؤشرات — رسم أعمدة + جدول بكل البيانات (الحالة والانحراف والإجراء) — لكل التقارير */
+function giOn(sec) { try { return ((rpxCfg()[sec] || {}).chart) === "gi-cols"; } catch (e) { return false; } }
+function giWrap(t, n) { const out = []; let cur = ""; String(t).split(/\s+/).forEach((w) => { if ((cur + " " + w).trim().length > n && cur) { out.push(cur); cur = w; } else cur = (cur + " " + w).trim(); }); if (cur) out.push(cur); return out.slice(0, 3); }
+function giColsSvg(groups, series) {
+  // groups: [{name, sub, vals:[v|null...], cols:[color...], lbl:[text...]}] — كل مجموعة تُقاس على أكبر قيمة فيها أو ١٠٠
+  const per = 10, out = [];
+  for (let s0 = 0; s0 < groups.length; s0 += per) {
+    const gs = groups.slice(s0, s0 + per), n = series.length, bw = 20, gw = n * (bw + 4) + 34, W = Math.max(520, gs.length * gw + 40), H = 230, pt = 24, pb = 62, base = H - pb;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr;font-family:inherit;display:block;max-width:${Math.min(W, 900)}px;margin:0 auto">`;
+    [0, 0.5, 1].forEach((f) => { const y = pt + (base - pt) * (1 - f); svg += `<line x1="20" x2="${W - 6}" y1="${y}" y2="${y}" stroke="${f ? "#f1e6e9" : "#e3d3d8"}"/>`; });
+    gs.forEach((g, i) => {
+      const nums = g.vals.filter((v) => v != null), mx = Math.max(100, ...nums.map((v) => Math.abs(v))), x0 = 30 + i * gw + (gw - n * (bw + 4)) / 2;
+      g.vals.forEach((v, k) => { if (v == null) return; const h = Math.max(2, (base - pt) * Math.max(0, v) / mx), x = x0 + k * (bw + 4); svg += `<rect x="${x}" y="${base - h}" width="${bw}" height="${h}" rx="3" fill="${g.cols[k]}"/><text x="${x + bw / 2}" y="${base - h - 4}" font-size="10" text-anchor="middle" fill="#5a4a50">${esc(g.lbl[k])}</text>`; });
+      const cx = x0 + (n * (bw + 4)) / 2 - 2; giWrap(g.name, 16).forEach((ln, q) => { svg += `<text x="${cx}" y="${base + 14 + q * 12}" font-size="10.5" text-anchor="middle" fill="#2b1a20" font-weight="700">${esc(ln)}</text>`; });
+      if (g.sub) svg += `<text x="${cx}" y="${base + 14 + Math.min(3, giWrap(g.name, 16).length) * 12}" font-size="9.5" text-anchor="middle" fill="#8a7279">${esc(g.sub)}</text>`;
+    });
+    out.push(svg + "</svg>");
+  }
+  const leg = `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:#6b5a60;margin:2px 0 6px">${series.map(([l, c]) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${c};margin-inline-end:4px;vertical-align:-1px"></i>${esc(l)}</span>`).join("")}</div>`;
+  return leg + out.join('<div style="height:10px"></div>');
+}
+function giPill(t, c) { return `<span style="display:inline-block;border-radius:99px;padding:1px 9px;font-size:11px;white-space:nowrap;background:color-mix(in srgb,${c} 14%,#fff);color:${c};font-weight:700">${esc(t)}</span>`; }
+function giGoalsHtml(ents) {
+  const rows = [];
+  (ents || []).forEach(({ unit, report }) => dashOpGoals(report).forEach((og) => {
+    const nm = String(og.name || "").trim(); if (!nm) return;
+    const d = gbDefByName(nm), v = og.level && og.percentage !== "" ? numOrNull(og.percentage) : null; let t = null; try { t = d ? numOrNull(ogTargetForReport(d.id, unit.id, report)) : null; } catch (e) {}
+    rows.push({ nm, unit, og, v, t, r: v != null && t ? Math.min(100, Math.round(v / t * 100)) : v });
+  }));
+  if (!rows.length) return "";
+  const cnt = {}; rows.forEach((r) => { cnt[r.nm] = (cnt[r.nm] || 0) + 1; });
+  const multi = new Set(rows.map((r) => r.unit && r.unit.id)).size > 1;
+  const lvC = (r) => { try { return r.og.level ? goalLevelMeta(r.og.level).color : "#b7a9ae"; } catch (e) { return "#b7a9ae"; } };
+  const TG = "color-mix(in srgb,var(--rpt-burgundy,#6b2337) 22%,#fff)";
+  const chart = giColsSvg(rows.map((r) => ({ name: r.nm, sub: multi ? (cnt[r.nm] > 1 ? "مشترك · " : "") + (r.unit.name || "") : "", vals: [r.t, r.v], cols: [TG, lvC(r)], lbl: [r.t != null ? r.t + "%" : "", r.v != null ? r.v + "%" : ""] })), [["المستهدف", TG], ["المتحقق (لونه حسب مستوى التحقق)", "var(--rpt-burgundy,#6b2337)"]]);
+  const P = (v) => (v == null ? "—" : arabicDigits(v) + "٪");
+  const H = ["الهدف"].concat(multi ? ["الوحدة"] : [], ["الهدف الاستراتيجي", "المستهدف", "المتحقق", "نسبة التحقق", "مستوى التحقق", "أدلة التحقق", "تفسير مستوى التحقق"]);
+  const body = rows.map((r) => [esc(r.nm)].concat(multi ? [esc(r.unit.name || "") + (cnt[r.nm] > 1 ? " " + giPill("مشترك", "#7a5aa0") : "")] : [], [esc(r.og.strategicGoal || "—"), P(r.t), P(r.v), P(r.r), r.og.level ? giPill(r.og.level, lvC(r)) : "—", esc([r.og.evidenceType, r.og.evidenceAnswer].filter(Boolean).join(" — ") || "—"), esc(r.og.explanation || "—")]));
+  return `<div class="gix">${chart}${reportTable(H, body)}</div>`;
+}
+function giIndHtml(list) {
+  // list: [{row, unitName, unitId, report}]
+  const rows = (list || []).filter((x) => x && x.row && x.row.name).map((x) => {
+    let def = null, rs = x.row, st = null, bs = null;
+    try { def = findIndicatorDef(x.row.name); rs = resolveIndicatorRow(x.row, def); st = computeIndicatorStatus(rs); } catch (e) {}
+    try { const pb = x.unitId && x.report ? indicatorPrevBaseline(x.unitId, x.report, x.row.name) : null; bs = pb ? pb.value : (x.row.baseline !== "" && x.row.baseline != null ? x.row.baseline : (rs.baseline !== "" && rs.baseline != null ? rs.baseline : null)); } catch (e) {}
+    const t = rs.target !== "" && rs.target != null ? rs.target : null, a = x.row.actual !== "" && x.row.actual != null ? x.row.actual : null;
+    return { x, rs, st: st || { key: "noData", label: "لا توجد بيانات", color: "#8a7279" }, t, a, bs };
+  });
+  if (!rows.length) return "";
+  const ord = { struggling: 0, needsAction: 1, close: 2, achieved: 3, noData: 4 }; rows.sort((p, q) => (ord[p.st.key] ?? 5) - (ord[q.st.key] ?? 5));
+  const multi = new Set(rows.map((r) => r.x.unitName)).size > 1, N = (v) => { const n = Number(String(v == null ? "" : v).replace(/[^0-9.\-]/g, "")); return v == null || v === "" || isNaN(n) ? null : n; };
+  const BS = "#d9d3cc", TG = "color-mix(in srgb,var(--rpt-burgundy,#6b2337) 22%,#fff)";
+  const chart = giColsSvg(rows.map((r) => ({ name: r.x.row.name, sub: multi ? r.x.unitName || "" : "", vals: [N(r.bs), N(r.t), N(r.a)], cols: [BS, TG, r.st.color], lbl: [r.bs != null ? String(r.bs) : "", r.t != null ? String(r.t) : "", r.a != null ? String(r.a) : ""] })), [["خط الأساس", BS], ["المستهدف", TG], ["المتحقق (لونه حسب الحالة)", "var(--rpt-burgundy,#6b2337)"]]);
+  const dif = (r) => { const t = N(r.t), a = N(r.a); if (t == null || a == null) return "—"; const d = Math.round((a - t) * 100) / 100; return `<span style="color:${r.st.color};font-weight:700">${d > 0 ? "+" : ""}${arabicDigits(d)}</span>`; };
+  const E = (v) => esc(v == null || v === "" ? "—" : String(v));
+  const H = ["المؤشر"].concat(multi ? ["الوحدة"] : [], ["خط الأساس", "المستهدف", "المتحقق", "الفرق عن المستهدف", "الحالة", "سبب الانحراف", "نوع السبب", "الإجراء التصحيحي", "المسؤولة", "موعد الإغلاق", "الدعم المطلوب"]);
+  const body = rows.map((r) => { const o = r.x.row; return [esc(o.name)].concat(multi ? [E(r.x.unitName)] : [], [E(r.bs), E(r.t), E(r.a), dif(r), giPill(r.st.label, r.st.color), E(o.deviationReason), E(o.causeType), E(o.correctiveAction), E(o.responsiblePerson), E(o.closureDate), E(o.requiredSupport)]); });
+  return `<div class="gix">${chart}${reportTable(H, body)}</div>`;
+}
+function giPickHtml() {
+  const b = (sec, t) => { const cur = (rpxCfg()[sec] || {}).chart || ""; return `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>${t} (كل التقارير)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"]].map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="${sec}" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`; };
+  return b("goals", "تنسيق الأهداف والمستهدفات") + b("kpi", "تنسيق مؤشرات الأداء");
+}
 function sectionBodyOnly(section, saved, report) {
   const d = routeViewerData(section.id, (saved && saved.data) || {});
+  try {
+    const unit0 = (S.units || []).find((u) => u.id === report.unitId) || { id: report.unitId, name: "" };
+    if (section.id === "goals" && giOn("goals")) { const h = giGoalsHtml([{ unit: unit0, report }]); if (h) return h; }
+    if (section.id === "kpi" && giOn("kpi")) { const h = giIndHtml((d.indicators || []).map((row) => ({ row, unitName: unit0.name, unitId: unit0.id, report }))); if (h) return h; }
+  } catch (e) { console.error(e); }
   let body = "";
 
   if (section.id === "basic") {
