@@ -4441,10 +4441,10 @@ function rpxGroupHtml(c, title, ents, multi, ctxwrap) {
   } catch (e) { return ""; }
 }
 
-const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"], ["heat", "خريطة تحقق الأهداف"]];
-function dashHeatMig(kid) { try { const c = (dashConfig() || {})[kid]; if (!c || c._heatMig) return; c._heatMig = 1;
-  if (Array.isArray(c.indViews) && c.indViews.length && c.indViews.indexOf("heat") === -1 && !(Array.isArray(c.hidden) && c.hidden.indexOf("exHeat") !== -1)) c.indViews.push("heat");
-  if (Array.isArray(c.goalViews) && c.goalViews.length && c.goalViews.indexOf("heat") === -1 && !(Array.isArray(c.hidden) && c.hidden.indexOf("exHeatGoal") !== -1)) c.goalViews.push("heat"); } catch (e) {} }
+const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"]];
+function dashHeatMig(kid) { try { const c = (dashConfig() || {})[kid]; if (!c) return;
+  if (!c._heatMig) { c._heatMig = 1; if (Array.isArray(c.indViews) && c.indViews.length && c.indViews.indexOf("heat") === -1 && !(Array.isArray(c.hidden) && c.hidden.indexOf("exHeat") !== -1)) c.indViews.push("heat"); }
+  if (Array.isArray(c.goalViews)) { const gi = c.goalViews.indexOf("heat"); if (gi !== -1) c.goalViews.splice(gi, 1); } } catch (e) {} }
 function dashGoalAllowed(kid) { dashHeatMig(kid); const a = ((dashConfig() || {})[kid] || {}).goalViews; const ids = GOAL_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
 function dashGoalViewPickHtml(kid) {
   const allowed = dashGoalAllowed(kid);
@@ -6239,9 +6239,7 @@ function dashGoalsBoardHtml(kind, series) {
   const kt = (n, l, k) => `<div class="gbk gbk-${k}"><span>${l}</span><b>${n}</b></div>`;
   const kpisHtml = `<div class="gbk-row">${kt(lastVals.length, "إجمالي الأهداف", "all")}${kt(kc.achieved, "متحقق", "ok")}${kt(kc.partial, "متحقق جزئيًا", "wr")}${kt(kc.not + kc.empty, "غير متحقق", "bad")}${kt(kavg == null ? "—" : kavg + "٪", cb.grouped ? "نسبة التحقق (آخر فترة)" : "نسبة التحقق", "avg")}</div>`;
   let body = "";
-  if (gs.view === "heat") {
-    body = dashHeatBodyHtml(kind, "exHeatGoal", series.units || []);
-  } else if (cb.grouped && gs.view === "chart" && gs.dir !== "bar") {
+  if (cb.grouped && gs.view === "chart" && gs.dir !== "bar") {
     body = gbGroupedHtml(cb.grouped.groups, cb.grouped.legend, tog) + (rows.find((r) => open[r.name]) ? gbPopHtml(rows.find((r) => open[r.name]).name, rows, cb.grouped) : "");
   } else if (gs.view === "table") {
     body = `<div class="table-wrap" style="overflow-x:auto;"><table class="prs-table" style="min-width:640px;"><thead><tr><th>الهدف</th><th style="text-align:center">الوحدات</th><th style="text-align:center">المستهدف</th><th style="text-align:center">المتحقق</th><th style="text-align:center">الحالة</th></tr></thead><tbody>${rows.map((r) => `<tr style="cursor:pointer" ${tog(r)}><td style="font-weight:700">${esc(r.name)}${r.shared ? ` <span class="hint" style="margin:0;">(مشترك)</span>` : ""}</td><td style="text-align:center">${r.units.length}</td><td style="text-align:center">${r.target != null ? r.target + "٪" : "—"}</td><td style="text-align:center">${dashPctCell(r.avg)}</td><td style="text-align:center">${badgeHtml(GOAL_GROUP_LABEL[r.group], GB_COLOR[r.group], "#f6f2f3")}</td></tr>${open[r.name] ? `<tr><td colspan="5">${gbUnitsDetailHtml(r)}</td></tr>` : ""}`).join("")}</tbody></table></div>`;
@@ -6304,8 +6302,8 @@ function exUnitParent(u) { const l = olActive().find((x) => x.linkKind === "unit
 function exBlocksHtml(kind, units) { return dashMarkWrap(kind, exBlocksInner(kind, units)); }
 // نسخة للوحات الوحدة/القسم/المكتب/السكرتارية: نفس البلوكات بدون مسار التفصيل ولا الفلتر ولا المكرر (التطور/المتابعة/الأبرز)
 function exExtraHtml(kind, units) { return dashMarkWrap(kind, exBlocksInner(kind, units, true)); }
-function dashHeatBodyHtml(kind, hk, units) {
-  const sc = exScope(units || [], false);
+function dashHeatBodyHtml(kind, hk, units, flat) {
+  const sc = exScope(units || [], !!flat);
   const series = dashSeries(sc.scopeUnits);
   const latestPct = (u, f) => { const l = dashUnitLatest(series, u.id); return l ? f(l.report) : null; };
   const hFn = hk === "exHeatGoal" ? dashReportGoalAvg : dashReportIndAvg;
@@ -6347,17 +6345,18 @@ function exBlocksInner(kind, units, extra) {
     const lastCol = series.cols[series.cols.length - 1];
     const appr = lastCol ? series.units.filter((u) => { const r = (series.byUnit[u.id] || {})[lastCol.key]; return r && r.status === "approved"; }).length : 0;
     const card = (label, value, color, sub, sp) => `<div class="card" style="padding:8px 12px 6px;"><div style="font-size:11px;color:${SUBTLE};">${label}</div><div style="display:flex;align-items:baseline;gap:6px;margin-top:0;"><span style="font-size:18px;font-weight:900;color:${color};">${value}</span>${sub}</div>${sp || ""}</div>`;
-    const indA = perCol.map((x) => x.ind), goalA = perCol.map((x) => x.goal);
-    html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-bottom:14px;align-items:start;">
+    const indA = perCol.map((x) => x.ind), goalA = perCol.map((x) => x.goal); const apprA = series.units.length ? series.cols.map((c) => Math.round(series.units.filter((u) => { const r = (series.byUnit[u.id] || {})[c.key]; return r && r.status === "approved"; }).length / series.units.length * 100)) : [];
+    html += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-bottom:14px;align-items:stretch;">
       ${card("نسبة تحقق المؤشرات", lastV(indA) == null ? "—" : lastV(indA) + "٪", ROSE, delta(indA), spark(indA, ROSE))}
       ${card("نسبة تحقق الأهداف", lastV(goalA) == null ? "—" : lastV(goalA) + "٪", "#a5581a", delta(goalA), spark(goalA, "#a5581a"))}
       ${card("إنجاز الأعمال والبرامج", progs.length ? Math.round(done / progs.length * 100) + "٪" : "—", BLUE, `<span style="font-size:11.5px;color:${SUBTLE}">${done} من ${progs.length}</span>`)}
       ${card("المستفيدون", fmtNum(ben), "#8B4A73", "")}
-      ${card("تقارير معتمدة (آخر فترة)", series.units.length ? Math.round(appr / series.units.length * 100) + "٪" : "—", GREEN, `<span style="font-size:11.5px;color:${SUBTLE}">${appr} من ${series.units.length}</span>`)}
+      ${card("تقارير معتمدة (آخر فترة)", series.units.length ? Math.round(appr / series.units.length * 100) + "٪" : "—", GREEN, `<span style="font-size:11.5px;color:${SUBTLE}">${appr} من ${series.units.length}</span>`, spark(apprA, GREEN))}
     </div>`;
     html += "\u0003";
   }
   // خريطة الأداء: أبناء المستوى الحالي، وتحت كل واحد أبناؤه ومربعات وحداته
+  if (!dashHidden(kind, "exHeatGoal")) { html += "\u0001exHeatGoal\u0002" + dashCard("خريطة تحقق الأهداف", "كل مربع وحدة ملوّنة بمتوسط تحقق أهدافها التشغيلية في آخر تقرير · اضغطي على أي وحدة لعرض تفاصيلها", dashHeatBodyHtml(kind, "exHeatGoal", units, extra)) + "\u0003"; }
   html += dashB(kind, "goalsBoard", dashGoalsBoardHtml(kind, series));
   html += dashB(kind, "indBoard", dashIndDetailHtml(kind, series));
   // مقارنة الأبناء + التطور
@@ -9072,7 +9071,7 @@ function dashSectionTilesHtml(kid) {
     return dd(kid + ":" + sid + ":fld", "الحقول الظاهرة", n === fl.length ? `كل الحقول (${fl.length})` : `${n} من ${fl.length}`, fl.map((f) => `<button type="button" class="flt-chip${on(f) ? " on" : ""}" aria-pressed="${on(f)}" data-action="dash-fld" data-kind="${esc(kid)}" data-sid="${esc(sid)}" data-f="${esc(f.id)}">${esc(f.label)}</button>`).join(""));
   };
   const out = [], secTiles = {};
-  const goalsParts = () => { const ga = dashGoalAllowed(kid), gf = cfgK.goalFirst && ga.indexOf(cfgK.goalFirst) !== -1 ? cfgK.goalFirst : ga[0]; return dd(kid + ":goals:views", "العروض المتاحة", sumNames(GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => x[1]), GOAL_VIEWS.length), GOAL_VIEWS.map(([v, l]) => ck("dash-goalviews", "", v, l, ga.indexOf(v) !== -1)).join("")) + firstSel("dash-goalfirst-sel", "goals", GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), gf); };
+  const goalsParts = () => { const ga = dashGoalAllowed(kid), gf = cfgK.goalFirst && ga.indexOf(cfgK.goalFirst) !== -1 ? cfgK.goalFirst : ga[0]; return dd(kid + ":goals:views", "العروض المتاحة", sumNames(GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => x[1]).concat(blkName("exHeatGoal", "خريطة تحقق الأهداف")), GOAL_VIEWS.length + (hasBlk("exHeatGoal") ? 1 : 0)), GOAL_VIEWS.map(([v, l]) => ck("dash-goalviews", "", v, l, ga.indexOf(v) !== -1)).join("") + blkCk("exHeatGoal", "خريطة تحقق الأهداف")) + firstSel("dash-goalfirst-sel", "goals", GOAL_VIEWS.filter((x) => ga.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), gf); };
   secs.forEach((sid) => {
     if (sid === "__goals") { secTiles.goalsBoard = tile("goals", "الأهداف والمستهدفات", "goalsBoard", true, goalsParts()); return; }
     if (svMergeOn() && (sid === "tools" || sid === "analysisComparisons" || sid === "evidence")) return;
