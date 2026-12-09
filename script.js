@@ -3533,7 +3533,7 @@ function dashLevelKinds() {
 }
 function syncDashKinds() { for (let i = DASH_KINDS.length - 1; i >= 0; i--) if (/^lvl:/.test(DASH_KINDS[i].id)) DASH_KINDS.splice(i, 1); dashLevelKinds().forEach((k) => DASH_KINDS.push(k)); }
 // يُتعرَّف على هذين الحسابين من اسم الدور (يحتوي «سكرتار» / «مساعد» مع «مدير»)
-const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1]];
+const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1], ["urank", "نسب الوحدات", 1]];
 /* b149: أشكال المكتبة تظهر ضمن قائمة عروض المؤشرات بجانب العروض الحالية (غير مفعّلة افتراضيًا، وتفعّلها مديرة النظام بعلامة) */
 let _indShCache = null;
 function indShapeViews() {
@@ -4974,8 +4974,9 @@ function indTrendOf(it, mode) {
 }
 function indTrendChip(t) { return t ? `<span class="ic-chip ic-tr" style="color:${t.color};border-color:${t.color}">${t.icon} ${t.label}</span>` : ""; }
 /* b398: تفاصيل المؤشر تطلع جنب المؤشر نفسه (مصغّرة) بدل آخر القسم — لكل أشكال العرض */
-const IC_POP_CSS = ".ic-pop .ic-card{border:1px solid #ecd6dd;border-radius:18px;overflow:hidden;margin:0}.ic-pop .ic-top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;padding:0;background:#fff;border-bottom:1px solid #f1e3e7}.ic-pop .ic-ring{width:62px;height:62px;margin:14px 16px 0 0}.ic-pop .ic-ring svg{width:62px;height:62px}.ic-pop .ic-ring b{font-size:13px}.ic-pop .ic-ring small{font-size:7.5px;margin-top:1px}.ic-pop .ic-ti{min-width:0;padding:14px 0 0 16px}.ic-pop .ic-n{font-size:14.5px;font-weight:700;line-height:1.4}.ic-pop .ic-sub{font-size:11.5px;color:#8a7880}.ic-pop .ic-m{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px}.ic-pop .ic-chip{font-size:10.5px;padding:2px 8px}.ic-pop .ic-def{font-size:10.5px;margin-top:5px;line-height:1.6}.ic-pop .ic-kp{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 16px 12px}.ic-pop .ic-kp>div{min-width:0;border:0;background:#faf6f7;border-radius:10px;padding:5px 4px}.ic-pop .ic-kp small{font-size:10.5px}.ic-pop .ic-kp b{font-size:15px}.ic-pop .ic-sec{padding:10px 16px 12px}.ic-pop .ic-h{font-size:12px;margin-bottom:6px}.ic-pop .ic-sw{font-size:11px;padding:2px 10px}.ic-pop .ic-cols{grid-template-columns:repeat(auto-fit,minmax(70px,96px));gap:6px}.ic-pop .ic-col{border:0;background:#faf6f7;border-radius:10px;padding:6px 4px;font-size:11px}.ic-pop .ic-p{font-size:11px}.ic-pop .ic-tube{height:44px;width:22px;margin:4px auto 3px;border-radius:6px}.ic-pop .ic-v{font-size:14px}.ic-pop .ic-t,.ic-pop .ic-d{font-size:10px}.ic-pop .ic-lg{font-size:10.5px;margin-top:6px}.ic-pop .ic-det{grid-template-columns:1fr;font-size:11.5px;padding:10px 16px}";
+const IC_POP_CSS = ".ic-card{border:1px solid #ecd6dd;border-radius:18px;overflow:hidden;margin:0}.ic-card .ic-top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;padding:0;background:#fff;border-bottom:1px solid #f1e3e7}.ic-card .ic-ring{width:62px;height:62px;margin:14px 16px 0 0}.ic-card .ic-ring svg{width:62px;height:62px}.ic-card .ic-ring b{font-size:13px}.ic-card .ic-ring small{font-size:6.5px;margin-top:1px;white-space:nowrap}.ic-card .ic-ti{min-width:0;padding:14px 0 0 16px}.ic-card .ic-n{font-size:14.5px;font-weight:700;line-height:1.4}.ic-card .ic-sub{font-size:11.5px;color:#8a7880}.ic-card .ic-m{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px}.ic-card .ic-chip{font-size:10.5px;padding:2px 8px}.ic-card .ic-def{font-size:10.5px;margin-top:5px;line-height:1.6}.ic-card .ic-kp{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 16px 12px}.ic-card .ic-kp>div{min-width:0;border:0;background:#faf6f7;border-radius:10px;padding:5px 4px}.ic-card .ic-kp small{font-size:10.5px}.ic-card .ic-kp b{font-size:15px}.ic-card .ic-sec{padding:10px 16px 12px}.ic-card .ic-h{font-size:12px;margin-bottom:6px}.ic-card .ic-sw{font-size:11px;padding:2px 10px}.ic-card .ic-cols{grid-template-columns:repeat(auto-fit,minmax(70px,96px));gap:6px}.ic-card .ic-col{border:0;background:#faf6f7;border-radius:10px;padding:6px 4px;font-size:11px}.ic-card .ic-p{font-size:11px}.ic-card .ic-tube{height:44px;width:22px;margin:4px auto 3px;border-radius:6px}.ic-card .ic-v{font-size:14px}.ic-card .ic-t,.ic-card .ic-d{font-size:10px}.ic-card .ic-lg{font-size:10.5px;margin-top:6px}.ic-card .ic-det{grid-template-columns:1fr;font-size:11.5px;padding:10px 16px}";
 function indPopPlace() {
+  if (!document.getElementById("icPopCss")) { const st = document.createElement("style"); st.id = "icPopCss"; st.textContent = IC_POP_CSS; document.head.appendChild(st); }
   document.querySelectorAll(".ic-pop[data-for]").forEach((pop) => {
     const k = pop.getAttribute("data-for"); let t = null;
     document.querySelectorAll('[data-action="ind-open"]').forEach((el) => { if (!t && el.getAttribute("data-k") === k) t = el; });
@@ -4990,8 +4991,7 @@ function indPopPlace() {
     const top = tr.bottom - ar.top + 12;
     pop.style.cssText = `position:absolute;z-index:60;left:${lx - ar.left}px;top:${top}px;width:${Math.min(w, 470)}px;margin:0;border-radius:16px;box-shadow:0 12px 32px #6b233733;`;
     const inner = pop.firstElementChild; let bc = "#ecd6dd", bg = "#fff";
-    if (!document.getElementById("icPopCss")) { const st = document.createElement("style"); st.id = "icPopCss"; st.textContent = IC_POP_CSS; document.head.appendChild(st); }
-    if (inner) { inner.style.margin = "0"; try { const cs = getComputedStyle(inner); if (cs.borderTopWidth !== "0px") bc = cs.borderTopColor; if (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)") bg = cs.backgroundColor; } catch (e) {} }
+        if (inner) { inner.style.margin = "0"; try { const cs = getComputedStyle(inner); if (cs.borderTopWidth !== "0px") bc = cs.borderTopColor; if (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)") bg = cs.backgroundColor; } catch (e) {} }
     let x = tc - lx; x = Math.max(20, Math.min(w - 20, x));
     const cv = document.createElement("i");
     cv.style.cssText = `position:absolute;z-index:2;top:-7px;left:${x - 7}px;width:14px;height:14px;background:${bg};border-top:1px solid ${bc};border-left:1px solid ${bc};transform:rotate(45deg);`;
@@ -5048,7 +5048,11 @@ function dashIndCardsHtml(kind, units) {
   if (view === "units" && !multi) { /* لا معنى لمقارنة الوحدات بوحدة واحدة */ }
   const bar = `<div class="ic-vbar"><span>العرض:</span>${selTag("view", indViewsAll().filter((x) => allowedV.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), view)}</div>`;
   let body = "";
-  if (view === "table") {
+  if (view === "urank") {
+    const ur = Object.keys(byUnit).map((n) => ({ n, c: byUnit[n].length, a: Math.round(byUnit[n].reduce((t, v) => t + v, 0) / byUnit[n].length * 100) })).sort((x, y) => x.a - y.a);
+    const ucol = (a) => a >= 100 ? "#2f6b3f" : a >= 90 ? "#c9a24b" : a >= 70 ? "#c9863a" : "#a1302f";
+    body = ur.length ? `<div style="font-size:12px;color:#8a7880;margin:4px 0 10px">متوسط تحقق المؤشرات لكل وحدة · الأضعف أولًا</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${ur.map((u) => `<div style="background:#fff;border:1px solid #ecd6dd;border-radius:14px;padding:12px 8px;text-align:center"><div style="width:62px;height:62px;margin:0 auto;border-radius:50%;background:conic-gradient(${ucol(u.a)} 0 ${u.a}%,#f1e3e7 0);display:flex;align-items:center;justify-content:center"><div style="width:48px;height:48px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:${ucol(u.a)}">${u.a}٪</div></div><div style="font-size:13px;font-weight:700;color:#2b1f24;margin-top:8px;line-height:1.4">${esc(u.n)}</div><div style="font-size:11px;color:#8a7880">${u.c === 1 ? "مؤشر واحد" : u.c === 2 ? "مؤشران" : u.c + " مؤشرات"}</div></div>`).join("")}</div>` : `<div class="hint">لا توجد نسب تحقق للوحدات.</div>`;
+  } else if (view === "table") {
     body = dashIndDetailHtml0(kind, dashSeries(units), (t, sub, h) => `<div class="ic-merged">${h}</div>`);
   } else if (view === "journey") {
     const op = S.ui.indOpen || "";
@@ -5170,7 +5174,7 @@ function dashIndCardsHtml(kind, units) {
     }).join("");
   }
   const indHd = ddHd("ind", indViewsAll().filter((x) => allowedV.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), view, "ind-view-pick", ["units", "trend", "path", "prio", "prio2"].indexOf(view) !== -1 ? "" : fbar);
-  return dashCard("مؤشرات الأداء", "", `<div data-dshape="1">${sum}${rank}${Object.keys(groups).length || ["units", "path", "prio", "prio2"].indexOf(view) !== -1 ? body : `<div class="hint">لا توجد مؤشرات بهذي الحالة.</div>`}</div>`, "", indHd);
+  return dashCard("مؤشرات الأداء", "", `<div data-dshape="1">${sum}${Object.keys(groups).length || ["units", "path", "prio", "prio2", "urank"].indexOf(view) !== -1 ? body : `<div class="hint">لا توجد مؤشرات بهذي الحالة.</div>`}</div>`, "", indHd);
 }
 function dashIndBoardHtml(kind, units) {
   try { const nc = dashIndCardsHtml(kind, units); if (nc) return nc; } catch (e) { console.warn("ind cards", e); }
