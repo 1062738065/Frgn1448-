@@ -15934,7 +15934,7 @@ function fieldSchemaRowHtml(field, index, total, sectionId) {
   const typeLabel = SCHEMA_FIELD_TYPE_LABELS[field.type] || field.type;
   const isComputed = field.type === "computed";
   const btn = "width:30px;height:30px;border:1px solid " + BORDER;
-  return `<div class="card prs-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:18px;${isComputed ? "opacity:.85;" : ""}">
+  return `<div class="card prs-card" style="display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:18px;${isComputed ? "opacity:.85;" : ""}">
     <div style="display:flex;align-items:center;gap:12px;min-width:0;">
       ${fieldIconTileHtml(fieldIconKeyOf(field), 34, undefined, field)}
       <div style="min-width:0;">
@@ -15977,7 +15977,7 @@ function renderFieldSchemasManage() {
 
     <div class="hint" style="margin:0 0 12px;">اختاري القسم ثم عدّلي حقوله. «إلزامي» = لا يُرسل التقرير إلا بتعبئته. للترتيب استخدمي أسهم ▲▼ بجانب كل حقل.</div>
     <div style="display:flex;gap:14px;overflow-x:auto;padding:16px 8px 22px;margin-bottom:6px;">
-      ${sections.map((sec, n) => { const PAL = bsPalette(); const c = PAL[n % PAL.length]; const on = sec.id === activeSectionId; const cnt = ((SECTION_FIELD_SCHEMAS[sec.id] || {}).fields || []).length; return `<button type="button" data-action="select-field-schema-section" data-section="${esc(sec.id)}" style="flex-shrink:0;width:170px;min-height:150px;border-radius:22px;border:none;cursor:pointer;text-align:right;padding:16px;display:flex;flex-direction:column;justify-content:space-between;background:${c.bg};box-shadow:${on ? "0 14px 26px rgba(80,40,60,0.20)" : "0 6px 14px rgba(80,40,60,0.08)"};outline:${on ? "3px solid " + ROSE : "none"};outline-offset:2px;transform:${on ? "translateY(-4px)" : "none"};transition:transform .15s ease, box-shadow .15s ease;font-family:inherit;">
+      ${sections.map((sec, n) => { const PAL = bsPalette(); const c = PAL[n % PAL.length]; const on = sec.id === activeSectionId; const cnt = ((SECTION_FIELD_SCHEMAS[sec.id] || {}).fields || []).length; return `<button type="button" data-action="select-field-schema-section" data-section="${esc(sec.id)}"${on ? ' data-fs-on="1"' : ""} style="flex-shrink:0;width:170px;min-height:150px;border-radius:22px;border:none;cursor:pointer;text-align:right;padding:16px;display:flex;flex-direction:column;justify-content:space-between;background:${c.bg};box-shadow:${on ? "0 14px 26px rgba(80,40,60,0.20)" : "0 6px 14px rgba(80,40,60,0.08)"};outline:${on ? "3px solid " + ROSE : "none"};outline-offset:2px;transform:${on ? "translateY(-4px)" : "none"};transition:transform .15s ease, box-shadow .15s ease;font-family:inherit;">
         ${fieldIconTileHtml(["text", "target", "chart", "users", "bulb", "trophy"][n % 6], 32, n)}
         <span style="font-size:14.5px;font-weight:800;color:${INK};line-height:1.4;">${esc(sec.label)}<span style="display:block;font-size:11.5px;font-weight:600;color:${SUBTLE};margin-top:2px;">${cnt} حقل</span></span></button>`; }).join("")}
     </div>
@@ -24446,6 +24446,7 @@ function dashFillGaps() {
 window.addEventListener("resize", () => { clearTimeout(window.__dfg); window.__dfg = setTimeout(dashFillGaps, 200); });
 function afterRender() {
   applyButtonPermissions();
+  try { if (S.view === "field-schemas-manage") { const b = document.querySelector('[data-action="select-field-schema-section"][data-fs-on]'); if (b && b.parentElement) { const p = b.parentElement, pr = p.getBoundingClientRect(), br = b.getBoundingClientRect(); p.scrollLeft += (br.left + br.width / 2) - (pr.left + pr.width / 2); } } } catch (e) {} // b451: القسم المختار يبقى في مكانه ظاهرًا
   dashFillGaps();
   try { gbPlacePop(); } catch (e) { /* تجاهل */ }
   try { if (S.view === "full-report" || S.view === "report-preview" || S.view === "executive-final-report") linkifyReportView(); decorateLinkInputs(); } catch (e) { /* تجاهل */ }
