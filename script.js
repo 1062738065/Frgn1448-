@@ -4454,9 +4454,8 @@ function rpxStats(its) {
   return `<div class="rg-scope"><div class="rg-rk">${h}</div></div>`;
 }
 function rpxLayout(sid, its, ch, tb) {
-  const nm = RPX_NAMES[sid] || "", many = rpxMany(its);
-  const cf = rpxCfg()[sid] || {}, isNew = (v) => /^(np|ch|rc)-/.test(String(v || "")), skipSt = isNew(cf.chart) || isNew(cf.table);
-  return (RPX_SUBS[sid] ? `<div class="hint" style="margin:-2px 0 10px">${rpxH(RPX_SUBS[sid])}</div>` : "") + (skipSt ? "" : rpxStats(its)) + (ch ? `<div class="rpt-subheading">تحليل ${rpxH(nm)}${many ? " — كل الوحدات" : ""}</div>${ch}` : "") + (tb ? `<div class="rpt-subheading">تفاصيل ${rpxH(nm)} (${its.length})</div>${tb}` : "");
+  // b445: بطلب المديرة — حُذفت مربعات «إجمالي البنود/عدد الوحدات/المستويات» وعبارتا «تحليل … — كل الوحدات» و«تفاصيل … (عدد)» من كل الأقسام
+  return (RPX_SUBS[sid] ? `<div class="hint" style="margin:-2px 0 10px">${rpxH(RPX_SUBS[sid])}</div>` : "") + (ch || "") + (ch && tb ? `<div style="height:12px"></div>` : "") + (tb || "");
 }
 function rpxApplyChapter(h, secs, ents) {
   try {
@@ -4543,6 +4542,7 @@ function rpxOldHtml(sid, its, oid) {
 }
 /* ---- صفحة «مكتبة رسوم التقارير» ---- */
 function renderRpxLibraryPage() {
+  libCleanMig();
   const ents = rpxLatest(rpxAllEnts()), hide = libHide();
   const withData = RPX_SEC_IDS.filter((x) => rpxItems(x, ents).length);
   const sec = withData.indexOf(S.ui.libSec) !== -1 ? S.ui.libSec : (withData[0] || "");
@@ -9390,7 +9390,7 @@ const AGG_CHAPTERS = [
   { key: "recs", title: "التوصيات التي تحتاج قرار الإدارة", icon: "pencil" },
   { key: "initiatives", title: "المبادرات القابلة للتعميم", icon: "layers" },
   { key: "nextTasks", title: "أولويات الفترة القادمة", icon: "calendar" },
-  { key: "challengesChart", title: "رسم الصعوبات القائمة", icon: "bell" },
+  // b444: حُذف فصل «رسم الصعوبات القائمة» من التقرير بطلب المديرة (الصعوبات نفسها باقية في فصلها)
   { key: "closing", title: "الخاتمة والاعتماد", icon: "check" },
 ];
 // ربط فصول التقرير النهائي بأقسام التعبئة ليأخذ كل فصل «شكل القسم» نفسه المختار لتقرير الوحدة
@@ -10147,6 +10147,7 @@ function aggChapterBody(key, data, s) {
   }
   if (key === "indicators") return data.indicators.length ? reportTable(["الوحدة", "المؤشر", "المستهدف", "خط الأساس", "المتحقق"], data.indicators.map((r) => { let def = null, rs = r, bs = null; try { def = findIndicatorDef(r.name); rs = resolveIndicatorRow(r, def); const pb = r.unitId && r._rep ? indicatorPrevBaseline(r.unitId, r._rep, r.name) : null; bs = pb ? pb.value : (r.baseline !== "" && r.baseline != null ? r.baseline : null); } catch (e) {} return [esc(r.unitName), esc(r.name) + indMetaSpan(rs, indExtra(r, rs, (() => { try { return computeIndicatorStatus(rs); } catch (e) { return null; } })())), esc(def && def.target !== "" && def.target != null ? def.target : "—"), esc(bs != null ? bs : "—"), esc(r.actual !== "" && r.actual != null ? r.actual : "—")]; }), { mergeFirst: true }) : emptyHint("لا توجد مؤشرات مُدخلة بعد.");
   if (key === "goalsChapter" && giOn("goals")) { try { const h = giGoalsHtml(data.flat || []); if (h) return h; } catch (e) { console.error(e); } }
+  if (key === "indicators" && ((rpxCfg().kpi || {}).chart) === "gi-cmp") { try { const h = giIndCmpHtml((data.indicators || []).map((r) => ({ row: r, unitName: r.unitName, unitId: r.unitId, report: r._rep }))); if (h) return h; } catch (e) { console.error(e); } }
   if (key === "indicators" && giOn("kpi")) { try { const h = giIndHtml((data.indicators || []).map((r) => ({ row: r, unitName: r.unitName, unitId: r.unitId, report: r._rep }))); if (h) return h; } catch (e) { console.error(e); } }
   if (key === "goalsChapter") return data.goalsHtml ? data.goalsHtml() : "";
   if (key === "yearCompare") return data.yearCompareHtml();
@@ -10772,7 +10773,7 @@ function rmCustomChapterEditor(ch) {
   </div>`;
 }
 function rmTabsFor(sel) {
-  return [["page", "الغلاف والاعتماد"], ["chapters", "الفصول"], ["access", sel === "final" || sel === "unit" ? "من يشوفه" : "النطاق ومن يشوفه"]];
+  return [["page", "الغلاف والاعتماد"], ["access", sel === "final" || sel === "unit" ? "من يشوفه" : "النطاق ومن يشوفه"]];
 }
 
 /* ===== «ما يظهر لكل حساب» في التقرير الموحّد ===== */
@@ -10999,13 +11000,13 @@ function rmPanelHtml(st) {
   const card = (t, h) => (h ? `<div class="rm-sec"><div class="rm-sec-h">${t}</div>${h}</div>` : "");
   if (st.tab === "look") return card("١) الألوان والخطوط", rmPanelHtml0({ ...st, tab: "fonts" })) + (() => { const h = rmPanelHtml0({ ...st, tab: "visuals" }), i = h.indexOf('<div class="rm-group">أ)'); if (i < 0) return card("٢) الجداول والرسوم", h); return card("٢) الجداول", h.slice(i)) + `<details class="rm-sec"><summary class="rm-sec-h" style="cursor:pointer;margin:0">٣) خيارات متقدمة: الرسوم البيانية</summary><div style="margin-top:10px">${h.slice(0, i)}</div></details>`; })();
   if (st.tab === "tpl") return card("١) الألوان والخطوط", rmPanelHtml0({ ...st, tab: "fonts", simple: true })) + card("٢) الصفحة", rmPanelHtml0({ ...st, tab: "page" })) + card("٣) الكليشة (رأس وتذييل الصفحة)", rmPanelHtml0({ ...st, tab: "head" })) + `<details class="rm-sec"><summary class="rm-sec-h" style="cursor:pointer;margin:0">٤) خيارات متقدمة — الجداول والرسوم (نادرًا ما تحتاج تغيير)</summary><div style="margin-top:10px">${rmPanelHtml0({ ...st, tab: "visuals" })}</div></details>`;
-  if (st.tab === "page") return `<div class="hint" style="margin-bottom:8px;">الألوان والخطوط والجداول والصفحة والكليشة صارت في «إعدادات الموقع ← قالب الصفحة» وتسري على كل التقارير.</div>` + card("الغلاف والاعتماد", rmPanelHtml0({ ...st, tab: "cover" }));
+  if (st.tab === "page") return `<div class="hint" style="margin-bottom:8px;">الألوان والخطوط والجداول والصفحة والكليشة صارت في «إعدادات الموقع ← قالب الصفحة». وأقسام التقرير وترتيبها وأشكالها صارت في «تصميم اللوحات والتقارير ← إعداد التقارير». وكلها تسري على كل التقارير.</div>` + card("الغلاف والاعتماد", rmPanelHtml0({ ...st, tab: "cover" }));
   return rmPanelHtml0(st);
 }
 function renderReportsManage() {
   { const st0 = rmState(); if (st0.sel !== "unit") { st0.sel = "unit"; st0.draft = null; } }
   const st = rmState();
-  if (["look", "fonts", "visuals", "head", "cover", "tpl"].indexOf(st.tab) >= 0 || !st.tab) st.tab = "page";
+  if (["look", "fonts", "visuals", "head", "cover", "tpl", "chapters"].indexOf(st.tab) >= 0 || !st.tab) st.tab = "page";
   const d = st.draft;
   const custom = rptStore().custom;
   const items = [
@@ -19482,7 +19483,17 @@ function rsetHead(n, t, h) { return `<div style="display:flex;gap:10px;align-ite
 function rsetExclHtml() {
   try { const d = rptSettings("final"); return `<div class="card" style="padding:12px 14px;margin-bottom:14px">${rptExclHtml(d).replace(/data-action="rm-excl"/g, 'data-action="rx-excl"')}<div class="rm-hint" style="margin-top:6px">المضغوط (الملوّن) يدخل في التقرير، والباهت ما يدخل. يُحفظ على طول.</div></div>`; } catch (e) { console.error(e); return ""; }
 }
+/* b444: تنظيف المكتبة — إخفاء المكرر والقديم مرة واحدة (إخفاء لا حذف: يرجع بزر «إظهار» في المكتبة) */
+const LIB_CLEAN1 = ["ba", "ba-img", "m19", "m65", "m83", "donut2", "hbars", "s-lolli", "tl-alt", "tlstep", "miles", "road", "mf1", "fsplit", "f7", "cards2", "numcards", "l-numcards", "gal2", "img-film", "img-polaroid", "quote2", "letterhead", "footer", "head2", "foot2"];
+function libCleanMig() {
+  try { if (!S.isAdmin) return; const c0 = dashConfig() || {}; if (c0._lib && c0._lib.clean1) return;
+    const cfg = JSON.parse(JSON.stringify(c0)); cfg._lib = cfg._lib || {}; const h = cfg._lib.hide = cfg._lib.hide || {};
+    LIB_CLEAN1.forEach((id) => { if (SHAPES_LIB[id]) h["shape:" + id] = 1; }); cfg._lib.clean1 = 1;
+    S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+  } catch (e) { console.warn("libClean", e); }
+}
 function renderShapesLibraryPage() {
+  libCleanMig();
   wipeOldShapesAndTypeRoles();
   const T = [["rset", "إعداد التقارير"], ["dash", "لوحة المعلومات"], ["lib", "مكتبة الأشكال"]];
   if (S.ui.dzTab === "rep" || S.ui.dzTab === "rpx") S.ui.dzTab = "rset";
@@ -20402,8 +20413,48 @@ function giIndHtml(list) {
   const body = rows.map((r) => { const o = r.x.row; return [esc(o.name)].concat(multi ? [E(r.x.unitName)] : [], [E(r.bs), E(r.t), E(r.a), dif(r), giPill(r.st.label, r.st.color), E(o.deviationReason), E(o.causeType), E(o.correctiveAction), E(o.responsiblePerson), E(o.closureDate), E(o.requiredSupport)]); });
   return `<div class="gix">${chart}${reportTable(H, body)}</div>`;
 }
+/* b443: مقارنة المؤشرات داخل نفس السنة — الفترة السابقة من نفس السنة مقابل الحالية، والمستحدث = أول قياس له هذه السنة */
+function indPrevSameYear(unitId, report, name) {
+  const n = String(name || "").trim(); if (!unitId || !n || !report) return null;
+  let ti; try { ti = reportTermInfo(report); } catch (e) { return null; } if (!ti.year) return null;
+  let best = null;
+  try { ensureUnitReportsLoaded(unitId).forEach((r) => {
+    if (!r || r.id === report.id || !BASELINE_DONE_STATUSES.includes(r.status)) return;
+    let t; try { t = reportTermInfo(r); } catch (e) { return; } if (t.year !== ti.year || t.ord >= ti.ord) return;
+    const row = (r.sections?.kpi?.data?.indicators || []).find((x) => String(x.name || "").trim() === n && x.actual !== "" && x.actual != null);
+    if (row && (!best || t.ord > best.ord)) best = { ord: t.ord, value: row.actual, label: t.label };
+  }); } catch (e) {}
+  return best;
+}
+function giIndCmpHtml(list) {
+  const N = (v) => { const n = Number(String(v == null ? "" : v).replace(/[^0-9.\-]/g, "")); return v == null || v === "" || isNaN(n) ? null : n; };
+  const rows = (list || []).filter((x) => x && x.row && x.row.name).map((x) => {
+    let rs = x.row, st = null; try { rs = resolveIndicatorRow(x.row, findIndicatorDef(x.row.name)); st = computeIndicatorStatus(rs); } catch (e) {}
+    const pv = indPrevSameYear(x.unitId, x.report, x.row.name), a = x.row.actual !== "" && x.row.actual != null ? x.row.actual : null, t = rs.target !== "" && rs.target != null ? rs.target : null;
+    const pn = pv ? N(pv.value) : null, an = N(a), L = indBetter(rs.direction || x.row.direction) === "L";
+    const ch = pn != null && an != null ? Math.round((an - pn) * 100) / 100 : null, up = ch == null ? null : ch === 0 ? 0 : ((ch > 0) !== L ? 1 : -1);
+    let yr = ""; try { yr = reportTermInfo(x.report).year || ""; } catch (e) {}
+    return { x, rs, st: st || { key: "noData", label: "لا توجد بيانات", color: "#8a7279" }, pv, a, t, ch, up, yr };
+  });
+  if (!rows.length) return "";
+  const old = rows.filter((r) => r.pv), nw = rows.filter((r) => !r.pv), imp = old.filter((r) => r.up === 1).length, dec = old.filter((r) => r.up === -1).length;
+  const multi = new Set(rows.map((r) => r.x.unitName)).size > 1, yr = Array.from(new Set(rows.map((r) => r.yr).filter(Boolean)));
+  const M = "var(--rpt-burgundy,#6b2337)", TG = `color-mix(in srgb,${M} 22%,#fff)`, PV = "#d9d3cc";
+  const tile = (v, l, c) => `<div style="background:color-mix(in srgb,${M} 7%,#fff);border-radius:10px;padding:7px 4px;text-align:center"><b style="display:block;font-size:18px;color:${c || M}">${arabicDigits(v)}</b><span style="font-size:11px;color:#7d6a71">${l}</span></div>`;
+  const tiles = `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px">${tile(old.length, "مؤشرات لها فترة سابقة")}${tile(imp, "تحسّنت", "#2f6b3f")}${tile(dec, "تراجعت", "#a33")}${tile(nw.length, "مستحدثة هذه السنة", "#2c4f8a")}</div>`;
+  const hint = `<div style="font-size:11.5px;color:#7d6a71;margin-bottom:6px">المقارنة داخل سنة ${esc(yr.join("، ") || "التقرير")}هـ فقط: الفترة السابقة من نفس السنة مقابل الفترة الحالية.</div>`;
+  const lbl = (v) => (v == null ? "" : String(v));
+  const c1 = old.length ? `<div style="font-weight:800;font-size:12.5px;color:${M};margin:4px 0">المؤشرات المستمرة</div>` + giColsSvg(old.map((r) => ({ name: r.x.row.name, sub: multi ? r.x.unitName || "" : "", vals: [N(r.pv.value), N(r.t), N(r.a)], cols: [PV, TG, r.st.color], lbl: [lbl(r.pv.value), lbl(r.t), lbl(r.a) + (r.up === 1 ? " ↑" : r.up === -1 ? " ↓" : "")] })), [["الفترة السابقة", PV], ["المستهدف", TG], ["الفترة الحالية (لونها حسب الحالة)", M]]) : "";
+  const c2 = nw.length ? `<div style="font-weight:800;font-size:12.5px;color:#2c4f8a;margin:10px 0 4px">المؤشرات المستحدثة (أول قياس لها هذه السنة)</div>` + giColsSvg(nw.map((r) => ({ name: r.x.row.name, sub: multi ? r.x.unitName || "" : "", vals: [N(r.t), N(r.a)], cols: [TG, r.st.color], lbl: [lbl(r.t), lbl(r.a)] })), [["المستهدف", TG], ["الفترة الحالية (لونها حسب الحالة)", M]]) : "";
+  const E = (v) => esc(v == null || v === "" ? "—" : String(v));
+  const chg = (r) => r.ch == null ? "—" : `<span style="color:${r.up === 1 ? "#2f6b3f" : r.up === -1 ? "#a33" : "#6b6560"};font-weight:700">${r.up === 1 ? "↑ " : r.up === -1 ? "↓ " : ""}${r.ch > 0 ? "+" : ""}${arabicDigits(r.ch)}</span>`;
+  const ord = { struggling: 0, needsAction: 1, close: 2, achieved: 3, noData: 4 }, srt = (a) => a.slice().sort((p, q) => (ord[p.st.key] ?? 5) - (ord[q.st.key] ?? 5));
+  const H = ["المؤشر"].concat(multi ? ["الوحدة"] : [], ["الفترة السابقة", "الفترة الحالية", "التغير", "المستهدف", "الحالة", "سبب الانحراف", "نوع السبب", "الإجراء التصحيحي", "المسؤولة", "موعد الإغلاق", "الدعم المطلوب"]);
+  const body = srt(old).concat(srt(nw)).map((r) => { const o = r.x.row; return [esc(o.name) + (r.pv ? "" : " " + giPill("مستحدث", "#2c4f8a"))].concat(multi ? [E(r.x.unitName)] : [], [r.pv ? E(r.pv.value) + `<div style="font-size:10px;color:#8a7279">${esc(r.pv.label)}</div>` : "—", E(r.a), chg(r), E(r.t), giPill(r.st.label, r.st.color), E(o.deviationReason), E(o.causeType), E(o.correctiveAction), E(o.responsiblePerson), E(o.closureDate), E(o.requiredSupport)]); });
+  return `<div class="gix">${tiles}${hint}${c1}${c2}${reportTable(H, body)}</div>`;
+}
 function giPickHtml() {
-  const b = (sec, t) => { const cur = (rpxCfg()[sec] || {}).chart || ""; return `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>${t} (كل التقارير)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"]].map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="${sec}" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`; };
+  const b = (sec, t) => { const cur = (rpxCfg()[sec] || {}).chart || ""; return `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>${t} (كل التقارير)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"]].concat(sec === "kpi" ? [["gi-cmp", "مقارنة داخل السنة: السابقة والحالية والمستحدث"]] : []).map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="${sec}" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`; };
   return b("goals", "تنسيق الأهداف والمستهدفات") + b("kpi", "تنسيق مؤشرات الأداء");
 }
 function sectionBodyOnly(section, saved, report) {
@@ -20411,6 +20462,7 @@ function sectionBodyOnly(section, saved, report) {
   try {
     const unit0 = (S.units || []).find((u) => u.id === report.unitId) || { id: report.unitId, name: "" };
     if (section.id === "goals" && giOn("goals")) { const h = giGoalsHtml([{ unit: unit0, report }]); if (h) return h; }
+    if (section.id === "kpi" && ((rpxCfg().kpi || {}).chart) === "gi-cmp") { const h = giIndCmpHtml((d.indicators || []).map((row) => ({ row, unitName: unit0.name, unitId: unit0.id, report }))); if (h) return h; }
     if (section.id === "kpi" && giOn("kpi")) { const h = giIndHtml((d.indicators || []).map((row) => ({ row, unitName: unit0.name, unitId: unit0.id, report }))); if (h) return h; }
   } catch (e) { console.error(e); }
   let body = "";
