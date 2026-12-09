@@ -12593,11 +12593,12 @@ function progBoardHtml(units, kind) {
   const avgA = avg(items.map((it) => it.pct)), avgM = avg(items.map((it) => it.mp).concat(genTools.map((g) => toolPct(g.t))));
   const benef = items.reduce((q, it) => q + (numOrNull(it.x.p.actualBeneficiaries) || 0), 0);
   if (genTools.length) { const ms = genTools.map((g) => toolPct(g.t)).filter((v) => v != null); items.push({ x: { p: { name: "أدوات قياس عامة", counts: [] }, report: genTools[0].x.report, unit: genTools[0].x.unit }, i: "g", nm: "قياس عام", pct: null, tools: genTools.map((g) => g.t), mp: ms.length ? Math.round(ms.reduce((q, v) => q + v, 0) / ms.length) : null, general: true }); }
-  const sel = items.find((it) => it.i === (S.ui && S.ui.pbSel)) || null;
-  const pcol = (S.ui && S.ui.pbCol) === "b" ? "b" : "a";
+  const genIt = items.find((it) => it.general) || null, gMode = !!(genIt && S.ui && S.ui.pbMode === "g");
+  const sel = gMode ? genIt : (items.find((it) => !it.general && it.i === (S.ui && S.ui.pbSel)) || null);
+  const pcol = gMode ? "b" : (S.ui && S.ui.pbCol) === "b" ? "b" : "a";
   const cap = (v, cls, none, it, c) => { const on = it && it === sel && pcol === c ? " pbq-on" : "", at = it ? ` data-action="pb-sel" data-i="${it.i}" data-c="${c}"` : ""; return v == null ? (none ? `<div class="pbq-t${on}"${at}><div class="pbq-f pbq-n" style="height:15%">لا أداة</div></div>` : `<div class="pbq-t${on}"${at}></div>`) : `<div class="pbq-t${on}"${at}><div class="pbq-f ${cls}" style="height:${Math.max(Math.min(v, 100), 11)}%">${v}٪</div></div>`; };
   const cnt = (p) => { const cs = (Array.isArray(p.counts) ? p.counts : []).filter((c) => numOrNull(c.target) != null || numOrNull(c.done) != null); if (!cs.length) return ""; return "منجز " + fmtNum(cs.reduce((a, c) => a + (numOrNull(c.done) || 0), 0)) + " من " + fmtNum(cs.reduce((a, c) => a + (numOrNull(c.target) || 0), 0)); };
-  const cols = items.map((it) => `<div class="pbq-g${it === sel ? " pbq-sel" : ""}"><div class="pbq-pair">${cap(it.pct, "pbq-a", false, it, "a")}${cap(it.mp, "pbq-b", !it.tools.length, it, "b")}</div><div class="pbq-nm"><b>${esc(it.nm || "—")}</b>${(it.x.p.workType || it.x.p.executionStatus) ? `<span class="pbq-ty2">${esc([it.x.p.workType, it.x.p.executionStatus].filter(Boolean).join(" · "))}</span>` : ""}${cnt(it.x.p) ? `<span>${esc(cnt(it.x.p))}</span>` : ""}</div><i class="pbq-ar"></i></div>`).join("");
+  const cols = items.filter((it) => !it.general).map((it) => `<div class="pbq-g${it === sel ? " pbq-sel" : ""}"><div class="pbq-pair">${cap(it.pct, "pbq-a", false, it, "a")}${cap(it.mp, "pbq-b", !it.tools.length, it, "b")}</div><div class="pbq-nm"><b>${esc(it.nm || "—")}</b>${(it.x.p.workType || it.x.p.executionStatus) ? `<span class="pbq-ty2">${esc([it.x.p.workType, it.x.p.executionStatus].filter(Boolean).join(" · "))}</span>` : ""}${cnt(it.x.p) ? `<span>${esc(cnt(it.x.p))}</span>` : ""}</div><i class="pbq-ar"></i></div>`).join("");
   const ck = (h) => `<div class="pbq-ck"><i>✓</i><div>${h}</div></div>`;
   let box = "";
   if (sel) {
@@ -12648,8 +12649,9 @@ function progBoardHtml(units, kind) {
   try { anH = items.length ? "" : dashAnalysisHeadHtml(units); } catch (e) {}
   try { const kk = kind || "admin"; cmH = dashFieldShapeHtml(kk, "analysisComparisons", units) || dashFieldBlockHtml(kk, "analysisComparisons", units) || ""; } catch (e) {}
   const anW = anH ? `<div class="pbq-dsw pbq-flat">${anH}</div>` : "";
+  const pbModeSw = genIt ? `<div style="display:inline-flex;background:#f6eef1;border-radius:99px;padding:3px;gap:2px;margin:4px 0 10px">${[["w", "إنجاز العمل ونتيجة القياس (" + items.filter((it) => !it.general).length + ")"], ["g", "قياس عام (" + genIt.tools.length + ")"]].map(([v, l]) => `<button type="button" data-action="pb-mode" data-v="${v}" style="border:0;border-radius:99px;padding:6px 14px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;${(v === "g") === gMode ? "background:#6b2337;color:#fff" : "background:transparent;color:#6b2337"}">${l}</button>`).join("")}</div>` : "";
   const lg = `<div class="pbq-lg"><span><i class="pbq-a"></i>إنجاز العمل</span><span><i class="pbq-b"></i>نتيجة القياس</span><span class="pbq-hint">اضغطي على عمود «إنجاز العمل» لتظهر حقوله، أو «نتيجة القياس» لتظهر حقولها</span></div>`;
-  const wv = dashWorkAllowed(kind || "admin"); const body = items.length ? `${wv.indexOf("sum") !== -1 ? sumH : ""}${wv.indexOf("bars") !== -1 ? `${lg}<div class="pbq-sc"><div class="pbq-row">${cols}</div></div>${box}` : ""}${wv.indexOf("dist") !== -1 ? dsH : ""}${wv.indexOf("analysis") !== -1 ? anW : ""}` : emptyHint(year ? `لا توجد أعمال مُدخلة لعام ${hijriYearLabel(year)}.` : "لا توجد أعمال مُدخلة بعد.");
+  const wv = dashWorkAllowed(kind || "admin"); const body = items.length ? `${wv.indexOf("sum") !== -1 ? sumH : ""}${wv.indexOf("bars") !== -1 ? `${pbModeSw}${gMode ? box : `${lg}<div class="pbq-sc"><div class="pbq-row">${cols}</div></div>${box}`}` : ""}${wv.indexOf("dist") !== -1 ? dsH : ""}${wv.indexOf("analysis") !== -1 ? anW : ""}` : emptyHint(year ? `لا توجد أعمال مُدخلة لعام ${hijriYearLabel(year)}.` : "لا توجد أعمال مُدخلة بعد.");
   return `<div class="card" style="margin-bottom:18px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;"><div class="prs-title" style="font-size:14px;font-weight:800;">الأعمال والبرامج وقياسها وتحليلها <span style="font-size:12px;color:${SUBTLE};font-weight:700">(${items.length})</span></div>${dashYearSelectHtml(units)}</div>${body}</div>`;
 }
 function programsCardHtml(units, kind) { return progBoardHtml(units, kind); }
@@ -23342,6 +23344,7 @@ function handleReportEditorAction(action, ds) {
     case "sc-view-pick": { S.ui.scView = ds.id; S.ui.sdOpen = null; render(); dashAnimPulse(); return true; }
     case "sd-des-open": { S.ui.sdOpen = S.ui.sdOpen === ds.key ? null : ds.key; render(); return true; }
     case "sd-des-pick": { S.ui.sd = S.ui.sd || {}; const o_ = S.ui.sd[ds.key] = S.ui.sd[ds.key] || {}; o_.des = ds.id; S.ui.sdOpen = null; render(); dashAnimPulse(); return true; }
+    case "pb-mode": { S.ui.pbMode = ds.v === "g" ? "g" : "w"; render(); return; }
     case "pb-tool": { S.ui.pbTool = Number(ds.i) || 0; render(); return; }
     case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
     case "pc-names": { const key = ds.id + "|" + ds.cid; S.ui.pcNamesOpen = S.ui.pcNamesOpen === key ? null : key; render(); return true; }
