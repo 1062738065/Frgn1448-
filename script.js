@@ -4455,7 +4455,8 @@ function rpxStats(its) {
 }
 function rpxLayout(sid, its, ch, tb) {
   const nm = RPX_NAMES[sid] || "", many = rpxMany(its);
-  return (RPX_SUBS[sid] ? `<div class="hint" style="margin:-2px 0 10px">${rpxH(RPX_SUBS[sid])}</div>` : "") + rpxStats(its) + (ch ? `<div class="rpt-subheading">تحليل ${rpxH(nm)}${many ? " — كل الوحدات" : ""}</div>${ch}` : "") + (tb ? `<div class="rpt-subheading">تفاصيل ${rpxH(nm)} (${its.length})</div>${tb}` : "");
+  const cf = rpxCfg()[sid] || {}, isNew = (v) => /^(np|ch|rc)-/.test(String(v || "")), skipSt = isNew(cf.chart) || isNew(cf.table);
+  return (RPX_SUBS[sid] ? `<div class="hint" style="margin:-2px 0 10px">${rpxH(RPX_SUBS[sid])}</div>` : "") + (skipSt ? "" : rpxStats(its)) + (ch ? `<div class="rpt-subheading">تحليل ${rpxH(nm)}${many ? " — كل الوحدات" : ""}</div>${ch}` : "") + (tb ? `<div class="rpt-subheading">تفاصيل ${rpxH(nm)} (${its.length})</div>${tb}` : "");
 }
 function rpxApplyChapter(h, secs, ents) {
   try {
@@ -4498,7 +4499,7 @@ function rpxCardHtml0() {
   const n = RPX_SEC_IDS.filter((s) => rpxOn(s)).length;
   let body = "";
   if (open) {
-    body = RPX_SEC_IDS.map((sid) => {
+    body = rpxSumPickHtml() + RPX_SEC_IDS.map((sid) => {
       if (svMergeOn() && (sid === "programs" || SV_MERGED_IDS.indexOf(sid) !== -1)) return sid === "programs" ? `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0 0"><b>تنسيق قسم الأعمال والبرامج في التقرير</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "رحلة العمل (الحالي)"], ["wk-page", "الصفحة الجديدة: رسم + بطاقات + كتلة لكل وحدة"]].map(([v, l]) => `<button type="button" class="pill-btn ${((rpxCfg().programs || {}).chart || "") === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="programs" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>` + `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>الأعمال والبرامج وقياسها وتحليلها والشواهد</b><div class="rm-hint" style="margin-top:4px">هذه الأقسام الأربعة مدمجة في فصل واحد بتصميم «رحلة العمل» ولها تنسيق ثابت، فلا تحتاج اختيار رسم أو جدول. اللون والخط من «إعدادات الموقع ← خيارات التقرير».</div></div>` : "";
       const its = rpxItems(sid, ents), c = cfg[sid] || {};
       const cl = its.length ? rpxChartList(sid, its) : [], tl = its.length ? rpxTableList(sid, its) : [];
@@ -10053,7 +10054,56 @@ function aggDeptSummariesHtml(data) {
   return tbl + (att.length ? `<div class="rs-att"><div class="rs-ct">ما يحتاج انتباهًا</div><div class="rs-ar">${att.map((q) => `<div class="rs-a"><b>${A(q[0])}</b><span>${esc(q[1])}</span></div>`).join("")}</div></div>` : "");
 }
 
+/* b438: تنسيقات الملخص في التقرير النهائي — أ) لوحة القيادة  د) صفحة رسمية مختصرة (كل البيانات ظاهرة) */
+function aggSummaryAltHtml(data, s, mode) {
+  const A = (n) => arabicDigits(n), E = (t) => esc(String(t == null ? "" : t)), flat = data.flat || [];
+  let indN = 0, indOk = 0; const dec = { u: [], h: [], m: [] };
+  (data.indicators || []).forEach((row) => {
+    if (!row || !row.name) return; let st; try { st = computeIndicatorStatus(resolveIndicatorRow(row, findIndicatorDef(row.name))); } catch (e) { return; }
+    indN++; if (st.key === "achieved") indOk++;
+    if (st.key === "struggling") dec.u.push({ k: "مؤشر", t: row.name, un: row.unitName, n: "متعثر" });
+    else if (st.key === "needsAction") dec.h.push({ k: "مؤشر", t: row.name, un: row.unitName, n: "يحتاج تدخلًا" });
+  });
+  let goalRows = []; try { goalRows = aggGoalsRows(flat); } catch (e) {}
+  const gv = goalRows.filter((r) => r.avg != null), goalsAvg = gv.length ? Math.round(gv.reduce((t, r) => t + r.avg, 0) / gv.length) : null;
+  goalRows.forEach((r) => { if (r.group === "not") dec.h.push({ k: "هدف", t: r.name, un: r.units.length === 1 ? r.units[0].unit.name : A(r.units.length) + " وحدات", n: "لم يتحقق" }); });
+  (data.challenges || []).forEach((c) => { const it = { k: "صعوبة", t: c.name, un: c.unitName, n: c.severity || "" }; (c.severity === "حرج" ? dec.u : c.severity === "مرتفع" ? dec.h : dec.m).push(it); });
+  (data.recs || []).forEach((r) => { const it = { k: "توصية", t: r.text || r.name || "توصية", un: r.unitName, n: r.priority || "" }; (r.priority === "عاجلة" ? dec.u : r.priority === "عالية" ? dec.h : dec.m).push(it); });
+  let progN = 0, benef = 0; flat.forEach((x) => ((x.report.sections && x.report.sections.programs && x.report.sections.programs.data && x.report.sections.programs.data.programs) || []).forEach((p) => { if (!p || !p.name) return; try { progSync(p); } catch (e) {} progN++; benef += Number(p.actualBeneficiaries) || 0; }));
+  const tot = dec.u.length + dec.h.length + dec.m.length, pct = Math.max(0, Math.min(100, Number(data.completionPct) || 0));
+  const M = "var(--rpt-burgundy,#6b2337)", L = (q) => `color-mix(in srgb,${M} ${q}%,#fff)`;
+  const title = E((s && s.coverTitle) || "إدارة التعليم النسائي"), per = data.periodText ? E(data.periodText) : "";
+  const unitsN = data.unitCount || new Set(flat.map((x) => x.unit && x.unit.id)).size;
+  const tile = (v, l) => `<div style="background:${L(7)};border:1px solid ${L(16)};border-radius:10px;padding:9px 6px;text-align:center"><b style="display:block;font-size:20px;color:${M};line-height:1.3">${v}</b><span style="font-size:11.5px;color:#7d6a71">${l}</span></div>`;
+  const tiles = [indN ? tile(A(indOk) + " / " + A(indN), "مؤشرات متحققة") : "", goalsAvg != null ? tile(A(goalsAvg) + "٪", "تحقق الأهداف") : "", progN ? tile(A(progN), "برنامج وعمل") : "", benef ? tile(A(benef.toLocaleString("en-US")).replace(/,/g, "٬"), "مستفيدة") : ""].filter(Boolean);
+  const grid = (arr) => arr.length ? `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, arr.length)},minmax(0,1fr));gap:8px;margin:10px 0">${arr.join("")}</div>` : "";
+  const LV = [["u", "عاجل", "#b03a3a", "#fbecec"], ["h", "مرتفع", "#a86b16", "#fdf3e3"], ["m", "متوسط", "#6b6560", "#f4f1ec"]];
+  const lvCol = ([k, l, c, bg]) => dec[k].length ? `<div style="background:${bg};border-radius:10px;padding:8px 10px;break-inside:avoid"><div style="display:flex;justify-content:space-between;font-weight:800;color:${c};margin-bottom:4px"><span>${l}</span><span>${A(dec[k].length)}</span></div>${dec[k].map((x) => `<div style="font-size:11.5px;line-height:1.6;padding:3px 0;border-top:1px solid rgba(0,0,0,.06)"><b style="color:${c};font-weight:700">${E(x.k)}:</b> ${E(x.t)}<span style="color:#8a7279"> · ${E(x.un || "")}${x.n ? " · " + E(x.n) : ""}</span></div>`).join("")}</div>` : "";
+  const cols = LV.filter((q) => dec[q[0]].length);
+  const decHtml = tot ? `<div style="font-weight:800;margin:4px 0 6px;color:${M}">بنود تنتظر قرار الإدارة (${A(tot)})</div><div style="display:grid;grid-template-columns:repeat(${cols.length},minmax(0,1fr));gap:8px;align-items:start">${cols.map(lvCol).join("")}</div>` : `<div style="background:#eef6f0;color:#2f6b3f;border-radius:10px;padding:8px 12px;font-weight:700">لا توجد بنود تنتظر قرار الإدارة.</div>`;
+  if (mode === "sm-dash") {
+    return `<div class="smx">
+      <div style="display:flex;gap:14px;align-items:center;background:${L(5)};border:1px solid ${L(14)};border-radius:12px;padding:12px 14px">
+        <div style="flex:0 0 86px;width:86px;height:86px;border-radius:50%;background:conic-gradient(${M} 0 ${pct}%,${L(15)} 0);display:flex;align-items:center;justify-content:center"><div style="width:66px;height:66px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;color:${M};font-weight:800;font-size:17px;line-height:1.2">${A(pct)}٪<small style="font-size:10.5px;color:#8a7279;font-weight:600">اكتمال</small></div></div>
+        <div><div style="font-weight:800;font-size:15px">${title}</div>${per ? `<div style="color:#7d6a71;font-size:12px;margin-top:2px">${per}</div>` : ""}<div style="display:${data.single ? "none" : "flex"};gap:6px;flex-wrap:wrap;margin-top:6px">${[[A(data.total || 0), "تقرير"], [A(unitsN || 0), "وحدة"], data.deptCount ? [A(data.deptCount), "قسم"] : null].filter(Boolean).map((c) => `<span style="background:#fff;border:1px solid ${L(18)};border-radius:999px;padding:2px 10px;font-size:11.5px"><b style="color:${M}">${c[0]}</b> ${c[1]}</span>`).join("")}</div></div>
+      </div>${grid(tiles)}${decHtml}</div>`;
+  }
+  const parts = [data.single ? `اكتمل التقرير بنسبة <b>${A(pct)}٪</b>${per ? "، للفترة " + per : ""}.` : `اكتمل <b>${A(pct)}٪</b> من تقارير الفترة (${A(data.total || 0)} تقريرًا من ${A(unitsN || 0)} وحدات)${per ? "، للفترة " + per : ""}.`];
+  if (indN) parts.push(`تحقق <b>${A(indOk)} من ${A(indN)}</b> مؤشرات.`);
+  if (goalsAvg != null) parts.push(`بلغت نسبة تحقق الأهداف <b>${A(goalsAvg)}٪</b>.`);
+  if (progN) parts.push(`نفّذت الوحدات <b>${A(progN)}</b> عملًا وبرنامجًا${benef ? ` استفادت منها <b>${A(benef.toLocaleString("en-US")).replace(/,/g, "٬")}</b> مستفيدة` : ""}.`);
+  parts.push(tot ? `وتنتظر <b>${A(tot)}</b> بنود قرار الإدارة${dec.u.length ? `، منها <b>${A(dec.u.length)}</b> عاجلة` : ""}.` : "ولا توجد بنود تنتظر قرار الإدارة.");
+  const t2 = [tile(A(pct) + "٪", "اكتمال التقارير"), indN ? tile(A(Math.round(indOk / indN * 100)) + "٪", "تحقق المؤشرات") : "", goalsAvg != null ? tile(A(goalsAvg) + "٪", "تحقق الأهداف") : "", tile(A(tot), "بنود للقرار")].filter(Boolean);
+  return `<div class="smx"><div style="font-weight:800;font-size:14.5px;margin-bottom:6px">${title}</div><div style="border-right:4px solid ${M};background:${L(5)};padding:10px 14px;line-height:2;font-size:13.5px;border-radius:0">${parts.join(" ")}</div>${grid(t2)}${tot ? decHtml : ""}</div>`;
+}
+function rpxSumPickHtml() {
+  const cur = (rpxCfg().summary || {}).chart || "";
+  const ev = (rpxCfg().evidence || {}).chart || "";
+  const evPick = `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>تنسيق الشواهد والمرفقات (كل التقارير)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${EV_SHAPES.map(([v, l]) => `<button type="button" class="pill-btn ${ev === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="evidence" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`;
+  return evPick + `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>تنسيق الملخص (كل التقارير: الوحدة والنهائي)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي (إنفوجرافيك)"], ["sm-dash", "أ — لوحة القيادة"], ["sm-brief", "د — صفحة رسمية مختصرة"]].map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="summary" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`;
+}
 function aggInfographicHtml(data, s) {
+  { const sm = (rpxCfg().summary || {}).chart; if (sm === "sm-dash" || sm === "sm-brief") { try { return aggSummaryAltHtml(data, s, sm); } catch (e) { console.error(e); } } }
   const A = (n) => arabicDigits(n), esc2 = (t) => esc(String(t == null ? "" : t));
   const flat = data.flat || [];
   // المؤشرات
@@ -19426,18 +19476,22 @@ function wipeOldShapesAndTypeRoles() {
     if (Object.keys(tr).some((k) => k !== "level" && tr[k])) saveSiteTheme((th) => ({ typeRoles: (th.typeRoles && th.typeRoles.level) ? { level: th.typeRoles.level } : {} }));
   } catch (e) { console.warn("wipe typeRoles", e); }
 }
+function rsetHead(n, t, h) { return `<div style="display:flex;gap:10px;align-items:flex-start;margin:16px 0 8px"><span style="flex:0 0 26px;height:26px;border-radius:50%;background:var(--rose,#6b2337);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">${n}</span><div><div style="font-weight:800;font-size:14.5px">${esc(t)}</div><div class="rm-hint" style="margin:2px 0 0">${esc(h)}</div></div></div>`; }
+function rsetExclHtml() {
+  try { const d = rptSettings("final"); return `<div class="card" style="padding:12px 14px;margin-bottom:14px">${rptExclHtml(d).replace(/data-action="rm-excl"/g, 'data-action="rx-excl"')}<div class="rm-hint" style="margin-top:6px">المضغوط (الملوّن) يدخل في التقرير، والباهت ما يدخل. يُحفظ على طول.</div></div>`; } catch (e) { console.error(e); return ""; }
+}
 function renderShapesLibraryPage() {
   wipeOldShapesAndTypeRoles();
-  const T = [["dash", "لوحة المعلومات"], ["rep", "أقسام التقرير"], ["rpx", "رسوم وجداول التقارير"], ["lib", "مكتبة الأشكال"]];
-  const cur = T.some((x) => x[0] === S.ui.dzTab) ? S.ui.dzTab : "dash", sh = (t) => (t === cur ? "" : "display:none;");
+  const T = [["rset", "إعداد التقارير"], ["dash", "لوحة المعلومات"], ["lib", "مكتبة الأشكال"]];
+  if (S.ui.dzTab === "rep" || S.ui.dzTab === "rpx") S.ui.dzTab = "rset";
+  const cur = T.some((x) => x[0] === S.ui.dzTab) ? S.ui.dzTab : "rset", sh = (t) => (t === cur ? "" : "display:none;");
   const tabs = `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${cur === id ? " on" : ""}" data-action="dz-tab" data-tab="${id}" data-dz-btn="${id}">${l}</button>`).join("")}</div>`;
   return `<div class="page-wrap"><div class="page-inner">
     ${topBarHtml({ title: "تصميم اللوحات والتقارير", subtitle: "لوحة المعلومات، وأقسام التقرير، والرسوم والجداول، ومكتبة الأشكال — كل شيء في تبويب.", right: "" })}
     ${tabs}
     ${S.isAdmin ? syncBannerHtml() : ""}
     <div data-dz="dash" style="${sh("dash")}">${S.isAdmin ? dashSettingsCardHtml() : ""}</div>
-    <div data-dz="rep" style="${sh("rep")}">${S.isAdmin ? rmChaptersLibHtml() + rptLevelLibHtml() : ""}</div>
-    <div data-dz="rpx" style="${sh("rpx")}">${S.isAdmin ? rpxCardHtml() : ""}</div>
+    <div data-dz="rset" style="${sh("rset")}">${S.isAdmin ? rsetHead("١", "شكل العرض لكل قسم", "شكل واحد لكل قسم، ويطلع نفسه في كل التقارير: تقرير الوحدة والتقرير النهائي.") + rpxCardHtml() + rsetHead("٢", "الأقسام وترتيبها في كل تقرير", "اختاري التقرير، ثم أظهري أو أخفي كل قسم ورتّبيه بالأسهم.") + rmChaptersLibHtml() + rptLevelLibHtml() + rsetHead("٣", "من يدخل في التقرير النهائي", "الأقسام الإدارية والوحدات اللي تدخل بياناتها في التقرير الإداري النهائي.") + rsetExclHtml() : ""}</div>
     <div data-dz="lib" style="${sh("lib")}"><div class="card" style="padding:12px 14px;"><div style="font-weight:800;font-size:14px;">🗂️ مكتبة الأشكال</div><div class="rm-hint" style="margin:6px 0;">تختارين منها ما تبقينه وما تخفينه من الرسوم والجداول، وتشاهدينها ببيانات كل قسم.</div><button type="button" class="pill-btn" data-action="lib-open">فتح «مكتبة رسوم التقارير» ←</button></div></div>
   </div></div>`;
 }
@@ -19982,6 +20036,56 @@ function rgEntCardHtml(n, label, title, items, id, back, extra) {
   const cnt = items.length ? `<span class="rg-wt">${items.length} ${items.length > 2 ? "شواهد" : "شاهد"}${th.length ? " · " + th.length + " صور" : ""}</span>` : "";
   return `<div class="rg-eg" id="${esc(id)}"><div class="rg-eg-h"><span class="rg-eg-n">${esc(n)}</span><div class="rg-eg-t">${esc(label)}${title ? `<small>${esc(title)}</small>` : ""}</div>${cnt}${back || ""}</div>${extra || ""}${rows.length ? `<div class="rg-eg-g">${rows.map(rgEntRowHtml).join("")}</div>` : ""}${gal}</div>`;
 }
+/* b441: أشكال الشواهد والمرفقات (أ–هـ) — تُختار مرة وتطلع في كل التقارير؛ كل البيانات ظاهرة */
+const EV_SHAPES = [["", "الحالي (صفحة الشواهد)"], ["ev-gal", "أ — معرض صور بملخص"], ["ev-links", "ب — بطاقات روابط بالنوع و QR"], ["ev-work", "ج — رحلة العمل مع شواهده"], ["ev-unit", "د — لوحة لكل وحدة"], ["ev-table", "هـ — جدول مع صور مصغّرة و QR"]];
+function evMode() { try { const v = (rpxCfg().evidence || {}).chart || ""; return EV_SHAPES.some((x) => x[0] === v) ? v : ""; } catch (e) { return ""; } }
+function evKind(it) {
+  const th = rptEvidenceThumbUrl(it), u = String(it.fileLink || "").trim(), t = String(it.evidenceType || "");
+  if (th) return ["img", "صورة", "#7a2f45", "#f6e9ed"];
+  if (/forms\.|form|استبان|نموذج/i.test(u + " " + t)) return ["form", "نموذج", "#2f6b3f", "#eef6f0"];
+  if (/youtu|vimeo|\.mp4|video|فيديو|مقطع/i.test(u + " " + t)) return ["vid", "فيديو", "#2c4f8a", "#eef1fb"];
+  if (/drive\.google|docs\.google|\.pdf|\.docx?|\.xlsx?|\.pptx?|ملف|تقرير|خطاب/i.test(u + " " + t)) return ["file", "ملف", "#a33a3a", "#fbecec"];
+  if (/^https?:\/\//i.test(u)) return ["web", "صفحة", "#a86b16", "#fdf3e3"];
+  return ["txt", t || "شاهد", "#6b6560", "#f4f1ec"];
+}
+function evQr(u, sz) { try { if (!/^https?:\/\//i.test(u || "")) return ""; const q = qrcode(0, "L"); q.addData(String(u).trim()); q.make(); return `<span style="display:inline-block;width:${sz}px;height:${sz}px;flex:0 0 ${sz}px;background:#fff;border-radius:4px;line-height:0">${q.createSvgTag({ cellSize: 2, margin: 1, scalable: true })}</span>`; } catch (e) { return ""; } }
+function evShapeHtml(report, mode) {
+  const sec = report.sections || {}, g = (id) => (sec[id] && sec[id].data) || {}, pre = rptAggPre();
+  const evs = (g("evidence").evidenceItems || []).filter((it) => it && (it.name || it.fileLink || it.evidenceType || it.imageData));
+  if (!evs.length) return "";
+  const progs = (g("programs").programs || []).filter((p) => (p.name || "").trim());
+  const un = ((S.units || []).find((u) => u.id === report.unitId) || {}).name || "";
+  const M = "var(--rpt-burgundy,#6b2337)", L = (q) => `color-mix(in srgb,${M} ${q}%,#fff)`, E = (t) => esc(String(t == null ? "" : t)), A = (n) => arabicDigits(n);
+  const pg = (it) => String(it.relatedProgram || "").trim();
+  const rows = evs.map((it) => ({ it, th: rptEvidenceThumbUrl(it), u: /^https?:\/\//i.test(String(it.fileLink || "").trim()) ? String(it.fileLink).trim() : "", k: evKind(it), nm: it.name || it.evidenceType || "شاهد", pg: pg(it) }));
+  const imgs = rows.filter((r) => r.th), lks = rows.filter((r) => !r.th);
+  const works = new Set(rows.map((r) => r.pg).filter(Boolean));
+  const anchors = `<span id="${pre}rpt-evp-0"></span>` + progs.map((p, i) => `<span id="${pre}rpt-evp-${i + 1}"></span>`).join("");
+  const tile = (v, l) => `<div style="background:${L(7)};border-radius:10px;padding:7px 4px;text-align:center"><b style="display:block;font-size:18px;color:${M}">${A(v)}</b><span style="font-size:11px;color:#7d6a71">${l}</span></div>`;
+  const tiles = `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px">${tile(rows.length, "شاهد")}${tile(imgs.length, "صورة")}${tile(lks.length, "رابط ومرفق")}${tile(works.size, "عمل مرتبط")}</div>`;
+  const chip = (r) => { const [, l, c, bg] = r.k; const inner = `<span style="font-weight:700">${E(l)}:</span> ${E(r.nm)}`; return r.u ? `<a href="${E(r.u)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:${bg};color:${c};border-radius:99px;padding:2px 10px;font-size:11px;margin:2px;text-decoration:none">${inner} ↗</a>` : `<span style="display:inline-block;background:${bg};color:${c};border-radius:99px;padding:2px 10px;font-size:11px;margin:2px">${inner}</span>`; };
+  const pic = (r, h, cap) => `<div style="position:relative;border-radius:8px;overflow:hidden;background:${L(10)};height:${h}px;break-inside:avoid"><img src="${E(r.th)}" alt="${E(r.nm)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">${cap ? `<div style="position:absolute;bottom:0;right:0;left:0;background:rgba(60,20,32,.72);color:#fff;font-size:10.5px;padding:3px 6px;line-height:1.4">${E(r.nm)}${r.pg ? " · " + E(r.pg) : ""}</div>` : ""}</div>`;
+  const desc = (r) => r.it.description ? `<div style="font-size:11px;color:#7d6a71;margin-top:2px">${E(r.it.description)}</div>` : "";
+  const linkCard = (r) => { const [, l, c, bg] = r.k; return `<div style="border:1px solid ${L(16)};border-radius:10px;padding:8px;display:flex;gap:8px;align-items:center;break-inside:avoid"><span style="width:30px;height:30px;flex:0 0 30px;border-radius:8px;background:${bg};color:${c};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">${E(l)}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${r.u ? `<a href="${E(r.u)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">${E(r.nm)} ↗</a>` : E(r.nm)}</b><div style="font-size:11px;color:#8a7279">${[un, r.pg].filter(Boolean).map(E).join(" · ")}</div>${desc(r)}</div>${evQr(r.u, 46)}</div>`; };
+  let body = "";
+  if (mode === "ev-gal") {
+    body = (imgs.length ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${imgs.map((r, i) => `<div style="${i === 0 && imgs.length > 2 ? "grid-column:span 2;grid-row:span 2" : ""}">${pic(r, i === 0 && imgs.length > 2 ? 186 : 90, true)}</div>`).join("")}</div>` : "") + (lks.length ? `<div style="margin-top:8px"><div style="font-weight:800;font-size:12px;color:${M};margin-bottom:3px">الروابط والمرفقات</div>${lks.map(chip).join("")}</div>` : "");
+  } else if (mode === "ev-links") {
+    const cnt = {}; rows.forEach((r) => { cnt[r.k[1]] = (cnt[r.k[1]] || 0) + 1; });
+    body = `<div style="margin-bottom:8px">${Object.entries(cnt).map(([k, n]) => `<span style="display:inline-block;background:${L(8)};color:${M};border-radius:99px;padding:2px 10px;font-size:11px;margin:2px">${E(k)} ${A(n)}</span>`).join("")}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">${lks.map(linkCard).join("")}${imgs.map((r) => `<div style="border:1px solid ${L(16)};border-radius:10px;padding:6px;display:flex;gap:8px;align-items:center;break-inside:avoid"><div style="width:62px;flex:0 0 62px">${pic(r, 46, false)}</div><div style="min-width:0"><b style="font-size:12.5px">${E(r.nm)}</b><div style="font-size:11px;color:#8a7279">صورة${r.pg ? " · " + E(r.pg) : ""}</div>${desc(r)}</div></div>`).join("")}</div>`;
+  } else if (mode === "ev-work") {
+    const groups = progs.map((p) => ({ t: p.name.trim(), rs: rows.filter((r) => r.pg === p.name.trim()) })).filter((x) => x.rs.length);
+    const gen = rows.filter((r) => !progs.some((p) => p.name.trim() === r.pg)); if (gen.length) groups.push({ t: "شواهد عامة (غير مرتبطة بعمل)", rs: gen });
+    body = groups.map((gq, i) => `<div style="display:flex;gap:10px;break-inside:avoid"><div style="display:flex;flex-direction:column;align-items:center"><span style="width:13px;height:13px;border-radius:50%;background:${i % 2 ? "#c9a45c" : M};flex:none;margin-top:3px"></span>${i < groups.length - 1 ? `<span style="flex:1;width:2px;background:${L(18)}"></span>` : ""}</div><div style="flex:1;min-width:0;padding-bottom:12px"><b style="font-size:13px">${E(gq.t)}</b> <span style="color:#8a7279;font-size:11.5px">· ${A(gq.rs.length)} ${gq.rs.length > 2 ? "شواهد" : "شاهد"}</span><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;align-items:center">${gq.rs.filter((r) => r.th).map((r) => `<div style="width:84px">${pic(r, 58, false)}<div style="font-size:10.5px;color:#6b5a60;line-height:1.3;margin-top:2px">${E(r.nm)}</div></div>`).join("")}${gq.rs.filter((r) => !r.th).map(chip).join("")}</div></div></div>`).join("");
+  } else if (mode === "ev-unit") {
+    const pi = rows.length ? Math.round(imgs.length / rows.length * 100) : 0;
+    body = `<div style="border:1px solid ${L(16)};border-radius:12px;overflow:hidden"><div style="background:${L(9)};padding:7px 10px;display:flex;justify-content:space-between"><b style="color:${M}">${E(un || "الوحدة")}</b><span style="color:#7d6a71;font-size:11.5px">${A(rows.length)} شواهد · ${A(imgs.length)} صور · ${A(lks.length)} روابط</span></div><div style="padding:9px 10px"><div style="height:7px;border-radius:4px;background:linear-gradient(to left,${M} 0 ${pi}%,#c9a45c ${pi}% 100%);margin-bottom:8px"></div>${imgs.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:5px;margin-bottom:6px">${imgs.map((r) => `<div>${pic(r, 64, false)}<div style="font-size:10.5px;color:#6b5a60;line-height:1.3;margin-top:2px">${E(r.nm)}</div></div>`).join("")}</div>` : ""}${lks.map(chip).join("")}</div></div>`;
+  } else {
+    body = `<table class="rpt-table" style="width:100%;border-collapse:collapse"><thead><tr><th>الشاهد</th><th>العمل المرتبط</th><th>النوع</th><th>الوصف</th><th>QR</th></tr></thead><tbody>${rows.map((r) => `<tr><td><div style="display:flex;gap:6px;align-items:center">${r.th ? `<img src="${E(r.th)}" alt="" style="width:40px;height:30px;object-fit:cover;border-radius:4px">` : ""}${r.u ? `<a href="${E(r.u)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${E(r.nm)} ↗</a>` : E(r.nm)}</div></td><td>${E(r.pg || "—")}</td><td style="text-align:center"><span style="background:${r.k[3]};color:${r.k[2]};border-radius:99px;padding:1px 8px;font-size:11px">${E(r.k[1])}</span></td><td>${E(r.it.description || "—")}</td><td style="text-align:center">${evQr(r.u, 34) || "—"}</td></tr>`).join("")}</tbody></table>`;
+  }
+  return `<div class="evx">${anchors}${tiles}${body}</div>`;
+}
+function evBodyHtml(report) { const m = evMode(); if (m) { try { const h = evShapeHtml(report, m); if (h) return h; } catch (e) { console.error(e); } } return rgEvidenceChapterHtml(report) + rptEvByEntityHtml(report); }
 function rptEvByEntityHtml(report) {
   try {
     const sec = report.sections || {}, g = (id) => (sec[id] && sec[id].data) || {};
@@ -20108,7 +20212,7 @@ function rptJourneyParts(report) {
   const tiles = progs.length || tools.length ? `<div class="rg-scope"><div class="rg-rk">${kt(progs.length, "أعمال وبرامج", "")}${kt(tools.length, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "نسبة الاستجابة", "ok") : ""}</div></div>` : "";
   const cmp = (an.comparisons || []).filter(rptHasValue), anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
   const hasAn = cmp.length || (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim());
-  const evBody = (() => { try { return rgEvidenceChapterHtml(report) + rptEvByEntityHtml(report); } catch (e) { return ""; } })();
+  const evBody = (() => { try { return evBodyHtml(report); } catch (e) { return ""; } })();
   let ach = "", achRows = []; try { ach = pcStatsTableHtml(progs, report); achRows = pcStatsRows(progs, report); } catch (e) {}
   let stats = "", statsRaw = null; try { stats = rptStatsPageHtml(report); statsRaw = rptStatsRaw(report); } catch (e) {}
   const anTxtOnly = (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim()) ? anTxt : "";
@@ -20353,7 +20457,7 @@ function sectionBodyOnly(section, saved, report) {
     } else { body = emptyHint("لم تُضف أعمال رئيسة بعد."); }
 
   } else if (section.id === "evidence") {
-    body = rgEvidenceChapterHtml(report) + rptEvByEntityHtml(report);
+    body = evBodyHtml(report);
     if (!body) body = emptyHint("لا توجد شواهد مُدخلة بعد.");
 
   } else if (section.id === "review") {
@@ -20426,6 +20530,16 @@ function rptSummaryHeroHtml(progress, ctx) {
 }
 function reportSummaryHtml(report, title, basicHtml, ctx) {
   const progress = computeProgress(report);
+  { const sm = (rpxCfg().summary || {}).chart; if (sm === "sm-dash" || sm === "sm-brief") { try {
+    const sd0 = (sid, key) => ((report.sections && report.sections[sid] && report.sections[sid].data) || {})[key] || [];
+    const un = (ctx && ctx.unitLine) || ((S.units || []).find((u) => u.id === report.unitId) || {}).name || "";
+    const unit = { id: report.unitId, name: un };
+    const data = { single: true, flat: [{ unit, report }], total: 1, unitCount: 1, completionPct: Number(progress.percent) || 0, periodText: (ctx && ctx.dates) || "",
+      indicators: sd0("kpi", "indicators").filter((r) => r && r.name).map((r) => ({ ...r, unitName: un })),
+      challenges: sd0("challenges", "challenges").filter((c) => c && c.name && c.stillOngoing !== "لا" && !c.routeDone).map((c) => ({ ...c, unitName: un })),
+      recs: sd0("recommendations", "recommendations").filter((r) => r && (r.text || r.name)).map((r) => ({ ...r, unitName: un })) };
+    return `<div class="rpt-chapter-head"><div class="rpt-chapter-icon">${iconSparkles(18, "#fff")}</div><h2 class="rpt-chapter-title">${esc(title || "ملخص التقرير")}</h2></div>${rptChSubHtml("summary")}` + aggSummaryAltHtml(data, { coverTitle: un }, sm);
+  } catch (e) { console.error(e); } } }
   const indicators = (report.sections?.kpi?.data?.indicators || []).filter((r) => r.name);
   const statusCounts = { achieved: 0, close: 0, needsAction: 0, struggling: 0, noData: 0 };
   indicators.forEach((row) => {
@@ -21981,6 +22095,7 @@ function attachClickListener() {
       case "rpx-preset-apply": { rpxPresetApply(ds.n); break; }
       case "rpx-preset-del": { if (confirm("حذف نسخة التنسيق «" + ds.n + "»؟ اختيارات الأقسام الحالية ما تتغيّر.")) rpxPresetDel(ds.n); break; }
       case "rpx-pick": { rpxSave(ds.sec, ds.kind, ds.id); break; }
+      case "rx-excl": { if (!S.isAdmin) break; const d = JSON.parse(JSON.stringify(rptSettings("final"))); const ex = { units: [...((d.excl || {}).units || [])], depts: [...((d.excl || {}).depts || [])] }; const l = ex[ds.kind]; if (!l) break; const k = l.indexOf(ds.id); if (k >= 0) l.splice(k, 1); else l.push(ds.id); d.excl = ex; rptSave("final", d); { const st = S.ui.rm; if (st && st.sel === "final") st.draft = null; } render(); break; }
       case "sd-act": { S.ui.sd = S.ui.sd || {}; const o = S.ui.sd[ds.key] = S.ui.sd[ds.key] || {}; if (ds.v === "") delete o[ds.k]; else o[ds.k] = ds.v; render(); break; }
       case "dash-sdpick": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
