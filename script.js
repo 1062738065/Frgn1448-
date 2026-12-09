@@ -2179,6 +2179,7 @@ function render() {
   try { if (S.ui && S.ui.ol && S.ui.ol.form && document.getElementById("ol-f-name")) olReadForm(); } catch (e) {}
   const pv = document.querySelector(".rm-preview-scroll"), pt = pv ? pv.scrollTop : null;
   render0();
+  try { indPopPlace(); } catch (e) {}
   try { if (/dashboard/.test(String(S.view || ""))) { if (S.ui && S.ui._daView !== S.view) { S.ui._daView = S.view; dashAnimPulse(); } } else if (S.ui) S.ui._daView = null; } catch (e) {}
   if (pt != null) { const pv2 = document.querySelector(".rm-preview-scroll"); if (pv2) pv2.scrollTop = pt; }
 }
@@ -3876,17 +3877,20 @@ const SD_CSS14 = `<style id="sd-css14">
 .sd-ms .rw{display:flex;position:relative}.sd-ms .rw:before{content:"";position:absolute;right:10%;left:10%;top:21px;height:3px;background:#f0e1e6;border-radius:3px}
 .sd-ms .s{flex:1;text-align:center;position:relative}.sd-ms .s i{display:flex;width:44px;height:44px;border-radius:50%;margin:0 auto 8px;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:16px;background:#fff;border:3px solid #e3c8d0;color:#a08a92}
 .sd-ms .s.on i{background:linear-gradient(135deg,#6b2337,#a3405e);border-color:#fff;color:#fff;box-shadow:0 0 0 3px #e9ccd5,0 8px 16px #6b233745}
+.sd-ms .rw0{display:flex;gap:6px;align-items:flex-end;margin-bottom:12px}.sd-ms .bx{flex:1;min-width:0;background:#fbf3f5;border:1px solid #ecd6dd;border-radius:10px;padding:6px 7px;font-size:10.5px;color:#2b1f24;line-height:1.5;position:relative;text-align:right}.sd-ms .bx:after{content:"";position:absolute;bottom:-6px;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#ecd6dd;border-bottom:0}.sd-ms .bx div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sd-ms .bx em{font-style:normal;color:#a08a92}
 .sd-ms .s b{display:block;font-size:12px;color:#6b2337}.sd-ms .s small{display:block;font-size:10.5px;color:#a08a92;margin-top:2px}
 .sd-t3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.sd-t3 .c{border-radius:22px;background:#fff;border:1px solid #f1e3e8;padding:16px 14px;text-align:center;box-shadow:0 8px 22px #6b233710}
 .sd-t3 .c .d{width:58px;height:58px;border-radius:50%;margin:0 auto 10px;background:#fbf4f6;border:2px solid #e9ccd5;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#6b2337}.sd-t3 .c .d b{font-size:20px;line-height:1}.sd-t3 .c .d small{font-size:10px}
+.sd-t3 .c{position:relative}.sd-t3 .pp>summary{list-style:none;cursor:pointer}.sd-t3 .pp>summary::-webkit-details-marker{display:none}.sd-t3 .c .d{width:auto!important;min-width:64px;height:auto!important;padding:8px 12px;border-radius:18px!important;display:inline-flex!important;gap:2px}.sd-t3 .c .d small{white-space:nowrap;font-size:10.5px!important}
+.sd-t3 .pp{display:block}.sd-t3 .pop{position:absolute;z-index:5;top:84px;right:8px;left:8px;background:#fff;border:1px solid #e3c8d0;border-radius:14px;padding:10px 12px;box-shadow:0 10px 24px #6b233730;text-align:right;font-size:12px;color:#3d2630;line-height:1.6}.sd-t3 .pop b{display:block;color:#6b2337;font-size:12.5px;margin-bottom:2px}.sd-t3 .pop .o{color:#a08a92;font-size:11px}.sd-t3 .pop:before{content:"";position:absolute;top:-7px;left:50%;margin-left:-7px;border:7px solid transparent;border-bottom-color:#e3c8d0;border-top:0}
 .sd-t3 .c .n{font-weight:800;font-size:13px;color:#3d2630;line-height:1.5}.sd-t3 .c .u{margin-top:4px;font-size:11px;color:#a08a92}
 .sd-all{text-align:center;margin-top:10px}.sd-all span{display:inline-block;font-size:12px;font-weight:800;color:#a3405e;background:#fbf4f6;border-radius:99px;padding:6px 16px;cursor:pointer}
 @media(max-width:520px){.sd-kp,.sd-t3{grid-template-columns:1fr}}
 </style>`;
 Object.assign(SD_DESIGNS, {
   kpis: ["ملخص بأرقام", (its) => { const s = sdSorted(its), f = s[0], ms = new Set(its.map((x) => x.month)).size, us = new Set(its.map((x) => x.unit || x.owner)).size; return `<div class="sd-kp"><div class="k a"><b>${its.length}</b><span>عملًا مخططًا</span></div><div class="k"><b>${ms}</b><span>أشهر</span><small>${us} جهة</small></div><div class="k"><b>${f ? (sdDay(f.date) || "•") : "—"}</b><span>${f ? esc(f.month || "") : ""}</span><small>${f ? esc(f.t) : ""}</small></div></div>`; }],
-  steps: ["مراحل الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); return `<div class="sd-ms"><div class="rw">${ks.map((k) => `<div class="s on"><i>${m[k].length}</i><b>${esc(k)}</b><small>${m[k].length === 1 ? "عمل" : "أعمال"}</small></div>`).join("")}</div></div>`; }],
-  top3: ["أقرب ٣ أعمال", (its) => { const s = sdSorted(its); return `<div class="sd-t3">${s.map((it) => `<div class="c"><div class="d"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "")}</small></div><div class="n">${esc(it.t)}</div><div class="u">${esc(it.unit || it.owner || "")}</div></div>`).join("")}</div>`; }],
+  steps: ["مراحل الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); return `<div class="sd-ms"><div class="rw0">${ks.map((k) => { const l = m[k].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)); return `<div class="bx">${l.slice(0, 2).map((it) => `<div title="${esc(it.t)}">• ${esc(it.t)}</div>`).join("")}${l.length > 2 ? `<em>+${l.length - 2} أخرى</em>` : ""}</div>`; }).join("")}</div><div class="rw">${ks.map((k) => `<div class="s on"><i>${m[k].length}</i><b>${esc(k)}</b><small>${m[k].length === 1 ? "عمل" : "أعمال"}</small></div>`).join("")}</div></div>`; }],
+  top3: ["أقرب ٣ أعمال", (its) => { const s = sdSorted(its); return `<div class="sd-t3">${s.map((it) => `<div class="c"><details class="pp"><summary class="d"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "بلا موعد")}</small></summary><div class="pop"><b>${esc(it.t)}</b>${it.sub ? `<div>${esc(it.sub)}</div>` : ""}${(it.unit || it.owner) ? `<div class="o">${esc(it.unit || it.owner)}</div>` : ""}<div class="o">${esc([sdDay(it.date) || "", it.month || ""].filter(Boolean).join(" ") || "بلا موعد")}</div></div></details><div class="n">${esc(it.t)}</div><div class="u">${esc(it.unit || it.owner || "")}</div></div>`).join("")}</div>`; }],
 });
 
 /* أشكال بتفاصيل وبدون ازدحام: تبويب الأشهر + قائمة قابلة للتوسيع */
@@ -4969,6 +4973,20 @@ function indTrendOf(it, mode) {
   const good = dir === "L" ? df < 0 : df > 0; return { key: good ? "up" : "down", label: good ? "تحسّن" : "تراجع", icon: df > 0 ? "▲" : "▼", color: good ? "#2f6b3f" : "#a1302f" };
 }
 function indTrendChip(t) { return t ? `<span class="ic-chip ic-tr" style="color:${t.color};border-color:${t.color}">${t.icon} ${t.label}</span>` : ""; }
+/* b398: تفاصيل المؤشر تطلع جنب المؤشر نفسه (مصغّرة) بدل آخر القسم — لكل أشكال العرض */
+function indPopPlace() {
+  document.querySelectorAll(".ic-pop[data-for]").forEach((pop) => {
+    const k = pop.getAttribute("data-for"); let t = null;
+    document.querySelectorAll('[data-action="ind-open"]').forEach((el) => { if (!t && el.getAttribute("data-k") === k) t = el; });
+    pop.style.cssText = "zoom:.82;margin:8px 0 12px;border:1.5px solid #6b2337;border-radius:16px;box-shadow:0 8px 22px #6b233722;";
+    if (!t) return;
+    let anchor = t, inGrid = false;
+    if (t.closest("svg")) anchor = t.closest("svg").parentElement || t;
+    else { const par = t.parentElement; if (par && getComputedStyle(par).display === "grid") inGrid = true; else if (par && !/ic-jw|ic-mw/.test(par.className || "")) anchor = par; }
+    if (inGrid) pop.style.gridColumn = "1 / -1";
+    anchor.insertAdjacentElement("afterend", pop);
+  });
+}
 function indCardHtml(it, kind) {
   const mode = S.ui.indPer === "years" ? "years" : "terms", view = "chart";
   const pts = indAggPts(it, mode).slice(-6), last = pts.slice().reverse().find((x) => x.actual != null) || pts[pts.length - 1] || {}, d = it.def || {};
@@ -5020,7 +5038,7 @@ function dashIndCardsHtml(kind, units) {
     body = dashIndDetailHtml0(kind, dashSeries(units), (t, sub, h) => `<div class="ic-merged">${h}</div>`);
   } else if (view === "journey") {
     const op = S.ui.indOpen || "";
-    const rowsJ = Object.keys(groups).map((n) => `<div class="ic-jg"><div class="ic-jh">${esc(n)}</div>${groups[n].map(({ it, st }) => {
+    const rowsJ = `<style>.ic-jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:10px;margin-top:8px}.ic-jgrid .ic-jr{flex-wrap:wrap;border:1px solid #f1e3e8;border-radius:12px;padding:10px 10px 18px;gap:6px 10px}.ic-jgrid .ic-jn{width:auto;flex:1 1 55%;text-align:right}.ic-jgrid .ic-js{order:2;min-width:0;align-items:flex-end}.ic-jgrid .ic-jt{order:3;flex:1 1 100%;margin:16px 22px 0}</style>` + Object.keys(groups).map((n) => `<div class="ic-jg"><div class="ic-jh">${esc(n)}</div><div class="ic-jgrid">${groups[n].map(({ it, st }) => {
       const pp = it.pts.slice().reverse().find((q) => q.actual != null) || it.pts[it.pts.length - 1], bs = indNumV(it.pts[it.pts.length - 1].row.baseline), a = pp.actual, t = pp.target, key = n + "||" + it.name;
       const vals = [bs, a, t].filter((v) => v != null && isFinite(v)); const mn = Math.min(...vals, 0), mx = Math.max(...vals, 1) * 1.08;
       const P = (v) => ((v - mn) / (mx - mn) * 100).toFixed(1);
@@ -5031,9 +5049,9 @@ function dashIndCardsHtml(kind, units) {
       const from = bs != null ? P(bs) : 0, to = a != null ? P(a) : 0, lo = Math.min(from, to), hi = Math.max(from, to);
       const dvn = a != null && t != null ? Math.round((a - t) * 100) / 100 : null;
       return `<button type="button" class="ic-jr${op === key ? " sel" : ""}" data-action="ind-open" data-k="${esc(key)}" style="--c:${st.color}"><span class="ic-jn">${esc(it.name)}</span><span class="ic-jt"><i class="ic-jl"></i><i class="ic-jp" style="right:${lo}%;left:${(100 - hi).toFixed(1)}%"></i>${pts.map(([k, x, l]) => `<b class="ic-jd ic-j${k}" style="right:${x}%"><em>${esc(l)}</em></b>`).join("")}</span><span class="ic-js"><span class="ic-chip" style="color:${st.color};background:${st.color}1a">${esc(st.label)}</span>${dvn == null ? "" : `<small>${dvn === 0 ? "الانحراف 0" : "الانحراف " + (dvn > 0 ? "+" : "−") + indFmtV(Math.abs(dvn))}</small>`}</span></button>`;
-    }).join("")}</div>`).join("");
+    }).join("")}</div></div>`).join("");
     const selJ = op && items.find((it) => (it.unit.name + "||" + it.name) === op);
-    body = `<div class="ic-jw"><div class="ic-jlg"><span><b class="ic-jd ic-jb"></b>خط الأساس</span><span><b class="ic-jd ic-ja" style="background:#6b2139"></b>المتحقق (لون الحالة)</span><span><b class="ic-jd ic-jt2"></b>المستهدف</span></div>${rowsJ}</div>${selJ ? `<div style="margin-top:12px">${indCardHtml(selJ, kind)}</div>` : ""}`;
+    body = `<div class="ic-jw"><div class="ic-jlg"><span><b class="ic-jd ic-jb"></b>خط الأساس</span><span><b class="ic-jd ic-ja" style="background:#6b2139"></b>المتحقق (لون الحالة)</span><span><b class="ic-jd ic-jt2"></b>المستهدف</span></div>${rowsJ}</div>${selJ ? `<div class="ic-pop" data-for="${esc(op)}">${indCardHtml(selJ, kind)}</div>` : ""}`;
   } else if (/^shape:/.test(view)) {
     body = dashIndShapeBody(units, view.slice(6));
   } else if (view === "map") {
@@ -5047,7 +5065,7 @@ function dashIndCardsHtml(kind, units) {
       return `<div class="ic-mu"><div class="ic-mh"><b>${esc(n)}</b></div><div class="ic-mg">${cells}</div></div>`;
     }).join("");
     const sel = op && items.find((it) => (it.unit.name + "||" + it.name) === op);
-    body = `<div class="ic-mw">${rows}</div><div class="ic-ml"><span><i class="k1"></i>المتحقق (لون الحالة)</span><span><i class="k2"></i>المستهدف</span><span><i class="k3"></i>خط الأساس</span> · الأضعف أولًا · اضغطي على خانة لعرض بطاقتها</div>${sel ? `<div style="margin-top:12px">${indCardHtml(sel, kind)}</div>` : ""}`;
+    body = `<div class="ic-mw">${rows}</div><div class="ic-ml"><span><i class="k1"></i>المتحقق (لون الحالة)</span><span><i class="k2"></i>المستهدف</span><span><i class="k3"></i>خط الأساس</span> · الأضعف أولًا · اضغطي على خانة لعرض بطاقتها</div>${sel ? `<div class="ic-pop" data-for="${esc(op)}">${indCardHtml(sel, kind)}</div>` : ""}`;
   } else if ((view === "prio" || view === "prio2") && multi) {
     const pal = ["#6b2139", "#1f5f8b", "#b08a2e", "#5b4b8a", "#2f8a7a", "#a1302f", "#7a6a70", "#c26b85"];
     const nm = []; items.forEach((it) => { if (nm.indexOf(it.name) === -1) nm.push(it.name); });
@@ -5082,7 +5100,7 @@ function dashIndCardsHtml(kind, units) {
       const pr = dots.filter((d) => d.ratio < 100 && (d.chg == null || d.chg <= 0)).sort((a, b) => a.ratio - b.ratio).slice(0, 5);
       const prl = pr.length ? `<div class="ic-pri"><b>أولويات المتابعة</b>${pr.map((d) => `<button type="button" data-action="ind-open" data-k="${esc(d.it.unit.name + "||" + d.it.name)}"><span style="background:${d.c}"></span>${esc(d.it.unit.name)} · ${esc(d.it.name)}<em>${Math.round(d.ratio)}٪${d.chg == null ? "" : " · " + (d.chg > 0 ? "+" : "") + Math.round(d.chg) + "٪"}</em></button>`).join("")}</div>` : "";
       const sel2 = S.ui.indOpen && items.find((it) => (it.unit.name + "||" + it.name) === S.ui.indOpen);
-      body = `<div class="ic-cmp">${view === "prio2" ? `<div class="ic-cn">خريطة الأولويات<small>كل نقطة مؤشر في وحدة · الدوائر الكبيرة الداكنة هي المتعثرة والمتراجعة وعليها اسم الوحدة · اضغطي على نقطة لعرض بطاقتها · المحور الرأسي: التغيّر عن الفترة السابقة</small></div>` : `<div class="ic-cn">أبراج الفجوات<small>برج لكل وحدة · كل طابق مؤشر لم يتحقق وارتفاعه حجم فجوته · الأعلى برجًا أحوج للمتابعة · اضغطي على طابق لعرض بطاقة المؤشر</small></div>`}${svg}<div class="ic-lgd">${nm.map((n, i) => `<span><b style="background:${pal[i % pal.length]}"></b>${esc(n)}</span>`).join("")}</div>${prl}</div>${sel2 ? `<div style="margin-top:12px">${indCardHtml(sel2, kind)}</div>` : ""}`;
+      body = `<div class="ic-cmp">${view === "prio2" ? `<div class="ic-cn">خريطة الأولويات<small>كل نقطة مؤشر في وحدة · الدوائر الكبيرة الداكنة هي المتعثرة والمتراجعة وعليها اسم الوحدة · اضغطي على نقطة لعرض بطاقتها · المحور الرأسي: التغيّر عن الفترة السابقة</small></div>` : `<div class="ic-cn">أبراج الفجوات<small>برج لكل وحدة · كل طابق مؤشر لم يتحقق وارتفاعه حجم فجوته · الأعلى برجًا أحوج للمتابعة · اضغطي على طابق لعرض بطاقة المؤشر</small></div>`}${svg}<div class="ic-lgd">${nm.map((n, i) => `<span><b style="background:${pal[i % pal.length]}"></b>${esc(n)}</span>`).join("")}</div>${prl}</div>${sel2 ? `<div class="ic-pop" data-for="${esc(S.ui.indOpen || "")}">${indCardHtml(sel2, kind)}</div>` : ""}`;
     }
   } else if ((view === "units" || view === "trend" || view === "path") && multi) {
     const names = []; items.forEach((it) => { if (names.indexOf(it.name) === -1 && items.filter((q) => q.name === it.name).length > 1) names.push(it.name); });
