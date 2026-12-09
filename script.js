@@ -4383,13 +4383,20 @@ function rcHtml(its, id) {
   if (id === "rc-tbl") { const td = (v, x) => `<td style="background:#faf6f7;padding:6px;vertical-align:top;line-height:1.45;font-size:11px${x || ""}">${v}</td>`; return `<table style="width:100%;border-collapse:separate;border-spacing:0 5px"><tr style="color:#6b2337;font-size:10.5px;font-weight:700"><td></td><td>التوصية</td><td>الأولوية</td><td>المسؤولة</td><td>المدة</td><td>المؤشر</td></tr>${ss.map((it) => `<tr style="break-inside:avoid"><td style="width:5px;background:${lvOf(it)[2]};border-radius:0 6px 6px 0"></td>${td(`<b>${E(T(it))}</b>${R(it, "evidenceBasis") ? `<div>${lb("الدليل: " + E(R(it, "evidenceBasis")))}</div>` : ""}${R(it, "expectedResult") ? `<div>${lb("المتوقع: " + E(R(it, "expectedResult")))}</div>` : ""}`)}${td(pb(it))}${td(E(R(it, "responsibleParty") || "—"))}${td(E(R(it, "proposedDuration") || "—"))}${td(E(R(it, "indicator") || "—"), ";border-radius:6px 0 0 6px")}</tr>`).join("")}</table>`; }
   return "";
 }
+/* b447: تسريع — نتيجة «هل يصلح شكل المكتبة لبيانات القسم» تُحفظ بدل رسم كل شكل في كل مرة */
+const RPX_OLD_OK = new Map();
+function rpxOldOk(sid, its, oid) {
+  const sig = sid + "|" + its.length + "|" + (its[0] ? its[0].t : "") + "|" + (its[its.length - 1] ? its[its.length - 1].t : "") + "|" + oid;
+  if (RPX_OLD_OK.has(sig)) return RPX_OLD_OK.get(sig);
+  let ok = false; try { ok = !!rpxOldHtml(sid, its, oid); } catch (e) {} if (RPX_OLD_OK.size > 4000) RPX_OLD_OK.clear(); RPX_OLD_OK.set(sig, ok); return ok;
+}
 function rpxChartList(sid, its, all) { if (sid === "recommendations" && !its._rcOld) { if (!its.length) return []; its._rcOld = 1; try { return RC_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._rcOld = 0; } } if (sid === "challenges" && !its._chOld) { if (!its.length) return []; its._chOld = 1; try { return CH_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._chOld = 0; } } if (sid === "nextplan" && !its._npOld) { if (!its.length) return []; its._npOld = 1; try { return NP_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._npOld = 0; } }
   const d = rpxDims(sid, its), out = [];
   Object.keys(RPX_TYPES).forEach((t) => d.forEach((x) => { out.push([t + ":" + x, RPX_TYPES[t][0] + " — " + RPX_DIMLBL(sid, x)]); }));
   Object.keys(RPX_SPECIAL).forEach((k) => { if (RPX_SPECIAL[k][2](d, its, sid)) out.push([k, RPX_SPECIAL[k][0]]); });
   const cur = ((rpxCfg()[sid] || {}).chart) || "";
   { const ok = out.filter(([id]) => !!rpxChartHtml(sid, its, id)); out.length = 0; ok.forEach((x) => out.push(x)); } // b150: لا يظهر إلا ما يناسب بيانات القسم
-  if (!all) { rpxOldShapes().forEach((oid) => { if (libHidden("shape:" + oid)) return; if (rpxOldHtml(sid, its, oid)) out.push(["old:" + oid, "من مكتبتك — " + SHAPES_LIB[oid].name]); }); return out.filter(([id]) => id === cur || id.indexOf("old:") === 0 || !libHidden("rpx:" + id)); }
+  if (!all) { rpxOldShapes().forEach((oid) => { if (libHidden("shape:" + oid)) return; if (rpxOldOk(sid, its, oid)) out.push(["old:" + oid, "من مكتبتك — " + SHAPES_LIB[oid].name]); }); return out.filter(([id]) => id === cur || id.indexOf("old:") === 0 || !libHidden("rpx:" + id)); }
   return out;
 }
 function rpxChartHtml(sid, its, id) {
@@ -19504,8 +19511,8 @@ function renderShapesLibraryPage() {
     ${topBarHtml({ title: "تصميم اللوحات والتقارير", subtitle: "لوحة المعلومات، وأقسام التقرير، والرسوم والجداول، ومكتبة الأشكال — كل شيء في تبويب.", right: "" })}
     ${tabs}
     ${S.isAdmin ? syncBannerHtml() : ""}
-    <div data-dz="dash" style="${sh("dash")}">${S.isAdmin ? dashSettingsCardHtml() : ""}</div>
-    <div data-dz="rset" style="${sh("rset")}">${S.isAdmin ? rsetHead("١", "شكل العرض لكل قسم", "شكل واحد لكل قسم، ويطلع نفسه في كل التقارير: تقرير الوحدة والتقرير النهائي.") + rpxCardHtml() + rsetHead("٢", "الأقسام وترتيبها في كل تقرير", "اختاري التقرير، ثم أظهري أو أخفي كل قسم ورتّبيه بالأسهم.") + rmChaptersLibHtml() + rptLevelLibHtml() + rsetHead("٣", "من يدخل في التقرير النهائي", "الأقسام الإدارية والوحدات اللي تدخل بياناتها في التقرير الإداري النهائي.") + rsetExclHtml() : ""}</div>
+    <div data-dz="dash" style="${sh("dash")}">${S.isAdmin && cur === "dash" ? dashSettingsCardHtml() : ""}</div>
+    <div data-dz="rset" style="${sh("rset")}">${S.isAdmin && cur === "rset" ? rsetHead("١", "شكل العرض لكل قسم", "شكل واحد لكل قسم، ويطلع نفسه في كل التقارير: تقرير الوحدة والتقرير النهائي.") + rpxCardHtml() + rsetHead("٢", "الأقسام وترتيبها في كل تقرير", "اختاري التقرير، ثم أظهري أو أخفي كل قسم ورتّبيه بالأسهم.") + rmChaptersLibHtml() + rptLevelLibHtml() + rsetHead("٣", "من يدخل في التقرير النهائي", "الأقسام الإدارية والوحدات اللي تدخل بياناتها في التقرير الإداري النهائي.") + rsetExclHtml() : ""}</div>
     <div data-dz="lib" style="${sh("lib")}"><div class="card" style="padding:12px 14px;"><div style="font-weight:800;font-size:14px;">🗂️ مكتبة الأشكال</div><div class="rm-hint" style="margin:6px 0;">تختارين منها ما تبقينه وما تخفينه من الرسوم والجداول، وتشاهدينها ببيانات كل قسم.</div><button type="button" class="pill-btn" data-action="lib-open">فتح «مكتبة رسوم التقارير» ←</button></div></div>
   </div></div>`;
 }
@@ -20235,6 +20242,7 @@ function rptJourneyParts(report) {
     anHtml: hasAn ? ((anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim()) ? anTxt : "") + (cmp.length ? `<div class="rpt-pc-s">المقارنة بالفترة السابقة</div>${rptSchemaItemsHtml("analysis", cmp)}` : "") : "", evBody };
 }
 function rptEvMerge(list) {
+  if (evMode()) { const h = (list || []).filter((x) => x && x.html).map((x) => (list.length > 1 ? `<div class="rpt-subheading">${esc(x.name || "")}</div>` : "") + x.html).join(""); if (h) return h; }
   const bk = [[], [], [], []];
   list.forEach((x) => { const r = document.createElement("div"); r.innerHTML = x.html || ""; r.querySelectorAll(".rg-eg").forEach((cd) => { const n = ((cd.querySelector(".rg-eg-n") || {}).textContent || "").trim(), k = n === "عام" ? 3 : /^ع/.test(n) ? 2 : /^م/.test(n) ? 1 : 0, t = cd.querySelector(".rg-eg-t"); if (t && x.name) { const tg = document.createElement("span"); tg.className = "agg-un"; tg.textContent = x.name; t.insertBefore(tg, t.firstChild); } bk[k].push(cd.outerHTML); }); });
   return bk.some((l) => l.length) ? `<div class="rg-scope">${bk.map((l) => l.join("")).join("")}</div>` : "";
@@ -22224,7 +22232,7 @@ function attachClickListener() {
         S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); break;
       }
       case "dz-tab": {
-        S.ui.dzTab = ds.tab;
+        S.ui.dzTab = ds.tab; render(); break;
         document.querySelectorAll("[data-dz]").forEach((el) => { el.style.display = el.getAttribute("data-dz") === ds.tab ? "" : "none"; });
         document.querySelectorAll("[data-dz-btn]").forEach((b) => { b.classList.toggle("on", b.getAttribute("data-dz-btn") === ds.tab); });
         break;
