@@ -4978,13 +4978,25 @@ function indPopPlace() {
   document.querySelectorAll(".ic-pop[data-for]").forEach((pop) => {
     const k = pop.getAttribute("data-for"); let t = null;
     document.querySelectorAll('[data-action="ind-open"]').forEach((el) => { if (!t && el.getAttribute("data-k") === k) t = el; });
-    pop.style.cssText = "zoom:.82;margin:8px 0 12px;border:1.5px solid #6b2337;border-radius:16px;box-shadow:0 8px 22px #6b233722;";
-    if (!t) return;
-    let anchor = t, inGrid = false;
-    if (t.closest("svg")) anchor = t.closest("svg").parentElement || t;
-    else { const par = t.parentElement; if (par && getComputedStyle(par).display === "grid") inGrid = true; else if (par && !/ic-jw|ic-mw/.test(par.className || "")) anchor = par; }
-    if (inGrid) pop.style.gridColumn = "1 / -1";
-    anchor.insertAdjacentElement("afterend", pop);
+    pop.style.cssText = "position:relative;width:100%;margin:14px 0;border:1.5px solid #6b2337;border-radius:16px;box-shadow:0 10px 28px #6b233733;background:#fff;";
+    if (!t || !appEl) return;
+    let box;
+    if (t.closest("svg")) box = t.closest("svg").parentElement || t;
+    else if (t.parentElement && t.parentElement.classList.contains("ic-jgrid")) box = t.parentElement;
+    else box = (t.parentElement && t.parentElement.parentElement) || t.parentElement || t;
+    if (getComputedStyle(appEl).position === "static") appEl.style.position = "relative";
+    appEl.appendChild(pop);
+    const ar = appEl.getBoundingClientRect(), tr = t.getBoundingClientRect(), br = box.getBoundingClientRect();
+    const left = br.left - ar.left, w = br.width, top = tr.bottom - ar.top + 12;
+    pop.style.cssText = `position:absolute;z-index:60;left:${left}px;top:${top}px;width:${w}px;margin:0;border:1.5px solid #6b2337;border-radius:16px;box-shadow:0 12px 32px #6b233740;background:#fff;`;
+    const inner = pop.firstElementChild; if (inner) inner.style.zoom = ".85";
+    let x = tr.left + tr.width / 2 - br.left; x = Math.max(20, Math.min(w - 20, x));
+    const cv = document.createElement("i");
+    cv.style.cssText = `position:absolute;top:-9px;left:${x - 8}px;width:16px;height:16px;background:#fff;border-top:1.5px solid #6b2337;border-left:1.5px solid #6b2337;transform:rotate(45deg);`;
+    pop.appendChild(cv);
+    if (!S.ui._popOut) { S.ui._popOut = 1; document.addEventListener("click", (e) => {
+      if (!S.ui.indOpen) return; if (e.target.closest(".ic-pop") || e.target.closest('[data-action="ind-open"]')) return;
+      S.ui.indOpen = ""; render(); }, true); }
   });
 }
 function indCardHtml(it, kind) {
