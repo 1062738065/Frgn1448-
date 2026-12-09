@@ -3877,7 +3877,7 @@ const SD_CSS14 = `<style id="sd-css14">
 .sd-ms .rw{display:flex;position:relative}.sd-ms .rw:before{content:"";position:absolute;right:10%;left:10%;top:21px;height:3px;background:#f0e1e6;border-radius:3px}
 .sd-ms .s{flex:1;text-align:center;position:relative}.sd-ms .s i{display:flex;width:44px;height:44px;border-radius:50%;margin:0 auto 8px;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:16px;background:#fff;border:3px solid #e3c8d0;color:#a08a92}
 .sd-ms .s.on i{background:linear-gradient(135deg,#6b2337,#a3405e);border-color:#fff;color:#fff;box-shadow:0 0 0 3px #e9ccd5,0 8px 16px #6b233745}
-.sd-ms .rw0{display:flex;gap:6px;align-items:flex-end;margin-bottom:12px}.sd-ms .bx{flex:1;min-width:0;background:#fbf3f5;border:1px solid #ecd6dd;border-radius:10px;padding:6px 7px;font-size:10.5px;color:#2b1f24;line-height:1.5;position:relative;text-align:right}.sd-ms .bx:after{content:"";position:absolute;bottom:-6px;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#ecd6dd;border-bottom:0}.sd-ms .bx div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sd-ms .bx em{font-style:normal;color:#a08a92}
+.sd-ms .rw0{display:flex;gap:6px;align-items:flex-end;margin-bottom:12px}.sd-ms .bx{flex:1;min-width:0;background:#fbf3f5;border:1px solid #ecd6dd;border-radius:10px;padding:6px 7px;font-size:10.5px;color:#2b1f24;line-height:1.5;position:relative;text-align:right}.sd-ms .bx:after{content:"";position:absolute;bottom:-6px;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#ecd6dd;border-bottom:0}.sd-ms .bx div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sd-ms .bx em{font-style:normal;color:#a08a92}.sd-ms .sdx{flex:1;min-width:0;position:relative;display:flex}.sd-ms .sdx>summary{list-style:none;cursor:pointer;width:100%}.sd-ms .sdx>summary::-webkit-details-marker{display:none}.sd-ms .sdx[open]>summary{border-color:#6b2337;background:#fff}.sd-ms .sxp{position:absolute;z-index:60;top:calc(100% + 12px);left:50%;transform:translateX(-50%);width:270px;max-width:80vw;max-height:320px;overflow:auto;background:#fff;border:1.5px solid #6b2337;border-radius:14px;box-shadow:0 12px 30px #6b233740;padding:10px 12px;text-align:right}.sd-ms .sdx.r .sxp{left:auto;right:0;transform:none}.sd-ms .sdx.l .sxp{left:0;transform:none}.sd-ms .sxp h5{margin:0 0 6px;font-size:12.5px;color:#6b2337}.sd-ms .sxp .w{padding:6px 0;border-top:1px solid #f1e3e7;font-size:12px;line-height:1.55}.sd-ms .sxp .w b{display:block;color:#2b1f24;font-weight:700}.sd-ms .sxp .w span{display:block;color:#5d4a52}.sd-ms .sxp .w small{color:#a08a92}
 .sd-ms .s b{display:block;font-size:12px;color:#6b2337}.sd-ms .s small{display:block;font-size:10.5px;color:#a08a92;margin-top:2px}
 .sd-t3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.sd-t3 .c{border-radius:22px;background:#fff;border:1px solid #f1e3e8;padding:16px 14px;text-align:center;box-shadow:0 8px 22px #6b233710}
 .sd-t3 .c .d{width:58px;height:58px;border-radius:50%;margin:0 auto 10px;background:#fbf4f6;border:2px solid #e9ccd5;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#6b2337}.sd-t3 .c .d b{font-size:20px;line-height:1}.sd-t3 .c .d small{font-size:10px}
@@ -3889,7 +3889,7 @@ const SD_CSS14 = `<style id="sd-css14">
 </style>`;
 Object.assign(SD_DESIGNS, {
   kpis: ["ملخص بأرقام", (its) => { const s = sdSorted(its), f = s[0], ms = new Set(its.map((x) => x.month)).size, us = new Set(its.map((x) => x.unit || x.owner)).size; return `<div class="sd-kp"><div class="k a"><b>${its.length}</b><span>عملًا مخططًا</span></div><div class="k"><b>${ms}</b><span>أشهر</span><small>${us} جهة</small></div><div class="k"><b>${f ? (sdDay(f.date) || "•") : "—"}</b><span>${f ? esc(f.month || "") : ""}</span><small>${f ? esc(f.t) : ""}</small></div></div>`; }],
-  steps: ["مراحل الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); return `<div class="sd-ms"><div class="rw0">${ks.map((k) => { const l = m[k].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)); return `<div class="bx">${l.slice(0, 2).map((it) => `<div title="${esc(it.t)}">• ${esc(it.t)}</div>`).join("")}${l.length > 2 ? `<em>+${l.length - 2} أخرى</em>` : ""}</div>`; }).join("")}</div><div class="rw">${ks.map((k) => `<div class="s on"><i>${m[k].length}</i><b>${esc(k)}</b><small>${m[k].length === 1 ? "عمل" : "أعمال"}</small></div>`).join("")}</div></div>`; }],
+  steps: ["مراحل الأشهر", (its) => { const m = sdMonths(its), ks = Object.keys(m).sort((a, b) => { return sdMCmp(a, b); }); return `<div class="sd-ms"><div class="rw0">${ks.map((k, ki) => { const l = m[k].slice().sort((a, b) => sdDay(a.date) - sdDay(b.date)); return `<details class="sdx${ki === 0 ? " r" : ki === ks.length - 1 ? " l" : ""}"><summary class="bx">${l.slice(0, 2).map((it) => `<div>• ${esc(it.t)}</div>`).join("")}${l.length > 2 ? `<em>+${l.length - 2} أخرى</em>` : ""}</summary><div class="sxp"><h5>${esc(k === "—" ? "بلا موعد" : k)} · ${l.length} ${l.length === 1 ? "عمل" : "أعمال"}</h5>${l.map((it) => `<div class="w"><b>${esc(it.t)}</b>${it.sub ? `<span>${esc(it.sub)}</span>` : ""}<small>${esc([(it.unit || it.owner || ""), [sdDay(it.date) || "", it.month || ""].filter(Boolean).join(" ")].filter(Boolean).join(" · ") || "بلا موعد")}</small></div>`).join("")}</div></details>`; }).join("")}</div><div class="rw">${ks.map((k) => `<div class="s on"><i>${m[k].length}</i><b>${esc(k)}</b><small>${m[k].length === 1 ? "عمل" : "أعمال"}</small></div>`).join("")}</div></div>`; }],
   top3: ["أقرب ٣ أعمال", (its) => { const s = sdSorted(its); return `<div class="sd-t3">${s.map((it) => `<div class="c"><details class="pp"><summary class="d"><b>${sdDay(it.date) || "•"}</b><small>${esc(it.month || "بلا موعد")}</small></summary><div class="pop"><b>${esc(it.t)}</b>${it.sub ? `<div>${esc(it.sub)}</div>` : ""}${(it.unit || it.owner) ? `<div class="o">${esc(it.unit || it.owner)}</div>` : ""}<div class="o">${esc([sdDay(it.date) || "", it.month || ""].filter(Boolean).join(" ") || "بلا موعد")}</div></div></details><div class="n">${esc(it.t)}</div><div class="u">${esc(it.unit || it.owner || "")}</div></div>`).join("")}</div>`; }],
 });
 
@@ -4978,21 +4978,21 @@ function indPopPlace() {
   document.querySelectorAll(".ic-pop[data-for]").forEach((pop) => {
     const k = pop.getAttribute("data-for"); let t = null;
     document.querySelectorAll('[data-action="ind-open"]').forEach((el) => { if (!t && el.getAttribute("data-k") === k) t = el; });
-    pop.style.cssText = "position:relative;width:100%;margin:14px 0;border:1.5px solid #6b2337;border-radius:16px;box-shadow:0 10px 28px #6b233733;background:#fff;";
+    pop.style.cssText = "position:relative;width:100%;margin:14px 0;";
     if (!t || !appEl) return;
-    let box;
-    if (t.closest("svg")) box = t.closest("svg").parentElement || t;
-    else if (t.parentElement && t.parentElement.classList.contains("ic-jgrid")) box = t.parentElement;
-    else box = (t.parentElement && t.parentElement.parentElement) || t.parentElement || t;
+    const box = t.closest(".ic-jgrid,.ic-mw,.ic-cmp,.ic-jw") || (t.closest("svg") && t.closest("svg").parentElement) || (t.parentElement && t.parentElement.parentElement) || t;
     if (getComputedStyle(appEl).position === "static") appEl.style.position = "relative";
     appEl.appendChild(pop);
     const ar = appEl.getBoundingClientRect(), tr = t.getBoundingClientRect(), br = box.getBoundingClientRect();
-    const left = br.left - ar.left, w = br.width, top = tr.bottom - ar.top + 12;
-    pop.style.cssText = `position:absolute;z-index:60;left:${left}px;top:${top}px;width:${w}px;margin:0;border:1.5px solid #6b2337;border-radius:16px;box-shadow:0 12px 32px #6b233740;background:#fff;`;
-    const inner = pop.firstElementChild; if (inner) inner.style.zoom = ".85";
-    let x = tr.left + tr.width / 2 - br.left; x = Math.max(20, Math.min(w - 20, x));
+    const w = Math.min(br.width, 560), tc = tr.left + tr.width / 2;
+    let lx = tc - w / 2; lx = Math.max(br.left, Math.min(br.right - w, lx));
+    const top = tr.bottom - ar.top + 12;
+    pop.style.cssText = `position:absolute;z-index:60;left:${lx - ar.left}px;top:${top}px;width:${w}px;margin:0;border-radius:16px;box-shadow:0 12px 32px #6b233733;`;
+    const inner = pop.firstElementChild; let bc = "#ecd6dd", bg = "#fff";
+    if (inner) { inner.style.zoom = ".78"; inner.style.margin = "0"; try { const cs = getComputedStyle(inner); if (cs.borderTopWidth !== "0px") bc = cs.borderTopColor; if (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)") bg = cs.backgroundColor; } catch (e) {} }
+    let x = tc - lx; x = Math.max(20, Math.min(w - 20, x));
     const cv = document.createElement("i");
-    cv.style.cssText = `position:absolute;top:-9px;left:${x - 8}px;width:16px;height:16px;background:#fff;border-top:1.5px solid #6b2337;border-left:1.5px solid #6b2337;transform:rotate(45deg);`;
+    cv.style.cssText = `position:absolute;z-index:2;top:-7px;left:${x - 7}px;width:14px;height:14px;background:${bg};border-top:1px solid ${bc};border-left:1px solid ${bc};transform:rotate(45deg);`;
     pop.appendChild(cv);
     if (!S.ui._popOut) { S.ui._popOut = 1; document.addEventListener("click", (e) => {
       if (!S.ui.indOpen) return; if (e.target.closest(".ic-pop") || e.target.closest('[data-action="ind-open"]')) return;
@@ -23907,3 +23907,5 @@ function boot() {
 
 document.addEventListener("click", (e) => { try { if (S.ui && S.ui.sdOpen && !(e.target.closest && e.target.closest(".sd-hd"))) { S.ui.sdOpen = null; render(); } } catch (x) {} });
 document.addEventListener("DOMContentLoaded", boot);
+
+document.addEventListener("click", (e) => { document.querySelectorAll("details.sdx[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }); }, true);
