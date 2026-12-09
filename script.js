@@ -5812,6 +5812,7 @@ function chartsSummaryPages(pagesHtml, title) {
   } catch (e) { return []; }
 }
 function tvApply(html, id, mode) {
+  if (!/^gi:/.test(String(id || "")) && /class="gix"/.test(String(html || ""))) return html;
   if (!mode || mode === "table" || !/<table/.test(html)) return html;
   if (/^shape:/.test(mode)) {
     const sid = mode.slice(6);
@@ -10417,12 +10418,12 @@ function aggUnitStylePages0(data) {
     if (c.group && secs.some((x) => rpxOn(x))) { try { const gh = rpxGroupHtml(c, rptChapterTitle(c, us), ents, ents.length > 1, (e, run) => rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: e.unit.id }, run)); if (gh) { out.push(gh); return; } } catch (e) {} }
     if (secs.length === 1 && !c.group && RPX_SEC_IDS.indexOf(secs[0]) !== -1 && RPX_KEEP.indexOf(secs[0]) === -1 && rpxOn(secs[0])) { try { const h0 = execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), ""), h1 = rpxApplyChapter(h0, secs, ents); if (h1 !== h0) { out.push(h1); return; } } catch (e) {} }
     if (c.key === "kpi" && !c.group) {
-      const kb = indOnePageBody(ents);
+      const kb = giKpiEnts(ents);
       if (kb) { const h = rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: ents[0].unit.id }, () => reportChapterHtml(rptIcon(c.icon), rptChapterTitle(c, us), secs, ents[0].report, "")); const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (b) { b.innerHTML = kb; out.push(root.innerHTML); } }
       return;
     }
     if (c.key === "goals" && !c.group) {
-      const gb = aggGoalsOnePageBody(ents);
+      const gb = giGoalsEnts(ents);
       if (gb) { const h = rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: ents[0].unit.id }, () => reportChapterHtml(rptIcon(c.icon), rptChapterTitle(c, us), secs, ents[0].report, "")); const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (b) { b.innerHTML = gb; out.push(root.innerHTML); } }
       return;
     }
@@ -20453,17 +20454,38 @@ function giIndCmpHtml(list) {
   const body = srt(old).concat(srt(nw)).map((r) => { const o = r.x.row; return [esc(o.name) + (r.pv ? "" : " " + giPill("مستحدث", "#2c4f8a"))].concat(multi ? [E(r.x.unitName)] : [], [r.pv ? E(r.pv.value) + `<div style="font-size:10px;color:#8a7279">${esc(r.pv.label)}</div>` : "—", E(r.a), chg(r), E(r.t), giPill(r.st.label, r.st.color), E(o.deviationReason), E(o.causeType), E(o.correctiveAction), E(o.responsiblePerson), E(o.closureDate), E(o.requiredSupport)]); });
   return `<div class="gix">${tiles}${hint}${c1}${c2}${reportTable(H, body)}</div>`;
 }
+/* b446: أشكال المكتبة كخيار للأهداف والمؤشرات + تطبيق الاختيار في التقرير النهائي (تنسيق الوحدة) */
+function giShapeOf(sec) { try { const v = String(((rpxCfg()[sec] || {}).table) || ""); return /^shape:/.test(v) && SHAPES_LIB[v.slice(6)] ? v : ""; } catch (e) { return ""; } }
+function giApply(sec, html) { if (!html) return html; const sh = giShapeOf(sec); let h = html; if (sh) { try { h = tvApply(html, "gi:" + sec, sh); } catch (e) { h = html; } } return /class="gix"/.test(h) ? h : `<div class="gix">${h}</div>`; }
+function giKpiEnts(ents) {
+  const m = ((rpxCfg().kpi || {}).chart) || "", list = [];
+  (ents || []).forEach(({ unit, report }) => ((report.sections?.kpi?.data?.indicators) || []).filter((r) => r && r.name).forEach((row) => list.push({ row, unitName: unit ? unit.name : "", unitId: unit ? unit.id : report.unitId, report })));
+  let h = ""; if (m === "gi-cmp") h = giIndCmpHtml(list); else if (m === "gi-cols") h = giIndHtml(list);
+  if (!h) h = indOnePageBody(ents);
+  return h && (m || giShapeOf("kpi")) ? giApply("kpi", h) : h;
+}
+function giGoalsEnts(ents) {
+  const m = ((rpxCfg().goals || {}).chart) || ""; let h = m === "gi-cols" ? giGoalsHtml(ents) : "";
+  if (!h) h = aggGoalsOnePageBody(ents);
+  return h && (m || giShapeOf("goals")) ? giApply("goals", h) : h;
+}
+function giShapeSelHtml(sec) {
+  const cur = ((rpxCfg()[sec] || {}).table) || "";
+  const grp = (SHP_CATS || []).map(([cid, cn]) => { const l = Object.entries(SHAPES_LIB).filter(([k, v]) => v && v.cat === cid && !v.live && !libHidden("shape:" + k)); return l.length ? `<optgroup label="${esc(cn)}">${l.map(([k, v]) => `<option value="shape:${esc(k)}"${cur === "shape:" + k ? " selected" : ""}>${esc(v.name)}</option>`).join("")}</optgroup>` : ""; }).join("");
+  return `<label style="display:block;margin-top:8px;font-size:12.5px;font-weight:700">شكل الجدول من المكتبة (اختياري)<select class="input" data-rpx-sel="table" data-sec="${sec}" style="width:100%;margin-top:3px;min-height:34px"><option value="">— الجدول كما هو —</option>${grp}</select></label>`;
+}
 function giPickHtml() {
-  const b = (sec, t) => { const cur = (rpxCfg()[sec] || {}).chart || ""; return `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>${t} (كل التقارير)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"]].concat(sec === "kpi" ? [["gi-cmp", "مقارنة داخل السنة: السابقة والحالية والمستحدث"]] : []).map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="${sec}" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div></div>`; };
+  const b = (sec, t) => { const cur = (rpxCfg()[sec] || {}).chart || ""; return `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><b>${t} (كل التقارير)</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"]].concat(sec === "kpi" ? [["gi-cmp", "مقارنة داخل السنة: السابقة والحالية والمستحدث"]] : []).map(([v, l]) => `<button type="button" class="pill-btn ${cur === v ? "pill-primary" : "pill-ghost"}" data-action="rpx-pick" data-sec="${sec}" data-kind="chart" data-id="${v}">${l}</button>`).join("")}</div>${giShapeSelHtml(sec)}</div>`; };
   return b("goals", "تنسيق الأهداف والمستهدفات") + b("kpi", "تنسيق مؤشرات الأداء");
 }
 function sectionBodyOnly(section, saved, report) {
   const d = routeViewerData(section.id, (saved && saved.data) || {});
   try {
     const unit0 = (S.units || []).find((u) => u.id === report.unitId) || { id: report.unitId, name: "" };
-    if (section.id === "goals" && giOn("goals")) { const h = giGoalsHtml([{ unit: unit0, report }]); if (h) return h; }
-    if (section.id === "kpi" && ((rpxCfg().kpi || {}).chart) === "gi-cmp") { const h = giIndCmpHtml((d.indicators || []).map((row) => ({ row, unitName: unit0.name, unitId: unit0.id, report }))); if (h) return h; }
-    if (section.id === "kpi" && giOn("kpi")) { const h = giIndHtml((d.indicators || []).map((row) => ({ row, unitName: unit0.name, unitId: unit0.id, report }))); if (h) return h; }
+    if (!report.__giRaw && (section.id === "goals" || section.id === "kpi") && !(section.id === "goals" ? giOn("goals") : ((rpxCfg().kpi || {}).chart)) && giShapeOf(section.id)) { const h0 = sectionBodyOnly(section, saved, Object.assign(Object.create(report), { __giRaw: 1 })); return giApply(section.id, h0); }
+    if (section.id === "goals" && giOn("goals")) { const h = giGoalsHtml([{ unit: unit0, report }]); if (h) return giApply("goals", h); }
+    if (section.id === "kpi" && ((rpxCfg().kpi || {}).chart) === "gi-cmp") { const h = giIndCmpHtml((d.indicators || []).map((row) => ({ row, unitName: unit0.name, unitId: unit0.id, report }))); if (h) return giApply("kpi", h); }
+    if (section.id === "kpi" && giOn("kpi")) { const h = giIndHtml((d.indicators || []).map((row) => ({ row, unitName: unit0.name, unitId: unit0.id, report }))); if (h) return giApply("kpi", h); }
   } catch (e) { console.error(e); }
   let body = "";
 
@@ -20717,7 +20739,7 @@ function reportSummaryHtml(report, title, basicHtml, ctx) {
    فقط ننظمها ضمن هيكل التقرير الرسمي المطلوب). */
 const RPT_CH_SUB = { basic: "بيانات التقرير وجهة الإعداد", goals: "ما تسعى الوحدة لتحقيقه خلال الفترة", kpi: "قياس الأداء مقابل المستهدف", programs: "ما تم تنفيذه خلال الفترة", tools: "الأدوات المستخدمة في القياس", analysis: "قراءة النتائج وما وراءها", strengths: "ما تميّز به الأداء", challenges: "ما واجه العمل وأثره", improvement: "ما يمكن تطويره", initiatives: "مبادرات وممارسات نوعية", impact: "الأثر المتحقق وقصص النجاح", recommendations: "ما نوصي به للفترة القادمة", nextplan: "توجّهات الفترة القادمة", evidence: "الشواهد المؤيدة للتقرير", review: "المراجعة والاعتماد", summary: "نظرة عامة على أداء الفترة", approval: "الخلاصة والاعتماد" };
 function rptChSubHtml(key) { return RPT_CH_SUB[key] ? `<div class="rpt-chapter-sub">${esc(RPT_CH_SUB[key])}</div>` : ""; }
-function rvApply(html, s, key) { const m = ((s && s.secView) || {})[key]; return m && /^(table|chart|nums)$/.test(m) ? String(html).replace('<section class="rpt-chapter', '<section data-rv="' + m + '" class="rpt-chapter') : html; }
+function rvApply(html, s, key) { if (/class="gix"/.test(String(html || ""))) return html; const m = ((s && s.secView) || {})[key]; return m && /^(table|chart|nums)$/.test(m) ? String(html).replace('<section class="rpt-chapter', '<section data-rv="' + m + '" class="rpt-chapter') : html; }
 function reportChapterHtml(iconFn, title, sectionIds, report, extraTop) {
   const sections = sectionIds.map((sid) => SECTIONS.find((x) => x.id === sid)).filter(Boolean);
   const showSubheadings = sections.length > 1;
