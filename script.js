@@ -4384,13 +4384,110 @@ function rcHtml(its, id) {
   return "";
 }
 /* b447: تسريع — نتيجة «هل يصلح شكل المكتبة لبيانات القسم» تُحفظ بدل رسم كل شكل في كل مرة */
+/* b448: أشكال جديدة لنقاط القوة وفرص التحسين والمبادرات والأثر — «صفحة مجمّعة» و«تحليل: خلاصة ومقارنات» */
+const XS_SECS = ["strengths", "improvement", "initiatives", "impact"];
+const XS_SHAPES = [["xs-page", "جديد — صفحة مجمّعة (رسم رئيسي + بطاقات بكل الحقول)"], ["xs-ins", "جديد — تحليل: خلاصة ومقارنة بالفترة السابقة وبين الوحدات"], ["xs-both", "جديد — التحليل ثم الصفحة المجمّعة"]];
+function xsPrev(sid, its) {
+  try {
+    const sc = SECTION_FIELD_SCHEMAS[sid]; if (!sc) return null; let found = false; const out = [];
+    const seen = new Set();
+    (its._ents || []).forEach((e) => { if (!e || !e.unit || !e.report || seen.has(e.unit.id)) return; seen.add(e.unit.id);
+      let cur; try { cur = reportTermInfo(e.report).ord; } catch (x) { return; } let best = null, bo = -1;
+      ensureUnitReportsLoaded(e.unit.id).forEach((r) => { if (!r || r.id === e.report.id || !BASELINE_DONE_STATUSES.includes(r.status)) return; let o; try { o = reportTermInfo(r).ord; } catch (x) { return; } if (o < cur && o > bo) { bo = o; best = r; } });
+      if (best) { found = true; const arr = (((best.sections || {})[sid] || {}).data || {})[sc.arrayKey]; if (Array.isArray(arr)) arr.filter((x) => x && typeof x === "object" && rptHasValue(x)).forEach((x) => out.push(x)); } });
+    return found ? out : null;
+  } catch (e) { return null; }
+}
+function xsHtml(sid, its, id) {
+  if (!its.length || XS_SECS.indexOf(sid) < 0) return "";
+  if (id === "xs-both") return xsHtml(sid, its, "xs-ins") + '<div style="height:14px"></div>' + xsHtml(sid, its, "xs-page");
+  const A = (n) => arabicDigits(n), E = rpxH, M = "var(--rpt-burgundy,#6b2337)", L = (q) => `color-mix(in srgb,${M} ${q}%,#fff)`;
+  const R = (it) => it._raw || {}, V = (it, k) => String(R(it)[k] == null ? "" : R(it)[k]).trim(), N = (v) => { const n = Number(String(v || "").replace(/[^0-9.]/g, "")); return isFinite(n) ? n : 0; };
+  const units = Array.from(new Set(its.map((i) => i.unit).filter(Boolean))), multi = units.length > 1;
+  const PAL = ["#a85a70", "#c9a45c", "#8fbfa5", "#8fb4d6", "#b79bd0", "#d9a07a", "#9aa5b1", "#c98fa0"];
+  const dist = (f) => { const m = new Map(); its.forEach((it) => { const k = f(it) || "غير محدد"; m.set(k, (m.get(k) || 0) + 1); }); return Array.from(m.entries()).sort((a, b) => b[1] - a[1]); };
+  const pill = (t, bg, c) => `<span style="display:inline-block;border-radius:99px;padding:1px 8px;font-size:11px;margin:1px;white-space:nowrap;background:${bg};color:${c}">${E(t)}</span>`;
+  const lb = (t) => `<span style="color:#8a7279;font-size:11px">${E(t)}</span>`;
+  const box = (t, v, bg) => v ? `<div style="flex:1 1 120px;min-width:0;background:${bg || L(5)};border-radius:7px;padding:5px 7px;font-size:11.5px;line-height:1.6">${lb(t)}<br>${E(v)}</div>` : "";
+  const card = (head, meta, chips, boxes, extra) => `<div style="border:1px solid ${L(14)};border-radius:10px;padding:8px 10px;margin-top:6px;break-inside:avoid"><div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><b style="font-size:13px">${E(head)}</b><span>${chips}</span></div>${meta ? `<div>${lb(meta)}</div>` : ""}${boxes ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px">${boxes}</div>` : ""}${extra || ""}</div>`;
+  const links = (it) => { const r = R(it), ks = Object.keys(r).filter((k) => /^(related|linked)/i.test(k) && typeof r[k] === "string" && r[k].trim()); return ks.length ? `<div style="margin-top:4px">${ks.map((k) => `<span style="display:inline-block;border:1px dashed ${L(45)};border-radius:99px;padding:1px 8px;font-size:11px;color:${M};margin:1px">↔ ${E(r[k])}</span>`).join("")}</div>` : ""; };
+  const legendBars = (arr, unit) => { const mx = Math.max(1, ...arr.map((x) => x[1])); return `<div style="display:grid;grid-template-columns:minmax(70px,auto) 1fr 34px;gap:4px 8px;align-items:center;font-size:11.5px">${arr.map(([k, v], i) => `<span>${E(k)}</span><div style="height:9px;border-radius:5px;background:${L(8)}"><i style="display:block;height:100%;width:${Math.round(v / mx * 100)}%;border-radius:5px;background:${PAL[i % PAL.length]}"></i></div><b style="font-size:11.5px">${A(v)}${unit || ""}</b>`).join("")}</div>`; };
+  const donut = (arr, center, sub) => { const tot = arr.reduce((a, x) => a + x[1], 0) || 1; let acc = 0; const segs = arr.map(([, v], i) => { const a0 = acc / tot * 100; acc += v; return `${PAL[i % PAL.length]} ${a0}% ${acc / tot * 100}%`; }).join(","); return `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="width:104px;height:104px;flex:none;border-radius:50%;background:conic-gradient(${segs});display:flex;align-items:center;justify-content:center"><div style="width:66px;height:66px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2"><b style="font-size:19px;color:${M}">${E(center)}</b>${lb(sub)}</div></div><div style="flex:1;min-width:150px">${legendBars(arr)}</div></div>`; };
+  const prev = xsPrev(sid, its), arrow = (cur, pv) => pv == null ? "" : cur === pv ? `<i style="font-style:normal;font-size:10.5px;color:#8a7279">= السابقة</i>` : `<i style="font-style:normal;font-size:10.5px;color:${cur > pv ? "#2f6b3f" : "#a33"}">${cur > pv ? "↑" : "↓"} ${A(Math.abs(cur - pv))} عن السابقة</i>`;
+  const tile = (v, l, ar) => `<div style="background:${L(7)};border-radius:9px;padding:6px 4px;text-align:center"><b style="display:block;font-size:17px;color:${M};line-height:1.3">${E(v)}</b><span style="font-size:11px;color:#7d6a71">${E(l)}</span>${ar ? `<div>${ar}</div>` : ""}</div>`;
+  const tiles = (arr) => `<div style="display:grid;grid-template-columns:repeat(${arr.length},minmax(0,1fr));gap:6px;margin-bottom:10px">${arr.join("")}</div>`;
+  const ins = (h) => `<div style="background:${M};color:#fff;border-radius:10px;padding:8px 12px;font-size:12.5px;line-height:1.9;margin-bottom:10px">${h}</div>`;
+  const hb = (t) => `<b style="color:#f3d79b">${E(t)}</b>`;
+  const ttl = (t) => `<div style="font-weight:800;font-size:12.5px;color:${M};margin:10px 0 5px">${E(t)}</div>`;
+  const heat = (cols, val) => { if (!cols.length) return ""; let mx = 1; const rows = units.map((u) => cols.map((c) => { const v = val(u, c); mx = Math.max(mx, v); return v; })); return `<div style="overflow-x:auto"><table style="width:100%;border-collapse:separate;border-spacing:2px;font-size:11px;text-align:center"><tr><th></th>${cols.map((c) => `<th style="font-weight:600;color:#8a7279">${E(c)}</th>`).join("")}</tr>${units.map((u, i) => `<tr><td style="text-align:right;white-space:nowrap">${E(u)}</td>${rows[i].map((v) => `<td style="border-radius:4px;padding:3px 0;background:${v ? L(15 + Math.round(v / mx * 55)) : "#faf6f7"};color:${v / mx > 0.6 ? "#fff" : "#3a2a30"}">${A(v)}</td>`).join("")}</tr>`).join("")}</table></div>`; };
+  const uMeta = (it, more) => [multi ? it.unit : "", more].filter(Boolean).join(" · ");
+  const n = its.length, pn = prev ? prev.length : null;
+
+  if (sid === "strengths") {
+    const areas = dist((it) => V(it, "area")), cont = its.filter((it) => V(it, "continuity") === "مستمرة").length, tr = its.filter((it) => V(it, "transferable") === "نعم").length;
+    const byName = new Map(); its.forEach((it) => { const k = it.t; const o = byName.get(k) || new Set(); o.add(it.unit); byName.set(k, o); });
+    const rep = Array.from(byName.entries()).map(([k, u]) => [k, u.size]).sort((a, b) => b[1] - a[1]);
+    if (id === "xs-ins") {
+      const top = rep[0], ua = units.length;
+      return ins(`${top && top[1] > 1 ? `أبرز قوة مشتركة ${hb(top[0])} في ${hb(A(top[1]) + " وحدات")}. ` : ""}${hb(A(tr) + " من " + A(n))} نقاط قابلة للنقل لوحدات أخرى، و${hb(A(cont))} مستمرة. أكثر مجال: ${hb(areas[0][0])}.`) +
+        tiles([tile(A(n), "نقطة قوة", arrow(n, pn)), tile(A(cont), "مستمرة"), tile(A(tr), "قابلة للنقل"), tile(A(ua), multi ? "وحدات لها نقاط" : "الوحدة")]) +
+        (multi ? ttl("الوحدات × المجالات") + heat(areas.map((x) => x[0]).slice(0, 7), (u, c) => its.filter((it) => it.unit === u && (V(it, "area") || "غير محدد") === c).length) : ttl("التوزيع حسب المجال") + legendBars(areas)) +
+        (rep.some((x) => x[1] > 1) ? ttl("نقاط القوة المتكررة بين الوحدات") + legendBars(rep.filter((x) => x[1] > 1).slice(0, 8), " وحدات") : "");
+    }
+    return rpxBox(`<div>${donut(areas, A(n), "نقطة قوة")}<div style="margin-top:6px">${pill("مستمرة " + A(cont), "#eef6f0", "#2f6b3f")}${pill("قابلة للنقل " + A(tr), "#eef1fb", "#2c4f8a")}</div></div>`) +
+      its.map((it) => card(it.t, uMeta(it, V(it, "area")), [V(it, "continuity") ? pill(V(it, "continuity"), "#eef6f0", "#2f6b3f") : "", V(it, "transferable") === "نعم" ? pill("تُنقل لوحدات أخرى", "#eef1fb", "#2c4f8a") : "", V(it, "routeTo") ? pill("يُرفع إلى " + V(it, "routeTo"), "#fdf3e3", "#a86b16") : ""].join(""), box("الوصف", V(it, "description")) + box("الدليل", V(it, "evidence")) + box("الأثر", V(it, "impact")) + box("كيف نحافظ عليها", V(it, "maintainHow"), "#eef6f0"), links(it))).join("");
+  }
+  if (sid === "improvement") {
+    const hi = (it) => /عاجلة|عالية/.test(V(it, "priority")), easy = (it) => V(it, "ease") === "سهلة";
+    const q = [["ابدئي بها: عالية وسهلة", its.filter((it) => hi(it) && easy(it)), "#eef6f0", "#2f6b3f"], ["تحتاج خطة: عالية وغير سهلة", its.filter((it) => hi(it) && !easy(it)), "#fdf3e3", "#a86b16"], ["سريعة: أقل أولوية وسهلة", its.filter((it) => !hi(it) && easy(it)), "#f4f1ec", "#6b6560"], ["لاحقًا", its.filter((it) => !hi(it) && !easy(it)), "#f8f5f2", "#8a7279"]];
+    const num = new Map(its.map((it, i) => [it, i + 1])), fields = dist((it) => V(it, "field")), dated = its.filter((it) => V(it, "implementationDate")).sort((a, b) => V(a, "implementationDate").localeCompare(V(b, "implementationDate")));
+    if (id === "xs-ins") {
+      return ins(`${hb(A(q[0][1].length))} فرص عالية الأولوية وسهلة التنفيذ، ابدئي بها${dated[0] ? " (أقربها " + E(V(dated[0], "implementationDate")) + ")" : ""}. أكثر مجال يحتاج تحسين: ${hb(fields[0][0])}.${prev ? ` في الفترة السابقة كانت ${hb(A(pn))} فرص.` : ""}`) +
+        tiles([tile(A(n), "فرصة تحسين", arrow(n, pn)), tile(A(q[0][1].length), "ابدئي بها"), tile(A(dated.length), "لها موعد تنفيذ"), tile(A(its.filter((it) => V(it, "successIndicator")).length), "لها مؤشر نجاح")]) +
+        ttl("الفرص حسب المجال") + legendBars(fields) + (multi ? ttl("الوحدات × الأولوية") + heat(IMPROVEMENT_PRIORITY_OPTIONS.filter((p) => its.some((it) => V(it, "priority") === p)), (u, c) => its.filter((it) => it.unit === u && V(it, "priority") === c).length) : "");
+    }
+    const mat = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${q.map(([t, l, bg, c]) => `<div style="background:${bg};border-radius:9px;padding:7px 8px;min-height:56px"><b style="color:${c};font-size:12px">${E(t)} (${A(l.length)})</b><div style="margin-top:3px">${l.map((it) => `<div style="font-size:11.5px;line-height:1.6"><span style="display:inline-flex;width:17px;height:17px;border-radius:50%;background:${c};color:#fff;align-items:center;justify-content:center;font-size:10px;margin-inline-end:4px">${A(num.get(it))}</span>${E(it.t)}</div>`).join("")}</div></div>`).join("")}</div>`;
+    const sched = dated.length ? ttl("جدول التنفيذ") + `<div style="display:flex;flex-direction:column;gap:3px">${dated.map((it) => `<div style="display:flex;gap:8px;align-items:center;font-size:11.5px"><span style="min-width:86px;background:${L(8)};border-radius:6px;padding:1px 6px;text-align:center">${E(V(it, "implementationDate"))}</span><span>${A(num.get(it))} — ${E(it.t)}</span>${V(it, "responsiblePerson") ? lb("· " + V(it, "responsiblePerson")) : ""}</div>`).join("")}</div>` : "";
+    return rpxBox(mat + sched) + its.map((it) => card(A(num.get(it)) + " — " + it.t, uMeta(it, [V(it, "field"), V(it, "responsiblePerson") ? "المسؤولة: " + V(it, "responsiblePerson") : "", V(it, "implementationDate") ? "التنفيذ: " + V(it, "implementationDate") : ""].filter(Boolean).join(" · ")), [V(it, "ease") ? pill(V(it, "ease"), "#eef6f0", "#2f6b3f") : "", V(it, "priority") ? pill("أولوية " + V(it, "priority"), L(10), M) : ""].join(""), box("الوضع الحالي", V(it, "currentStatus"), "#fbecec") + box("الفجوة", V(it, "gap"), "#fdf3e3") + box("الوضع المرغوب", V(it, "desiredStatus"), "#eef6f0") + box("الإجراء التحسيني", V(it, "action"), "#eef1fb") + box("الأثر المتوقع", V(it, "expectedImpact")) + box("مؤشر النجاح", V(it, "successIndicator")), links(it))).join("");
+  }
+  if (sid === "initiatives") {
+    const ben = (it) => N(V(it, "beneficiariesCount")), totB = its.reduce((a, it) => a + ben(it), 0), stages = INITIATIVE_STAGES.filter((st) => its.some((it) => V(it, "stage") === st)), sus = its.filter((it) => V(it, "sustainability") === "نعم").length;
+    const top = its.slice().sort((a, b) => ben(b) - ben(a))[0], gen = its.filter((it) => V(it, "stage") === "تعميم" || V(it, "entryType") === "نموذج قابل للتعميم").length;
+    if (id === "xs-ins") {
+      const pb = prev ? prev.reduce((a, x) => a + N(x.beneficiariesCount), 0) : null;
+      let svg = "";
+      if (stages.length) { const W = 520, H = 160, gw = (W - 20) / stages.length, mx = Math.max(1, ...its.map(ben)); svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block"><line x1="10" x2="${W - 10}" y1="${H - 24}" y2="${H - 24}" stroke="#e3d3d8"/>`; stages.forEach((st, i) => { const cx = W - 10 - gw * (i + 0.5); svg += `<text x="${cx}" y="${H - 8}" font-size="11" text-anchor="middle" fill="#8a7279">${E(st)}</text>`; its.filter((it) => V(it, "stage") === st).forEach((it, k, arr) => { const r = 7 + Math.sqrt(ben(it) / mx) * 22, x = cx + (k - (arr.length - 1) / 2) * Math.min(46, gw / arr.length), y = H - 30 - r - (k % 2) * 14; svg += `<circle cx="${x}" cy="${y}" r="${r}" fill="${PAL[i % PAL.length]}" opacity=".9"/>${ben(it) ? `<text x="${x}" y="${y + 4}" font-size="10" text-anchor="middle" fill="#fff">${A(ben(it))}</text>` : ""}`; }); }); svg += "</svg>" + `<div>${lb("حجم الدائرة = عدد المستفيدات · العمود = مرحلة المبادرة")}</div>`; }
+      return ins(`${hb(A(n) + " مبادرات")}${totB ? " خدمت " + hb(A(totB) + " مستفيدة") : ""}.${top && ben(top) ? " الأعلى وصولًا: " + hb(top.t) + " (" + A(ben(top)) + ")." : ""}${gen ? " " + hb(A(gen)) + " جاهزة للتعميم." : ""}`) +
+        tiles([tile(A(n), "مبادرة", arrow(n, pn)), tile(A(totB), "مستفيدة", pb == null ? "" : arrow(totB, pb)), tile(A(sus), "قابلة للاستمرار"), tile(A(gen), "للتعميم")]) + svg;
+    }
+    const chev = stages.length ? `<div style="display:flex;gap:3px;margin-bottom:6px">${stages.map((st, i) => `<div style="flex:1;background:${PAL[i % PAL.length]}22;border-radius:6px;padding:5px 2px;text-align:center;font-size:11.5px"><div>${E(st)}</div><b style="font-size:15px;color:${M}">${A(its.filter((it) => V(it, "stage") === st).length)}</b></div>`).join('<div style="align-self:center;color:#c9b8be">◀</div>')}</div>` : "";
+    return rpxBox(chev + `<div>${pill("مستفيدات " + A(totB), L(10), M)}${pill("قابلة للاستمرار " + A(sus), "#eef6f0", "#2f6b3f")}</div>`) + its.map((it) => card(it.t, uMeta(it, [V(it, "entryType"), V(it, "targetGroup") ? "الفئة: " + V(it, "targetGroup") : "", ben(it) ? A(ben(it)) + " مستفيدة" : "", V(it, "cost") ? "التكلفة: " + V(it, "cost") : ""].filter(Boolean).join(" · ")), [V(it, "stage") ? pill(V(it, "stage"), "#eef1fb", "#2c4f8a") : "", V(it, "sustainability") === "نعم" ? pill("قابلة للاستمرار", "#eef6f0", "#2f6b3f") : ""].join(""), box("المشكلة", V(it, "problem"), "#fbecec") + box("الفكرة", V(it, "ideaSummary")) + box("النتائج الأولية", V(it, "preliminaryResults"), "#fdf3e3") + box("الأثر المقاس", V(it, "measuredImpact"), "#eef6f0"), links(it))).join("");
+  }
+  // impact
+  const ben = (it) => N(V(it, "beneficiariesCount")), totB = its.reduce((a, it) => a + ben(it), 0), ong = its.filter((it) => V(it, "ongoing") === "نعم").length, types = dist((it) => V(it, "impactType"));
+  const pub = (it) => V(it, "publicConsent") !== "لا";
+  if (id === "xs-ins") {
+    const pb = prev ? prev.reduce((a, x) => a + N(x.beneficiariesCount), 0) : null, bt = new Map(); its.forEach((it) => { const k = V(it, "impactType") || "غير محدد"; bt.set(k, (bt.get(k) || 0) + ben(it)); });
+    const btA = Array.from(bt.entries()).sort((a, b) => b[1] - a[1]);
+    return ins(`${hb(A(n) + " قصص أثر")}${totB ? " وصلت لـ" + hb(A(totB) + " مستفيدة") : ""}، و${hb(A(ong))} منها أثرها مستمر. أكثر نوع أثر: ${hb(types[0][0])}.`) +
+      tiles([tile(A(n), "قصة أثر", arrow(n, pn)), tile(A(totB), "مستفيدة", pb == null ? "" : arrow(totB, pb)), tile(A(ong), "أثر مستمر"), tile(A(types.length), "أنواع الأثر")]) +
+      (totB ? ttl("المستفيدات حسب نوع الأثر") + legendBars(btA.filter((x) => x[1] > 0)) : ttl("القصص حسب نوع الأثر") + legendBars(types)) + (multi ? ttl("الوحدات × نوع الأثر") + heat(types.map((x) => x[0]).slice(0, 6), (u, c) => its.filter((it) => it.unit === u && (V(it, "impactType") || "غير محدد") === c).length) : "");
+  }
+  const sorted = its.slice().sort((a, b) => ben(b) - ben(a)), hero = sorted[0];
+  const flow = (it) => `<div style="display:flex;gap:4px;align-items:stretch;margin-top:6px;flex-wrap:wrap">${[["الوضع قبل التدخل", "beforeSituation", "#f4f1ec"], ["التدخل أو البرنامج", "intervention", L(9)], ["التغير الذي حدث", "change", "#eef6f0"]].filter(([, k]) => V(it, k)).map(([t, k, bg]) => box(t, V(it, k), bg)).join('<div style="align-self:center;color:#c9b8be">◀</div>')}</div>`;
+  const quote = (it) => V(it, "testimonial") && pub(it) ? `<div style="margin-top:6px;background:#fff;border-radius:8px;padding:7px 10px;border-right:3px solid #c9a45c;font-size:12.5px;line-height:1.8">«${E(V(it, "testimonial"))}»</div>` : "";
+  const lk = (it) => /^https?:\/\//i.test(V(it, "evidenceLink")) ? `<a href="${E(V(it, "evidenceLink"))}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:5px;background:#eef1fb;color:#2c4f8a;border-radius:99px;padding:1px 9px;font-size:11px;text-decoration:none">رابط الشاهد ↗</a>` : "";
+  const heroH = `<div style="background:${L(6)};border-radius:12px;padding:10px 12px;break-inside:avoid"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div>${lb("أبرز قصة" + (multi ? " · " + hero.unit : "") + (V(hero, "impactType") ? " · " + V(hero, "impactType") : ""))}<div style="font-weight:800;font-size:15px;color:${M}">${E(hero.t)}</div></div><div style="display:flex;gap:6px">${[[ben(hero) ? A(ben(hero)) : "", "مستفيدة"], [V(hero, "impactDuration"), "لظهور الأثر"], [V(hero, "ongoing") === "نعم" ? "مستمر" : V(hero, "ongoing") === "لا" ? "مؤقت" : "", "الأثر"]].filter((x) => x[0]).map(([v, l]) => `<div style="background:#fff;border-radius:8px;padding:3px 10px;text-align:center"><b style="font-size:15px;color:${M}">${E(v)}</b><div>${lb(l)}</div></div>`).join("")}</div></div>${flow(hero)}${V(hero, "evidence") ? `<div style="margin-top:5px;font-size:11.5px">${lb("الدليل:")} ${E(V(hero, "evidence"))}</div>` : ""}${quote(hero)}${lk(hero)}${links(hero)}</div>`;
+  const rest = sorted.slice(1).map((it) => card(it.t, uMeta(it, [V(it, "impactType"), ben(it) ? A(ben(it)) + " مستفيدة" : "", V(it, "impactDuration") ? "ظهر خلال " + V(it, "impactDuration") : ""].filter(Boolean).join(" · ")), V(it, "ongoing") ? pill(V(it, "ongoing") === "نعم" ? "مستمر" : "مؤقت", V(it, "ongoing") === "نعم" ? "#eef6f0" : "#f4f1ec", V(it, "ongoing") === "نعم" ? "#2f6b3f" : "#6b6560") : "", "", flow(it) + (V(it, "evidence") ? `<div style="margin-top:5px;font-size:11.5px">${lb("الدليل:")} ${E(V(it, "evidence"))}</div>` : "") + quote(it) + lk(it) + links(it))).join("");
+  return rpxBox(`<div style="margin-bottom:8px">${pill("قصص " + A(n), L(10), M)}${pill("مستفيدات " + A(totB), L(10), M)}${pill("مستمر " + A(ong), "#eef6f0", "#2f6b3f")}</div>` + heroH) + rest + (its.some((it) => !pub(it) && V(it, "testimonial")) ? `<div style="margin-top:6px">${lb("شهادات المستفيدات اللي ما فيها موافقة على العرض العام ما تظهر.")}</div>` : "");
+}
 const RPX_OLD_OK = new Map();
 function rpxOldOk(sid, its, oid) {
   const sig = sid + "|" + its.length + "|" + (its[0] ? its[0].t : "") + "|" + (its[its.length - 1] ? its[its.length - 1].t : "") + "|" + oid;
   if (RPX_OLD_OK.has(sig)) return RPX_OLD_OK.get(sig);
   let ok = false; try { ok = !!rpxOldHtml(sid, its, oid); } catch (e) {} if (RPX_OLD_OK.size > 4000) RPX_OLD_OK.clear(); RPX_OLD_OK.set(sig, ok); return ok;
 }
-function rpxChartList(sid, its, all) { if (sid === "recommendations" && !its._rcOld) { if (!its.length) return []; its._rcOld = 1; try { return RC_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._rcOld = 0; } } if (sid === "challenges" && !its._chOld) { if (!its.length) return []; its._chOld = 1; try { return CH_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._chOld = 0; } } if (sid === "nextplan" && !its._npOld) { if (!its.length) return []; its._npOld = 1; try { return NP_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._npOld = 0; } }
+function rpxChartList(sid, its, all) { if (XS_SECS.indexOf(sid) !== -1 && !its._xsOld) { if (!its.length) return []; its._xsOld = 1; try { return XS_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._xsOld = 0; } } if (sid === "recommendations" && !its._rcOld) { if (!its.length) return []; its._rcOld = 1; try { return RC_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._rcOld = 0; } } if (sid === "challenges" && !its._chOld) { if (!its.length) return []; its._chOld = 1; try { return CH_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._chOld = 0; } } if (sid === "nextplan" && !its._npOld) { if (!its.length) return []; its._npOld = 1; try { return NP_SHAPES.concat(rpxChartList(sid, its, all)); } finally { its._npOld = 0; } }
   const d = rpxDims(sid, its), out = [];
   Object.keys(RPX_TYPES).forEach((t) => d.forEach((x) => { out.push([t + ":" + x, RPX_TYPES[t][0] + " — " + RPX_DIMLBL(sid, x)]); }));
   Object.keys(RPX_SPECIAL).forEach((k) => { if (RPX_SPECIAL[k][2](d, its, sid)) out.push([k, RPX_SPECIAL[k][0]]); });
@@ -4401,6 +4498,7 @@ function rpxChartList(sid, its, all) { if (sid === "recommendations" && !its._rc
 }
 function rpxChartHtml(sid, its, id) {
   if (!id || !its.length) return "";
+  if (XS_SECS.indexOf(sid) !== -1 && XS_SHAPES.some((x) => x[0] === id)) { try { const h = xsHtml(sid, its, id); return h ? (/^<div class="rpx-ch"/.test(h) ? h : rpxBox(h)) : ""; } catch (e) { console.error(e); return ""; } }
   if (sid === "recommendations" && RC_SHAPES.some((x) => x[0] === id)) { const h = rcHtml(its, id); return h ? rpxBox(h) : ""; }
   if (sid === "challenges" && CH_SHAPES.some((x) => x[0] === id)) { const h = chHtml(its, id); return h ? rpxBox(h) : ""; }
   if (sid === "nextplan" && NP_SHAPES.some((x) => x[0] === id)) { const h = npHtml(its, id); return h ? rpxBox(h) : ""; }
@@ -4448,8 +4546,8 @@ const RPX_TB_NEED = {
 };
 const RPX_TB_SEC = { chain: ["challenges", "initiatives"], fromto: ["improvement"], beforeafter: ["impact"], pipeline: ["initiatives"], calendar: ["nextplan"], badges: ["nextplan", "improvement"] };
 function rpxTableOk(sid, its, id) { if (!RPX_TB[id]) return false; if (RPX_TB_SEC[id] && RPX_TB_SEC[id].indexOf(sid) === -1) return false; if (RPX_TB_NEED[id] && !RPX_TB_NEED[id](its)) return false; return true; }
-function rpxTableList(sid, its, all) { if (sid === "recommendations" && !its._rcOld) { if (!its.length) return []; its._rcOld = 1; try { return RC_SHAPES.concat(rpxTableList(sid, its, all)); } finally { its._rcOld = 0; } } if (sid === "challenges" && !its._chOld) { if (!its.length) return []; its._chOld = 1; try { return CH_SHAPES.concat(rpxTableList(sid, its, all)); } finally { its._chOld = 0; } } if (sid === "nextplan" && !its._npOld) { if (!its.length) return []; its._npOld = 1; try { return NP_SHAPES.concat(rpxTableList(sid, its, all)); } finally { its._npOld = 0; } } const cur = ((rpxCfg()[sid] || {}).table) || ""; return [].concat(Object.keys(RPX_TB).filter((k) => rpxTableOk(sid, its, k) && (all || k === cur || !libHidden("rpxt:" + k))).map((k) => [k, RPX_TB[k][0]])); }
-function rpxTableHtml(sid, its, id) { if (!its.length) return ""; if (sid === "recommendations" && RC_SHAPES.some((x) => x[0] === id)) return `<div class="rpx-tb">${rcHtml(its, id)}</div>`; if (sid === "challenges" && CH_SHAPES.some((x) => x[0] === id)) return `<div class="rpx-tb">${chHtml(its, id)}</div>`; if (sid === "nextplan" && NP_SHAPES.some((x) => x[0] === id)) return `<div class="rpx-tb">${npHtml(its, id)}</div>`; if (String(id).indexOf("sd:") === 0) { const h = rpxSdHtml(sid, its, id.slice(3)); if (h) return `<div class="rpx-tb">${h}</div>`; } try { const k = rpxTableOk(sid, its, id) ? id : "classic"; return `<div class="rpx-tb">${RPX_TB[k][1](its)}</div>`; } catch (e) { return ""; } }
+function rpxTableList(sid, its, all) { if (XS_SECS.indexOf(sid) !== -1 && !its._xsOld) { if (!its.length) return []; its._xsOld = 1; try { return XS_SHAPES.concat(rpxTableList(sid, its, all)); } finally { its._xsOld = 0; } } if (sid === "recommendations" && !its._rcOld) { if (!its.length) return []; its._rcOld = 1; try { return RC_SHAPES.concat(rpxTableList(sid, its, all)); } finally { its._rcOld = 0; } } if (sid === "challenges" && !its._chOld) { if (!its.length) return []; its._chOld = 1; try { return CH_SHAPES.concat(rpxTableList(sid, its, all)); } finally { its._chOld = 0; } } if (sid === "nextplan" && !its._npOld) { if (!its.length) return []; its._npOld = 1; try { return NP_SHAPES.concat(rpxTableList(sid, its, all)); } finally { its._npOld = 0; } } const cur = ((rpxCfg()[sid] || {}).table) || ""; return [].concat(Object.keys(RPX_TB).filter((k) => rpxTableOk(sid, its, k) && (all || k === cur || !libHidden("rpxt:" + k))).map((k) => [k, RPX_TB[k][0]])); }
+function rpxTableHtml(sid, its, id) { if (!its.length) return ""; if (XS_SECS.indexOf(sid) !== -1 && XS_SHAPES.some((x) => x[0] === id)) { try { return `<div class="rpx-tb">${xsHtml(sid, its, id)}</div>`; } catch (e) { console.error(e); return ""; } } if (sid === "recommendations" && RC_SHAPES.some((x) => x[0] === id)) return `<div class="rpx-tb">${rcHtml(its, id)}</div>`; if (sid === "challenges" && CH_SHAPES.some((x) => x[0] === id)) return `<div class="rpx-tb">${chHtml(its, id)}</div>`; if (sid === "nextplan" && NP_SHAPES.some((x) => x[0] === id)) return `<div class="rpx-tb">${npHtml(its, id)}</div>`; if (String(id).indexOf("sd:") === 0) { const h = rpxSdHtml(sid, its, id.slice(3)); if (h) return `<div class="rpx-tb">${h}</div>`; } try { const k = rpxTableOk(sid, its, id) ? id : "classic"; return `<div class="rpx-tb">${RPX_TB[k][1](its)}</div>`; } catch (e) { return ""; } }
 /* ---- الإدراج في التقارير ---- */
 function rpxLatest(ents) { const best = new Map(); (ents || []).filter((e) => e && e.unit && e.report).forEach((e) => { const k = e.unit.id, t = Number(e.report.updatedAt || e.report.createdAt || 0), c = best.get(k); if (!c || t >= c.t) best.set(k, { e, t }); }); return [...best.values()].map((x) => x.e); }
 const RPX_SUBS = { challenges: "ما واجه الوحدة خلال الفترة", recommendations: "ما توصي به الوحدة", strengths: "ما تميّزت به الوحدة", improvement: "ما تسعى الوحدة لتحسينه", initiatives: "مبادرات وممارسات نوعية نفّذتها الوحدة", impact: "أثر الأعمال وقصص النجاح", nextplan: "ما تخطط له الوحدة للفترة القادمة", programs: "أعمال الوحدة وبرامجها", tools: "أدوات قياس النتائج", analysis: "تحليل النتائج ومقارنتها", evidence: "شواهد الأداء ومرفقاته" };
@@ -4549,7 +4647,7 @@ function rpxOldHtml(sid, its, oid) {
 }
 /* ---- صفحة «مكتبة رسوم التقارير» ---- */
 function renderRpxLibraryPage() {
-  libCleanMig();
+  libCleanMig(); libCleanMig2();
   const ents = rpxLatest(rpxAllEnts()), hide = libHide();
   const withData = RPX_SEC_IDS.filter((x) => rpxItems(x, ents).length);
   const sec = withData.indexOf(S.ui.libSec) !== -1 ? S.ui.libSec : (withData[0] || "");
@@ -19500,8 +19598,16 @@ function libCleanMig() {
     S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
   } catch (e) { console.warn("libClean", e); }
 }
+/* b450: إخفاء الشكلين الافتراضيين «أبراج الصعوبات» و«تصميم المؤشرات» من المكتبة (اللوحات صارت بأشكالها الجديدة) */
+function libCleanMig2() {
+  try { if (!S.isAdmin) return; const c0 = dashConfig() || {}; if (c0._lib && c0._lib.clean2) return;
+    const cfg = JSON.parse(JSON.stringify(c0)); cfg._lib = cfg._lib || {}; const h = cfg._lib.hide = cfg._lib.hide || {};
+    ["dflt_towers", "dflt_kpi"].forEach((id) => { h["shape:" + id] = 1; }); cfg._lib.clean2 = 1;
+    S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+  } catch (e) { console.warn("libClean2", e); }
+}
 function renderShapesLibraryPage() {
-  libCleanMig();
+  libCleanMig(); libCleanMig2();
   wipeOldShapesAndTypeRoles();
   const T = [["rset", "إعداد التقارير"], ["dash", "لوحة المعلومات"], ["lib", "مكتبة الأشكال"]];
   if (S.ui.dzTab === "rep" || S.ui.dzTab === "rpx") S.ui.dzTab = "rset";
@@ -24321,6 +24427,13 @@ function dashFillGaps() {
     const blks = [...box.querySelectorAll(":scope > .dash-blk")];
     blks.forEach((b) => b.classList.remove("dash-span"));
     if (getComputedStyle(box).display !== "grid") return;
+    // b449: الحاسب — البطاقة المتضايقة (جدول/رسم أعرض من مكانها) أو الطويلة جدًا مقارنة بجارتها تأخذ عرض الصف كاملًا
+    try {
+      box.style.alignItems = "start";
+      blks.forEach((b) => { if ([...b.querySelectorAll(".table-wrap, table, svg, [style*='overflow-x']")].some((x) => x.scrollWidth > x.clientWidth + 8 || x.getBoundingClientRect().width > b.getBoundingClientRect().width + 8)) b.classList.add("dash-span"); });
+      const rows0 = {}; blks.forEach((b) => { if (b.classList.contains("dash-span")) return; const r = b.getBoundingClientRect(); if (!r.height) return; (rows0[Math.round(r.top / 4)] = rows0[Math.round(r.top / 4)] || []).push([b, r.height]); });
+      Object.values(rows0).forEach((row) => { if (row.length < 2) return; const hs = row.map((x) => x[1]), mx = Math.max(...hs), mn = Math.min(...hs); if (mx > 520 && mx > mn * 2) row.filter((x) => x[1] === mx).forEach((x) => x[0].classList.add("dash-span")); });
+    } finally { box.style.alignItems = ""; }
     for (let pass = 0; pass < 8; pass++) {
       const rows = {}; let changed = false;
       blks.forEach((b) => { if (b.classList.contains("dash-span")) return; const r = b.getBoundingClientRect(); if (!r.height) return; (rows[Math.round(r.top / 4)] = rows[Math.round(r.top / 4)] || []).push(b); });
