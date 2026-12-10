@@ -2456,3 +2456,9 @@ button.arx-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}button.
 /* b449: لوحة المعلومات على الحاسب تستعمل عرض الشاشة */
 @media (min-width: 1200px) { .page-inner.dash-wide { max-width: min(100%, 1680px); } }
 @media (min-width: 1100px) { .page-inner.dash-wide > .dash-blk.dash-span > .card { height: auto; } }
+
+/* b462: محاذاة ذكية وألوان الجداول من الإعدادات */
+.rpt-wrap.rpt-smart table td.rpt-long{text-align:right!important}
+.rpt-wrap.rpt-zebra .rpt-chapter-body table.prs-table tbody tr:nth-child(even) td,.rpt-wrap.rpt-zebra table.kpi-t tbody tr:nth-child(even) td{background:var(--rpt-zebra,rgba(107,35,55,.045))!important}
+.rpt-wrap.rpt-x-tline table th,.rpt-wrap.rpt-x-tline table td{border-color:var(--rpt-tline)!important}
+.rpt-wrap{color:var(--rpt-ink,#2b1a20)}
