@@ -4607,6 +4607,11 @@ function rpxLayout(sid, its, ch, tb) {
 }
 function rpxApplyChapter(h, secs, ents) {
   try {
+    if (secs && secs.length > 1) { // b473: فصل فيه أكثر من قسم — نضيف رسم وجدول كل قسم مختار تحت عنوانه
+      const on = secs.filter((x) => RPX_SEC_IDS.indexOf(x) !== -1 && rpxOn(x)); if (!on.length) return h;
+      let add = ""; on.forEach((sid) => { const its = rpxItems(sid, rpxLatest(ents)); if (!its.length) return; const cf = rpxCfg()[sid] || {}; const ch = cf.chart ? rpxChartHtml(sid, its, cf.chart) : "", tb = cf.table ? rpxTableHtml(sid, its, cf.table) : ""; if (ch || tb) add += `<div class="rpt-subheading" style="margin-top:14px">${rpxH(RPX_NAMES[sid] || sid)}</div>` + rpxLayout(sid, its, ch, tb); });
+      if (!add) return h; const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (!b) return h + add; b.insertAdjacentHTML("beforeend", add); return root.innerHTML;
+    }
     if (!secs || secs.length !== 1) return h; const sid = secs[0]; if (RPX_SEC_IDS.indexOf(sid) === -1 || !rpxOn(sid)) return h;
     const its = rpxItems(sid, rpxLatest(ents)); if (!its.length) return h; const cf = rpxCfg()[sid] || {};
     const ch = cf.chart ? rpxChartHtml(sid, its, cf.chart) : "", tb = cf.table ? rpxTableHtml(sid, its, cf.table) : "";
