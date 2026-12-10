@@ -15559,6 +15559,11 @@ function dashSharedIndHtml(kind, units) {
   }).join("");
   return dashCard("المؤشرات المشتركة", "هدف واحد تشترك فيه أكثر من وحدة", `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:10px;">${cards}</div>`);
 }
+/* b465: قائمة منسدلة بخيارات متعددة (مربعات اختيار + بحث) */
+function msDropHtml(accId, summary, itemsHtml, withSearch) {
+  const open = !!((S.ui.acc || {})[accId]);
+  return `<details class="ms-dd" data-acc="${esc(accId)}"${open ? " open" : ""}><summary><span>${summary}</span><span class="ms-dd-c"></span></summary><div class="ms-dd-b">${withSearch ? `<input type="search" class="input" data-scope-q="1" placeholder="ابحثي…" style="margin-bottom:8px" />` : ""}<div class="ms-dd-list">${itemsHtml}</div></div></details>`;
+}
 function sharedIndManageHtml() {
   const f = S.ui.shInd || (S.ui.shInd = { indName: "", units: [], mode: "sum", target: "" });
   const defs = S.indicatorDefinitions || [];
@@ -15570,8 +15575,8 @@ function sharedIndManageHtml() {
     ${all.map((c) => `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid ${BORDER};"><div style="flex:1;font-size:13px;"><b>${esc(c.indName)}</b><div class="hint" style="margin:2px 0 0;">${(c.units || []).map((id) => esc((units.find((u) => u.id === id) || {}).name || id)).join("، ")} — ${c.mode === "avg" ? "المتوسط" : "المجموع"}${c.target !== "" && c.target != null ? " — المستهدف " + esc(String(c.target)) : ""}</div></div>${pillBtn("حذف", { variant: "ghost", action: "shind-del", data: { id: c.id } })}</div>`).join("")}
     <div style="border-top:1px solid ${BORDER};padding-top:12px;margin-top:6px;">
       ${fieldWrap("المؤشر", `<select class="input" data-shind="indName"><option value="">اختاري المؤشر</option>${defs.map((d) => `<option value="${esc(d.name)}" ${f.indName === d.name ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`)}
-      ${fieldWrap("الوحدات المشتركة", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${units.map((u) => chip(f.units.includes(u.id), u.name, `data-action="shind-unit" data-id="${esc(u.id)}"`)).join("")}</div>`)}
-      ${fieldWrap("طريقة الدمج", `<div style="display:flex;gap:6px;">${chip(f.mode === "sum", "المجموع", 'data-action="shind-mode" data-m="sum"')}${chip(f.mode === "wavg", "المرجَّح (بسط ÷ مقام)", 'data-action="shind-mode" data-m="wavg"')}${chip(f.mode === "avg", "المتوسط", 'data-action="shind-mode" data-m="avg"')}</div>`)}
+      ${fieldWrap("الوحدات المشتركة", msDropHtml("shind-units", f.units.length ? `${arabicDigits(f.units.length)} وحدات مختارة: ${esc(f.units.map((id) => (units.find((u) => u.id === id) || {}).name || "").filter(Boolean).slice(0, 3).join("، "))}${f.units.length > 3 ? "…" : ""}` : "اختاري الوحدات (اثنتين أو أكثر)", units.map((u) => `<label class="ind-scope-it" data-sq="${esc(String(u.name || "").toLowerCase())}"><input type="checkbox" data-shind-unit="${esc(u.id)}" ${f.units.includes(u.id) ? "checked" : ""} /> ${esc(u.name)}</label>`).join(""), true))}
+      ${fieldWrap("طريقة الدمج", `<select class="input" data-shind="mode">${[["sum", "المجموع — للأعداد (ساعات، مستفيدات…)"], ["wavg", "المرجَّح (بسط ÷ مقام) — للنسب المحسوبة"], ["avg", "المتوسط — للنسب"]].map(([v, l]) => `<option value="${v}"${f.mode === v ? " selected" : ""}>${l}</option>`).join("")}</select>`)}
       ${fieldWrap("المستهدف المشترك (اختياري — وإلا يُؤخذ من المؤشر)", `<input class="input" data-shind="target" value="${esc(f.target)}" inputmode="decimal" />`)}
       <div style="margin-top:10px;">${pillBtn("إضافة المؤشر المشترك", { action: "shind-add", disabled: !f.indName || f.units.length < 2 })}</div>
     </div>`);
@@ -15611,9 +15616,9 @@ function indUnitTargetsHtml(def) {
 function scopeEditorHtml(kind, id) {
   const cur = scopeOf(kind, id), units = (S.units || []).filter((u) => u.status !== "inactive" && u.role !== "admin" && u.role !== "executive");
   return `<div class="hint" style="margin:0 0 8px">بدون اختيار = للجميع. اختاري وحدة أو أكثر ليطلع المؤشر لها بس، وجدول المستهدف تحت يتبع اختيارك.</div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="search" class="input" data-scope-q="1" placeholder="ابحثي عن وحدة…" style="flex:1;min-width:180px;max-width:320px" />
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
   <button type="button" class="ind-btn" data-action="scope-set-all" data-kind="${kind}" data-id="${esc(id)}" data-on="0">للجميع</button><button type="button" class="ind-btn" data-action="scope-set-all" data-kind="${kind}" data-id="${esc(id)}" data-on="1">اختيار كل الوحدات</button></div>
-  <div class="ind-scope-grid">${units.map((u) => `<label class="ind-scope-it" data-sq="${esc(String(u.name || "").toLowerCase())}"><input type="checkbox" data-scope-kind="${kind}" data-scope-id="${esc(id)}" data-scope-unit="${esc(u.id)}" ${cur.includes(u.id) ? "checked" : ""} /> ${esc(u.name)}</label>`).join("")}</div>`;
+  ${msDropHtml("scope-dd-" + kind + id, cur.length ? `${arabicDigits(cur.length)} وحدات مختارة: ${esc(cur.map((x) => (units.find((u) => u.id === x) || {}).name || "").filter(Boolean).slice(0, 3).join("، "))}${cur.length > 3 ? "…" : ""}` : "للجميع — اضغطي لاختيار وحدات محددة", units.map((u) => `<label class="ind-scope-it" data-sq="${esc(String(u.name || "").toLowerCase())}"><input type="checkbox" data-scope-kind="${kind}" data-scope-id="${esc(id)}" data-scope-unit="${esc(u.id)}" ${cur.includes(u.id) ? "checked" : ""} /> ${esc(u.name)}</label>`).join(""), true)}`;
 }
 function indicatorDefRowHtml(def) {
   const editing = S.ui.editingIndicatorId === def.id;
@@ -15632,11 +15637,11 @@ function indicatorDefRowHtml(def) {
   }
   const details = [def.category, def.frequency, def.unit, def.target !== "" && def.target != null ? "المستهدف " + def.target : ""].filter(Boolean).join(" · ") || "بدون تفاصيل إضافية";
   const sc = scopeOf("ind", def.id), utm = ((((S.siteSettings || {}).theme || {}).indUnitTargets) || {})[def.id] || {};
-  const nSpec = Object.keys(utm).filter((u) => !sc.length || sc.includes(u)).length, open = !!((S.ui.indOpen || {})[def.id]);
+  const nSpec = Object.keys(utm).filter((u) => !sc.length || sc.includes(u)).length, open = !!((S.ui.indDefOpen || {})[def.id]);
   let calcOn = false; try { calcOn = !!indCalcOf(def); } catch (e) {}
   return `<div class="ind-row${open ? " open" : ""}" data-ind-row="${esc(String(def.name || "").toLowerCase())}">
     <div class="ind-row-h">
-      <button type="button" class="ind-row-t" data-action="ind-open" data-id="${esc(def.id)}" aria-expanded="${open}"><span class="ind-caret"></span><span style="min-width:0"><span class="ind-name">${esc(def.name)}</span><span class="ind-sub">${esc(details)}</span></span></button>
+      <button type="button" class="ind-row-t" data-action="inddef-open" data-id="${esc(def.id)}" aria-expanded="${open}"><span class="ind-caret"></span><span style="min-width:0"><span class="ind-name">${esc(def.name)}</span><span class="ind-sub">${esc(details)}</span></span></button>
       <span class="ind-tags">${uiBadge(scopeLabel("ind", def.id), sc.length ? "rose" : "green")}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${calcOn ? uiBadge("حساب تلقائي", "grey") : ""}</span>
       <span class="ind-acts"><button type="button" data-action="start-indicator-edit" data-id="${esc(def.id)}" class="ind-btn">تعديل</button><button type="button" data-action="confirm-delete-indicator" data-id="${esc(def.id)}" title="حذف" aria-label="حذف" class="ind-btn ind-del">${iconTrash(15, "#b04060")}</button></span>
     </div>
@@ -21544,7 +21549,7 @@ function attachFormListeners() {
       return;
     }
     if (el.id === "ind-q") { S.ui.indQ = el.value; const q = String(el.value || "").trim().toLowerCase(); document.querySelectorAll("[data-ind-row]").forEach((r) => { r.style.display = !q || r.getAttribute("data-ind-row").includes(q) ? "" : "none"; }); return; }
-    if (el.dataset && el.dataset.scopeQ) { const q = String(el.value || "").trim().toLowerCase(), box = el.closest(".rm-acc-b") || document; box.querySelectorAll("[data-sq]").forEach((r) => { r.style.display = !q || r.getAttribute("data-sq").includes(q) ? "" : "none"; }); return; }
+    if (el.dataset && el.dataset.scopeQ) { const q = String(el.value || "").trim().toLowerCase(), box = el.closest(".ms-dd-b") || el.closest(".rm-acc-b") || document; box.querySelectorAll("[data-sq]").forEach((r) => { r.style.display = !q || r.getAttribute("data-sq").includes(q) ? "" : "none"; }); return; }
     if (el.dataset && el.dataset.pg) {
       pgDraft()[el.dataset.pg] = el.value;
       const pv = document.getElementById("pg-preview"); if (pv) pv.innerHTML = pgPreviewHtml();
@@ -21857,6 +21862,8 @@ function attachFormListeners() {
       if (!S.isAdmin) return; const v = el.value === "" ? "" : Math.max(0, Math.min(100, Number(el.value) || 0)); const id = el.dataset.ogTarget;
       saveSiteTheme((th) => { const ut = ogFreeze({ ...((th || {}).ogUnitTargets || {}) }, id, scopeOf("og", id).length ? scopeOf("og", id) : (S.units || []).map((u) => u.id)); const m = { ...((th || {}).ogTargets || {}) }; if (v === "") delete m[id]; else m[id] = v; return { ogTargets: m, ogUnitTargets: ut }; }); return;
     }
+    if (el.dataset && el.dataset.shindUnit) { const f = S.ui.shInd || (S.ui.shInd = { indName: "", units: [], mode: "sum", target: "" }), id = el.dataset.shindUnit; f.units = el.checked ? [...new Set([...f.units, id])] : f.units.filter((x) => x !== id); render(); return; }
+    if (el.dataset && el.dataset.shind && el.tagName === "SELECT") { (S.ui.shInd = S.ui.shInd || { indName: "", units: [], mode: "sum", target: "" })[el.dataset.shind] = el.value; render(); return; }
     if (el.dataset && el.dataset.scopeKind) {
       if (!S.isAdmin) return;
       const k = el.dataset.scopeKind, id = el.dataset.scopeId, u = el.dataset.scopeUnit;
@@ -23473,7 +23480,7 @@ function attachClickListener() {
       case "dashitem-more": S.ui.dashItemMore = !S.ui.dashItemMore; render(); break;
       case "dashitem-close": if (e.target.closest("[data-stop]") && !e.target.closest("button[data-action=dashitem-close]")) break; S.ui.dashItem = null; render(); break;
       case "ind-tab": S.ui.indTab = ds.tab; render(); break;
-      case "ind-open": { const o = S.ui.indOpen || (S.ui.indOpen = {}); o[ds.id] = !o[ds.id]; render(); break; }
+      case "inddef-open": { const o = S.ui.indDefOpen || (S.ui.indDefOpen = {}); o[ds.id] = !o[ds.id]; render(); break; }
       case "ind-tg-only": { const o = S.ui.indTgOnly || (S.ui.indTgOnly = {}); o[ds.id] = !o[ds.id]; render(); break; }
       case "scope-set-all": { if (!S.isAdmin) break; const all = ds.on === "1" ? (S.units || []).filter((u) => u.status !== "inactive" && u.role !== "admin" && u.role !== "executive").map((u) => u.id) : []; scopeSet(ds.kind, ds.id, all); render(); break; }
       case "scope-toggle": { const k = ds.kind + ":" + ds.id; S.ui.scopeOpen = S.ui.scopeOpen === k ? null : k; render(); break; }

@@ -2500,3 +2500,14 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 .ind-tg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:8px}
 .ind-scope-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:6px 14px}
 .ind-scope-it{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:6px 8px;border-radius:8px;background:#fff}
+
+/* b465: قائمة منسدلة متعددة الاختيار */
+.ms-dd{position:relative;border:1px solid #ecdde2;border-radius:14px;background:#fff}
+.ms-dd>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:0 16px;font-size:14px;font-weight:600}
+.ms-dd>summary::-webkit-details-marker{display:none}
+.ms-dd-c{width:8px;height:8px;border-left:2px solid #8a5a6a;border-bottom:2px solid #8a5a6a;transform:rotate(-45deg);flex:none;transition:transform .2s;margin-top:-4px}
+.ms-dd[open]>summary .ms-dd-c{transform:rotate(135deg);margin-top:4px}
+.ms-dd[open]>summary{border-bottom:1px solid #f3eaed}
+.ms-dd-b{padding:10px 12px;max-height:320px;overflow:auto}
+.ms-dd-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:4px 12px}
+.ms-dd-list .ind-scope-it{background:#fbf8f9}
