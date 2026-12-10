@@ -2174,6 +2174,7 @@ function dashAnimPickHtml() {
   return `<div class="card" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:4px">حركة الرسوم في اللوحة</div><div class="hint" style="margin:0 0 10px">اختاري نمط حركة الأعمدة والدونات والأشرطة. يُطبَّق على كل لوحات المعلومات عند فتحها وعند تغيير شكل العرض.</div><div style="display:flex;gap:8px;flex-wrap:wrap">${DASH_ANIMS.map(([k, l]) => `<button type="button" class="pill-btn ${cur === k ? "pill-primary" : "pill-ghost"}" data-action="anim-pick" data-id="${k}">${esc(l)}</button>`).join("")}</div></div>`;
 }
 function render() {
+  if (S.view === "departments-list") S.view = "browse-structure"; else if (S.view === "unit-all-reports") S.view = "unit-reports"; // b454
   if (S.currentUser && UP_LIVE_VIEWS.includes(S.view) && S.ui && S.ui.upSeen !== S.view) { S.ui.upSeen = S.view; setTimeout(() => upRefresh(false), 0); }
   else if (S.ui && !UP_LIVE_VIEWS.includes(S.view)) S.ui.upSeen = null;
   try { if (S.ui && S.ui.ol && S.ui.ol.form && document.getElementById("ol-f-name")) olReadForm(); } catch (e) {}
@@ -2191,7 +2192,7 @@ function render0() {
   // صفحة رئيسية غير ممنوحة بالدور: ننقل لأول صفحة مسموحة (لكل الحسابات اللي صفحاتها من الأدوار).
   // مستثنى: محرر التقرير المفتوح من داخل صفحة، وصندوق "بانتظار مراجعتي" لمن هو مرحلة بمسار.
   if (S.currentUser && S.allowedPages && SIDEBAR_PAGE_VIEW_IDS().includes(S.view) && !pageAllowedForView(S.view)
-      && S.view !== "unit-report" && !(S.view === "custom-path-inbox" && !S.isAdmin && userInAnyApStage())) {
+      && S.view !== "unit-report" && S.view !== "unit-notifications" /* b454: التنبيهات لكل حساب */ && !(S.view === "custom-path-inbox" && !S.isAdmin && userInAnyApStage())) {
     const pref = S.isAdmin && pageAllowedForView("units-manage") && !pageAllowedForView("dashboard") ? SIDEBAR_PAGES.find((p) => p.id === "units-manage") : null;
     const first = pref || SIDEBAR_PAGES.find((p) => pageAllowedForView(p.id));
     S.view = first ? (first.id === "dashboard" && S.isExecutive ? "executive-dashboard" : first.id) : "no-pages";
@@ -2209,8 +2210,6 @@ function render0() {
     html = shellWrap(renderSiteSettings());
   } else if (S.view === "browse-structure") {
     html = shellWrap(renderBrowseStructure());
-  } else if (S.view === "departments-list") {
-    html = shellWrap(renderDepartmentsPage());
   } else if (S.view === "org-levels" || S.view === "units-manage" || S.view === "org-chart") {
     // صفحة "المستخدمون" الموحّدة (الهيكل + الحسابات + الأشخاص + الأدوار + المسارات)
     html = shellWrap(renderOrgLevelsPage());
@@ -2255,8 +2254,6 @@ function render0() {
     html = shellWrap(renderUnitReport());
   } else if (S.view === "unit-notifications") {
     html = shellWrap(renderUnitNotifications());
-  } else if (S.view === "unit-all-reports") {
-    html = shellWrap(renderUnitAllReportsPage());
   } else if (S.view === "full-report") {
     html = shellWrap(renderFullReport());
   } else if (S.view === "report-preview") {
@@ -2312,16 +2309,16 @@ function mobileTabBarHtml(mobile) {
   if (!mobile || !S.currentUser || window.innerWidth > 700) return "";
   const ok = (v) => S.isAdmin || pageAllowedForView(v);
   const home = ["unit-dashboard", "dashboard", "office-dashboard", "executive-dashboard"].find(ok);
-  const rep = ["unit-reports", "all-reports", "unit-all-reports"].find(ok);
-  const rf = ok("unit-all-reports") ? "unit-all-reports" : "";
+  const rep = ["unit-reports", "all-reports"].find(ok);
+  const rf = ok("unit-reports") ? "unit-reports" : "";
   const cur = S.view;
   const it = (label, icon, attrs, on) => `<button type="button" class="mtb-i ${on ? "on" : ""}" ${attrs}>${icon}<span>${label}</span></button>`;
   const ic = { home: iconHome ? iconHome(20, "currentColor") : "", doc: iconDocument(20, "currentColor"), menu: iconMenu("currentColor") };
   const items = [];
   if (home) items.push(it("الرئيسية", ic.home, `data-action="nav-to" data-view="${home}"`, cur === home));
   if (rep) items.push(it("تقارير", ic.doc, `data-action="nav-to" data-view="${rep}"`, cur === rep));
-  if (rf) { items.push(it("مسوداتي", ic.doc, `data-action="mtb-filter" data-st="draft"`, cur === rf && S.ui.unitAllReportsStatusFilter === "draft"));
-    items.push(it("إرسال", ic.doc, `data-action="mtb-filter" data-st="custom_pending"`, cur === rf && S.ui.unitAllReportsStatusFilter === "custom_pending")); }
+  if (rf) { items.push(it("مسوداتي", ic.doc, `data-action="mtb-filter" data-st="draft"`, cur === rf && S.ui.unitReportsFilter === "draft"));
+    items.push(it("إرسال", ic.doc, `data-action="mtb-filter" data-st="custom_pending"`, cur === rf && S.ui.unitReportsFilter === "custom_pending")); }
   items.push(it("المزيد", ic.menu, `data-action="open-sidebar"`, false));
   return `<nav class="mtb no-print" aria-label="التنقل">${items.join("")}</nav>`;
 }
@@ -2387,7 +2384,6 @@ const SIDEBAR_PAGES = [
   { id: "field-schemas-manage", label: "إدارة حقول الأقسام", group: "إدارة التقارير", icon: "layers" },
   { id: "reports-manage", label: "تصميم وإنشاء التقارير", group: "إدارة التقارير", icon: "printer" },
   { id: "units-manage", label: "المستخدمون", group: "standalone", icon: "building" },
-  { id: "departments-list", label: "الأقسام", group: "الهيكل التنظيمي", icon: "building" },
   { id: "browse-structure", label: "تصفّح الهيكل", group: "standalone", icon: "layers" },
   // صفحة مستقلة قائمة بذاتها (نفس نمط "office-curation" للمكتب) — بدل ما تكون
   // قسمًا مدمجًا داخل صفحة أخرى، حسب طلب نجود الصريح.
@@ -2412,7 +2408,6 @@ const SIDEBAR_PAGES = [
   // صفحات كانت بالأشرطة الثابتة القديمة (رئيسة/إدارية) فقط — صارت تُمنح بالصلاحيات.
   // لا تظهر لمديرة النظام/القسم/المكتب (تُستثنى أدناه) ولا تتغير أشرطتهم الحالية.
   { id: "unit-notifications", label: "التنبيهات", group: "unit-extra", scope: "unit", icon: "bell" },
-  { id: "unit-all-reports", label: "جميع تقارير الوحدة", group: "unit-extra", scope: "unit", icon: "layers" },
 ];
 // صفحات "unit-home" الأربع (لوحة الوحدة/تقارير/إنشاء تقرير/الإعدادات) كانت
 // مجموعة واحدة قابلة للطي ("unit-home")، فأصبحت الآن أربعة روابط رئيسية
@@ -2508,10 +2503,11 @@ const MERGED_DASHBOARD_IDS = Object.keys(MERGED_PAGE_MAP);
 function SIDEBAR_PAGE_VIEW_IDS() { return [...SIDEBAR_PAGES.map((p) => p.id), ...MERGED_DASHBOARD_IDS, "org-levels", "org-chart"]; }
 // "اعتماد أبرز النتائج والتوصيات" كذلك صفحة واحدة: القسم يشوف نتائج قسمه، والمكتب
 // نتائج وحداته، ومديرة النظام تبدّل بين قسم/مكتب من أعلى الصفحة.
+const REMOVED_PAGE_MAP = { "departments-list": "browse-structure", "unit-all-reports": "unit-reports" }; // b454: صفحات حُذفت نهائيًا → بديلها
 function normalizeDashboardPages(arr) {
   if (!Array.isArray(arr)) return arr;
   const out = [];
-  arr.forEach((id) => { const t = MERGED_PAGE_MAP[id] || id; if (out.indexOf(t) === -1) out.push(t); });
+  arr.forEach((id) => { const t = MERGED_PAGE_MAP[REMOVED_PAGE_MAP[id] || id] || REMOVED_PAGE_MAP[id] || id; if (out.indexOf(t) === -1) out.push(t); });
   const i = out.indexOf("dashboard");
   if (i > 0) { out.splice(i, 1); out.unshift("dashboard"); }
   return out;
@@ -2526,6 +2522,8 @@ function inboxViaReportsHub(visibleIds) {
 }
 function computeVisibleSidebarPages() {
   let out0 = computeVisibleSidebarPages0();
+  // b455: «التنبيهات» تظهر في القائمة الجانبية تلقائيًا لكل حساب (بدون صلاحية)
+  if (S.currentUser && !out0.some((p) => p.id === "unit-notifications")) { const np = SIDEBAR_PAGES.find((p) => p.id === "unit-notifications"); if (np) out0 = out0.concat([np]); }
   if (S.isAdmin) out0 = out0.filter((p) => p.id !== "exec-decisions"); // مديرة النظام تمنح الصفحة للأدوار فقط
   if (!upReportsMode()) return out0;
   return out0.map((p) => p.id === "all-reports" ? { ...p, label: "تقارير الوحدات" } : p.id === "unit-reports" && (S.isDepartmentUser || S.isOfficeUser) ? { ...p, label: "تقاريري" } : p);
@@ -7360,40 +7358,6 @@ function usSkipCardHtml(unit) {
 // صفحة "الأقسام" الموحّدة: مديرة النظام تشوف كل الأقسام، ومكتب الإشراف يشوف فقط
 // الأقسام المرتبطة به (عبر officeId) — بنفس العلاقة الموجودة فعليًا، بدون أي
 // بيانات مكررة. الضغط على قسم يعرض الوحدات التابعة له فقط (اطلاع، بدون تقارير).
-function renderDepartmentsPage() {
-  const scopedDepartments = S.isOfficeUser ? S.departments.filter((d) => officeScopeIds(S.currentOfficeId).includes(d.officeId)) : S.departments;
-  const selectedDept = S.ui.departmentsPageSelectedId ? scopedDepartments.find((d) => d.id === S.ui.departmentsPageSelectedId) : null;
-
-  if (selectedDept) {
-    const units = S.units.filter((u) => unitDeptId(u) === selectedDept.id);
-    return `
-    <div class="page-wrap"><div class="page-inner">
-      ${topBarHtml({ title: selectedDept.name, subtitle: "الوحدات التابعة للقسم", backAction: "departments-page-back",
-        right: S.isOfficeUser ? pillBtn("خروج", { variant: "danger", icon: iconLogout(15, DANGER), action: "logout" }) : undefined })}
-      ${units.length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد وحدات في هذا القسم بعد.</div>` :
-        `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;">${units.map((u) => `
-          <div class="card">
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:34px;height:34px;border-radius:10px;background:${DANGER_BG};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iconBuilding(ROSE, 16)}</div>
-              <div style="font-size:13.5px;font-weight:700;">${esc(u.name)} ${u.role === "center" ? `<span style="font-size:9.5px;font-weight:700;color:${GOLD};background:${GOLD_BG};padding:1px 6px;border-radius:999px;">مركز</span>` : ""}</div>
-            </div>
-          </div>`).join("")}</div>`}
-    </div></div>`;
-  }
-
-  return `
-  <div class="page-wrap"><div class="page-inner">
-    ${topBarHtml({ title: "الأقسام", subtitle: `${scopedDepartments.length} — اضغطي على قسم لعرض الوحدات التابعة له`,
-      right: S.isOfficeUser ? pillBtn("خروج", { variant: "danger", icon: iconLogout(15, DANGER), action: "logout" }) : undefined })}
-    ${scopedDepartments.length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد أقسام${S.isOfficeUser ? " مرتبطة بهذا المكتب بعد" : ""}.</div>` :
-      `<div style="display:flex;flex-direction:column;gap:8px;">${scopedDepartments.map((d) => `
-        <button class="card" style="display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:1px solid ${BORDER};cursor:pointer;text-align:right;opacity:${d.status === "active" ? 1 : 0.6}" data-action="departments-page-open" data-id="${esc(d.id)}">
-          <span style="font-size:13.5px;font-weight:700;">${esc(d.name)}${d.status !== "active" ? ` <span style="font-size:10.5px;color:${SUBTLE};font-weight:600;">(معطّل)</span>` : ""}</span>
-          <span style="font-size:11px;color:${SUBTLE};display:flex;align-items:center;gap:6px;">${S.units.filter((u) => unitDeptId(u) === d.id).length} وحدة/مركز ${iconChevronLeft(14, SUBTLE)}</span>
-        </button>`).join("")}</div>`}
-  </div></div>`;
-}
-
 // صفحة اختيار مبسّطة لمديرة النظام — تفتح نفس واجهة "قسمي" أو "تقاريري" الحقيقية
 // حسب النوع، بدون أي صفحة مكررة، وبصلاحية اطلاع فقط.
 
@@ -14724,7 +14688,7 @@ function permDropdownChecklistHtml({ action, selected, total, emptyLabel, render
 const SENSITIVE_PAGE_IDS = [
   "site-settings",
   "admin-reports", "indicators-manage", "goals-manage", "sections-manage",
-  "field-schemas-manage", "departments-list", "units-manage", "reports-manage",
+  "field-schemas-manage", "units-manage", "reports-manage",
 ];
 // أسماء عرض مخصّصة لمجموعات الصفحات بقائمة الصلاحيات — فقط
 // حيث اسم المجموعة الأصلي (المستخدم بالشريط الجانبي الحقيقي) غير واضح هنا.
@@ -14735,6 +14699,7 @@ function pagesChecklistHtml(selected, action) {
   const sensitivePages = [];
   SIDEBAR_PAGES.forEach((p) => {
     if (MERGED_DASHBOARD_IDS.indexOf(p.id) !== -1) return;
+    if (p.id === "unit-notifications" || p.id === "custom-path-inbox") return; // b454: تلقائية لكل حساب (الجرس / من له مرحلة في المسار) — ما تحتاج صلاحية
     if (SENSITIVE_PAGE_IDS.includes(p.id)) { sensitivePages.push(p); return; }
     let g = groups.find((x) => x.name === p.group);
     if (!g) { g = { name: p.group, pages: [] }; groups.push(g); }
@@ -15139,10 +15104,10 @@ function renderRolesManage() {
 
 // الصفحات التي كانت تظهر بالأشرطة الثابتة القديمة — تعبئة جاهزة (تقدرين تعدّلينها)
 const BULK_PERM_PRESETS = {
-  unit: ["dashboard", "unit-report", "unit-reports", "unit-notifications", "unit-all-reports"],
+  unit: ["dashboard", "unit-report", "unit-reports"],
   center: ["dashboard", "unit-report", "unit-reports", "unit-notifications"],
   department: ["dashboard", "department-curation", "all-reports", "unit-report", "unit-reports", "unit-settings"],
-  office: ["dashboard", "office-archive", "all-reports", "office-summary", "department-curation", "departments-list"],
+  office: ["dashboard", "office-archive", "all-reports", "office-summary", "department-curation"],
 };
 /* =============================== Indicators management ======================= */
 function indicatorDefFieldsHtml(stateKey, values) {
@@ -16364,46 +16329,6 @@ function renderUnitNotifications() {
 // حسب السنة/الفترة/نوع التقرير/الحالة. مختلفة عن "التقارير" التي تتابع دورة
 // العمل والحالات عبر تبويبات. تُستخدَم نفس بطاقة reportCardHtml الموجودة أصلًا
 // فتعرض تلقائيًا كل الأزرار والحالات الصحيحة لكل تقرير بدون أي تكرار للمنطق.
-const UNIT_ALL_REPORTS_STATUS_OPTIONS = [
-  { id: "draft", label: "مسودة" },
-  { id: "returned", label: "بحاجة إلى تعديل" },
-  { id: "needs_completion", label: "بحاجة إلى استكمال" },
-  { id: "custom_pending", label: "قيد المراجعة" },
-  { id: "completed", label: "مكتمل" },
-  { id: "approved", label: "معتمد" },
-];
-function renderUnitAllReportsPage() {
-  const unit = S.units.find((u) => u.id === S.currentUnitId);
-  if (!unit) return `<div class="page-wrap">تعذر إيجاد الوحدة.</div>`;
-  const dept = unitDeptView(unit);
-  const list = reportsVisibleForMe(unit, ensureUnitReportsLoaded(unit.id));
-  const yearFilter = S.ui.unitAllReportsYearFilter || "";
-  const periodFilter = S.ui.unitAllReportsPeriodFilter || "";
-  const statusFilter = S.ui.unitAllReportsStatusFilter || "";
-
-  let filtered = list.slice();
-  if (yearFilter) filtered = filtered.filter((r) => (r.sections?.basic?.data?.hijriYear || "") === yearFilter);
-  if (periodFilter) filtered = filtered.filter((r) => (r.sections?.basic?.data?.periodType || "") === periodFilter);
-  if (statusFilter) filtered = filtered.filter((r) => r.status === statusFilter);
-  const sorted = filtered.sort((a, b) => b.createdAt - a.createdAt);
-  const yearOptions = [...new Set(list.map((r) => r.sections?.basic?.data?.hijriYear).filter(Boolean))];
-
-  return `
-  <div class="page-wrap"><div class="page-inner">
-    ${topBarHtml({ title: "جميع التقارير", subtitle: (unit.role !== "self_report" && unitParentName(unit) ? `${unit.name} — ${unitParentName(unit)}` : String(unit.name || "").replace(/\s*\(ذاتي\)/, "")), backAction: "nav-to", backData: { view: "unit-dashboard" } })}
-    <div class="card" style="margin-bottom:16px;">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <select class="input" style="flex:1;min-width:110px;" data-action="filter-unit-all-reports-year"><option value="">السنة: الكل</option>${yearOptions.map((y) => `<option value="${esc(y)}" ${yearFilter === y ? "selected" : ""}>${esc(y)}</option>`).join("")}</select>
-        <select class="input" style="flex:1;min-width:130px;" data-action="filter-unit-all-reports-period"><option value="">الفترة: الكل</option>${periodOptionsFor(list).map((p) => `<option value="${esc(p)}" ${periodFilter === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
-        <select class="input" style="flex:1;min-width:150px;" data-action="filter-unit-all-reports-status"><option value="">الحالة: الكل</option>${UNIT_ALL_REPORTS_STATUS_OPTIONS.map((s) => `<option value="${esc(s.id)}" ${statusFilter === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select>
-      </div>
-    </div>
-    <div style="font-size:12px;color:${SUBTLE};margin-bottom:10px;">عدد التقارير: ${sorted.length}</div>
-    ${sorted.length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تقارير مطابقة.</div>` :
-      `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;">${sorted.map((entry) => reportCardHtml(unit, entry)).join("")}</div>`}
-  </div></div>`;
-}
-
 function renderUnitReport() {
   const unit = S.units.find((u) => u.id === S.currentUnitId);
   if (!unit) return `<div class="page-wrap">تعذر إيجاد الوحدة.</div>`;
@@ -21968,10 +21893,6 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.action === "filter-all-reports-dept") { S.ui.allReportsDept = el.value; render(); return; }
     if (el.dataset && el.dataset.action === "filter-unit-reports-type") { S.ui.unitReportsTypeFilter = el.value; render(); return; }
     if (el.dataset && el.dataset.action === "filter-unit-reports-year") { S.ui.unitReportsYearFilter = el.value; render(); return; }
-    if (el.dataset && el.dataset.action === "filter-unit-all-reports-year") { S.ui.unitAllReportsYearFilter = el.value; render(); return; }
-    if (el.dataset && el.dataset.action === "filter-unit-all-reports-period") { S.ui.unitAllReportsPeriodFilter = el.value; render(); return; }
-    if (el.dataset && el.dataset.action === "filter-unit-all-reports-type") { S.ui.unitAllReportsTypeFilter = el.value; render(); return; }
-    if (el.dataset && el.dataset.action === "filter-unit-all-reports-status") { S.ui.unitAllReportsStatusFilter = el.value; render(); return; }
     if (el.dataset && el.dataset.action === "set-field-draft") {
       S.ui.fieldEditDraft = S.ui.fieldEditDraft || {};
       // تغيير نوع الحقل يحتاج إعادة رسم كاملة (عشان يبين/يخفي صندوق الخيارات)،
@@ -23064,8 +22985,6 @@ function attachClickListener() {
         dataStore.savePersons(S.persons);
         S.ui.personConfirmDeleteId = null; render(); break;
       }
-      case "departments-page-open": S.ui.departmentsPageSelectedId = ds.id; render(); break;
-      case "departments-page-back": S.ui.departmentsPageSelectedId = null; render(); break;
       case "confirm-delete-report": S.ui.confirmDeleteReportId = ds.id; render(); break;
       case "cancel-delete-report": S.ui.confirmDeleteReportId = null; render(); break;
       case "toggle-report-notes": S.ui.showReportNotesId = S.ui.showReportNotesId === ds.id ? null : ds.id; render(); break;
@@ -23202,7 +23121,7 @@ function attachClickListener() {
         break;
       }
       case "mtb-filter": {
-        S.ui.unitAllReportsStatusFilter = ds.st; S.view = "unit-all-reports"; S.activeSectionId = null; S.mobileSidebarOpen = false;
+        S.ui.unitReportsFilter = ds.st; S.view = "unit-reports"; S.activeSectionId = null; S.mobileSidebarOpen = false;
         render(); window.scrollTo(0, 0);
         break;
       }
