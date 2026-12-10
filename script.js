@@ -10950,6 +10950,12 @@ function rmPanelHtml(st) {
   if (st.tab === "page") return `<div class="hint" style="margin-bottom:8px;">الألوان والخطوط والجداول والصفحة والكليشة صارت في «إعدادات الموقع ← قالب الصفحة». وأقسام التقرير وترتيبها وأشكالها صارت في «تصميم اللوحات والتقارير ← إعداد التقارير». وكلها تسري على كل التقارير.</div>` + card("الغلاف والاعتماد", rmPanelHtml0({ ...st, tab: "cover" }));
   return rmPanelHtml0(st);
 }
+function rmRealReports() {
+  const out = [];
+  try { (S.units || []).filter((u) => u && u.role !== "admin" && u.role !== "executive" && u.status !== "disabled").forEach((u) => (ensureUnitReportsLoaded(u.id) || []).forEach((r) => { if (r && r.sections && Object.keys(r.sections).length) out.push({ unit: u, report: r }); })); } catch (e) {}
+  const rank = (x) => (["approved", "completed"].indexOf(x.report.status) >= 0 ? 2 : 0) + (Number(x.report.updatedAt) || 0) / 1e14;
+  return out.sort((a, b) => rank(b) - rank(a)).slice(0, 60);
+}
 function renderReportsManage() {
   { const st0 = rmState(); if (st0.sel !== "unit") { st0.sel = "unit"; st0.draft = null; } }
   const st = rmState();
@@ -10970,14 +10976,19 @@ function renderReportsManage() {
   const pz = Math.max(0.6, Math.min(2, Number(st.pz) || 1)), full = !!st.pfull;
   const zoom0 = dock ? (wide ? Math.min(0.7, Math.max(0.25, (window.innerWidth * 0.38 - 40) / (w * 3.78))) : Math.min(0.7, Math.max(0.3, (Math.min(window.innerWidth, 1100) - 60) / (w * 3.78)))).toFixed(3) : Math.min(0.6, 430 / (w * 3.78)).toFixed(3);
   const zoom = full ? Math.min(1.2, Math.max(0.3, (window.innerWidth - 40) / (w * 3.78))).toFixed(3) : Math.min(1.3, Number(zoom0) * pz).toFixed(3);
-  const doc = st.sel === "unit"
-    ? fullReportOrPreviewBody(RPT_FAKE_UNIT, rptFakeUnitReport(), null, { settings: d })
-    : aggReportDocHtml(d, aggFakeData(d));
+  // b459: المعاينة ببيانات حقيقية (نفس التقرير الفعلي بكل أشكاله) — والوهمية خيار
+  const realReps = rmRealReports(), src = st.src === "fake" ? "" : (st.src || ""); // b460: الوهمي احتياط تلقائي فقط
+  const pick = src === "fake" ? null : (realReps.find((x) => x.report.id === src) || realReps[0] || null);
+  let doc;
+  if (st.sel === "unit") doc = pick ? fullReportOrPreviewBody(pick.unit, pick.report, null, { settings: d }) : fullReportOrPreviewBody(RPT_FAKE_UNIT, rptFakeUnitReport(), null, { settings: d });
+  else { let rd = null; if (src !== "fake") { try { rd = aggReportData(d, { term: true }); if (!rd || !rd.total) rd = null; } catch (e) { rd = null; } } doc = aggReportDocHtml(d, rd || aggFakeData(d)); }
+  const isReal = st.sel === "unit" ? !!pick : (src !== "fake" && (() => { try { const r = aggReportData(d, { term: true }); return !!(r && r.total); } catch (e) { return false; } })());
+  const srcSel = `<select class="input" data-rm-src="1" aria-label="بيانات المعاينة" style="width:auto;max-width:100%;min-height:36px;font-size:12.5px;border-radius:999px;padding:0 12px">${st.sel === "unit" ? realReps.map((x, i) => `<option value="${esc(x.report.id)}"${pick && pick.report.id === x.report.id ? " selected" : ""}>${esc(x.unit.name || "")} — ${esc(x.report.label || "تقرير")}${i === 0 ? " (الأحدث)" : ""}</option>`).join("") : `<option value=""${src !== "fake" ? " selected" : ""}>بيانات حقيقية (كل الوحدات)</option>`}</select>`;
   const selName = (items.find((x) => x.id === st.sel) || {}).name || "";
   const pgChips = (() => { const parts = String(doc).split('class="a4-page').slice(1); if (parts.length < 2) return ""; return `<div class="rm-pgchips">${parts.map((h, i) => { const m = h.match(/rpt-chapter-title[^>]*>([^<]{1,40})</); const lab = (m ? m[1].trim() : (i === 0 ? "الغلاف" : "صفحة " + (i + 1))); return `<button type="button" class="rm-pgchip" data-action="rm-pg" data-i="${i}" title="${esc(lab)}">${arabicDigits(i + 1)}<small>${esc(lab.length > 14 ? lab.slice(0, 13) + "…" : lab)}</small></button>`; }).join("")}</div>`; })();
   return `
   <div class="page-wrap"><div class="page-inner">
-    ${topBarHtml({ title: "تصميم التقارير", subtitle: "شكل كل تقرير وما يظهر فيه · المعاينة ببيانات وهمية" })}
+    ${topBarHtml({ title: "تصميم التقارير", subtitle: "شكل كل تقرير وما يظهر فيه · المعاينة بتقارير حقيقية" })}
     ${S.isAdmin ? syncBannerHtml() : ""}
     <div class="rm-layout${dock ? " rm-has-dock" : ""}">
       <div class="rm-panel card">
@@ -10994,7 +11005,7 @@ function renderReportsManage() {
         <div class="rm-body">${rmPanelHtml(st)}</div>
       </div>
       <div class="rm-preview${dock ? " rm-docked" : ""}${full ? " rm-full" : ""}">
-        <div class="rm-row" style="justify-content:space-between;margin-bottom:8px;"><span class="rm-label" style="margin:0;">معاينة حية — تتغير فور أي تعديل</span>${dock ? pillBtn("إغلاق", { variant: "ghost", action: "rm-dock" }) : ""}<span class="rm-badge">بيانات وهمية — لا تُعرض تقارير حقيقية</span><span class="rm-zoomb">${pillBtn("−", { variant: "ghost", action: "rm-pz", data: { value: "-" } })}${pillBtn("+", { variant: "ghost", action: "rm-pz", data: { value: "+" } })}${pillBtn(full ? "إغلاق الشاشة الكاملة" : "ملء الشاشة", { variant: "ghost", action: "rm-pfull" })}</span></div>
+        <div class="rm-row" style="justify-content:space-between;margin-bottom:8px;"><span class="rm-label" style="margin:0;">معاينة حية — تتغير فور أي تعديل</span>${dock ? pillBtn("إغلاق", { variant: "ghost", action: "rm-dock" }) : ""}${isReal && st.sel === "unit" && realReps.length > 1 ? srcSel : ""}<span class="rm-badge" style="${isReal ? "background:#eef6f0;color:#2f6b3f" : ""}">${isReal ? "بيانات حقيقية — نفس شكل التقرير الفعلي" : "ما فيه تقارير حقيقية بعد — المعاينة ببيانات نموذجية"}</span><span class="rm-zoomb">${pillBtn("−", { variant: "ghost", action: "rm-pz", data: { value: "-" } })}${pillBtn("+", { variant: "ghost", action: "rm-pz", data: { value: "+" } })}${pillBtn(full ? "إغلاق الشاشة الكاملة" : "ملء الشاشة", { variant: "ghost", action: "rm-pfull" })}</span></div>
         ${pgChips}
         <div class="rm-preview-scroll"><div style="zoom:${zoom};">${rptWrap(d, doc, true)}</div></div>
       </div>
@@ -21747,6 +21758,7 @@ function attachFormListeners() {
       render(); return;
     }
     if (el.dataset && el.dataset.action === "dash-prog-year") { S.ui.dashProgYear = el.value; render(); return; }
+    if (el.dataset && el.dataset.rmSrc) { const st = rmState(); st.src = el.value; render(); return; }
     if (el.dataset && el.dataset.action === "filter-all-reports-dept") { S.ui.allReportsDept = el.value; render(); return; }
     if (el.dataset && el.dataset.action === "filter-unit-reports-type") { S.ui.unitReportsTypeFilter = el.value; render(); return; }
     if (el.dataset && el.dataset.action === "filter-unit-reports-year") { S.ui.unitReportsYearFilter = el.value; render(); return; }
