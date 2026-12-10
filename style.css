@@ -2462,3 +2462,23 @@ button.arx-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}button.
 .rpt-wrap.rpt-zebra .rpt-chapter-body table.prs-table tbody tr:nth-child(even) td,.rpt-wrap.rpt-zebra table.kpi-t tbody tr:nth-child(even) td{background:var(--rpt-zebra,rgba(107,35,55,.045))!important}
 .rpt-wrap.rpt-x-tline table th,.rpt-wrap.rpt-x-tline table td{border-color:var(--rpt-tline)!important}
 .rpt-wrap{color:var(--rpt-ink,#2b1a20)}
+
+/* b463: أقسام قابلة للطي + صفحة الشكل والألوان */
+.rm-acc{background:#fff;border:1px solid #efe3e7;border-radius:16px;margin-bottom:10px;overflow:hidden;box-shadow:0 1px 2px rgba(60,20,35,.04)}
+.rm-acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px;min-height:52px}
+.rm-acc>summary::-webkit-details-marker{display:none}
+.rm-acc>summary::before{content:"";width:9px;height:9px;border-left:2px solid #8a5a6a;border-bottom:2px solid #8a5a6a;transform:rotate(45deg);transition:transform .2s;margin-inline-end:2px;flex:none}
+.rm-acc[open]>summary::before{transform:rotate(-45deg)}
+.rm-acc[open]>summary{border-bottom:1px solid #f3eaed;background:#fcf8f9}
+.rm-acc-t{font-weight:800;font-size:14.5px;color:#4a1a2b}
+.rm-acc-s{font-size:12px;color:#9c8b92;font-weight:600}
+.rm-acc-b{padding:14px 16px 16px}
+.rm-acc-b .card{box-shadow:none;border:1px solid #f1e7ea;margin-bottom:10px!important}
+.rm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 18px;align-items:start}
+.rm-tpl{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.rm-tpl-pv{background:#fff;border:1px solid #efe3e7;border-radius:16px;padding:10px;order:-1}
+.rm-tpl-pv-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 4px 8px;font-size:13px}
+.rm-tpl-pv-h span{font-size:11.5px;color:#9c8b92}
+.rm-tpl-pv-b{border:1px solid #f1e7ea;border-radius:12px;overflow:auto;max-height:46vh}
+@media (min-width:1000px){.rm-tpl{grid-template-columns:minmax(0,1fr) 360px}.rm-tpl-pv{order:0;position:sticky;top:10px}.rm-tpl-pv-b{max-height:calc(100vh - 120px)}}
+html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!important}

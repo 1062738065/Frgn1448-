@@ -8669,6 +8669,22 @@ function portalPreload() {
 /* =============================== Site settings (admin) ======================= */
 /* ===== قالب الصفحة العام: ترويسة وتذييل وترقيم وعلامة مائية وهوامش — يُطبَّق على كل التقارير بزر ===== */
 const PG_KEYS = ["mt", "mb", "mr", "ml", "bgFit", "coverBg", "bgImage", "headImage", "footImage", "artMode", "orient", "margin", "paper", "watermark", "frame", "showHead", "headRight", "headCenter", "headLeft", "headLogo", "showFoot", "footText", "pageNum"];
+/* b463: الكليشة والخلفية تُحفظ تلقائيًا على كل التقارير */
+function pgApplyAll() {
+  const oldPg = { ...rptSettings("final") };
+  const d = pgDraft();
+  const m = RPT_MARGINS[d.margin];
+  const patch = {}; PG_KEYS.forEach((k) => { patch[k] = d[k]; }); delete patch.orient; delete patch.pageNum; // يُضبطان من «الصفحة» و«الإعدادات العامة»
+  if (m) { patch.mt = m[0]; patch.mb = m[1]; patch.mr = m[2]; patch.ml = m[3]; }
+  else ["mt", "mb", "mr", "ml"].forEach((k) => { patch[k] = Math.max(0, Math.min(90, Number(d[k]) || 0)); });
+  const ids = ["final", "unit"].concat(rptStore().custom.map((c) => c.id));
+  let n = 0;
+  ids.forEach((id) => { const cur = rptSettings(id); if (cur) { rptSave(id, { ...cur, ...patch }); n++; } });
+  S.ui.pgMsg = "تم تطبيق قالب الصفحة على " + n + " من قوالب التقارير.";
+  { const nu = rptAutoColorUrl(patch), ou = rptAutoColorUrl(oldPg); if (nu && nu !== ou) rptAutoApplyColors(nu); }
+  try { const st = S.ui.rm; if (st && st.draft) { st.draft = { ...st.draft, ...patch }; } } catch (e) {}
+}
+function pgAutoApply() { if (!S.isAdmin) return; clearTimeout(window.__pgT); window.__pgT = setTimeout(() => { try { pgApplyAll(); S.ui.pgMsg = "✓ حُفظت على كل التقارير"; render(); } catch (e) { console.warn(e); } }, 700); }
 function pgDraft() {
   if (!S.ui.pgDraft) { const f = rptSettings("final"); S.ui.pgDraft = {}; PG_KEYS.forEach((k) => { S.ui.pgDraft[k] = f[k]; }); if (!S.ui.pgDraft.bgFit) S.ui.pgDraft.bgFit = "stretch"; }
   return S.ui.pgDraft;
@@ -8751,17 +8767,17 @@ function pageTplCardHtml(lite) {
         ${fld("الخلفية", `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><span style="font-size:12.5px;">لون</span><input type="color" data-pg="paper" value="${/^#[0-9a-fA-F]{6}$/.test(d.paper) ? esc(d.paper) : "#ffffff"}" style="width:56px;height:40px;border:1px solid ${BORDER};border-radius:10px;padding:2px;background:#fff;" /></div>${pgImgRow("pg-img-bg", d.bgImage, "pg-img-clear", "bgImage")}`, "اللون وحده، أو صورة تغطي الصفحة كاملة (وتتقدم على اللون). منفصلة عن الكليشة: استخدمي أحدهما أو الاثنين.")}
         ${fld("حجم صورة الخلفية", pills("bgFit", [["stretch", "تملأ الصفحة كاملة (الصورة كلها تظهر)"], ["cover", "تغطية بدون تمديد (قد يُقص جزء منها)"]]), "الصور المصمَّمة بمقاس A4 تناسب الخيار الأول.")}
         ${fld("خلفية الصفحة الأولى (الغلاف) — اختيارية", pgImgRow("pg-img-cover", d.coverBg, "pg-img-clear", "coverBg"), "إذا ما رفعتي شيئًا يأخذ الغلاف الخلفية العامة.")}
-        ${lite ? "" : fld("زخارف", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${tog("watermark", "علامة مائية (الشعار)")}${tog("frame", "إطار حول الصفحة")}</div>`)}
-        ${lite ? "" : fld("الترويسة (أعلى الصفحة)", `<div style="margin-bottom:8px;">${tog("showHead", d.showHead ? "ظاهرة" : "مخفية")}</div>${d.showHead ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">${txt("headRight", "يمين: اسم الجمعية")}${txt("headCenter", "وسط: نص اختياري")}${txt("headLeft", "يسار: اسم الإدارة")}</div><div style="margin-top:8px;">${tog("headLogo", "الشعار في الوسط")}</div>` : ""}`)}
+        ${lite && lite !== "rm" ? "" : fld("زخارف", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${tog("watermark", "علامة مائية (الشعار)")}${tog("frame", "إطار حول الصفحة")}</div>`)}
+        ${lite && lite !== "rm" ? "" : fld("الترويسة (أعلى الصفحة)", `<div style="margin-bottom:8px;">${tog("showHead", d.showHead ? "ظاهرة" : "مخفية")}</div>${d.showHead ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">${txt("headRight", "يمين: اسم الجمعية")}${txt("headCenter", "وسط: نص اختياري")}${txt("headLeft", "يسار: اسم الإدارة")}</div><div style="margin-top:8px;">${tog("headLogo", "الشعار في الوسط")}</div>` : ""}`)}
         ${fld("صورة الكليشة (ترويسة جاهزة بعرض الصفحة)", pgImgRow("pg-img-head", d.headImage, "pg-img-clear", "headImage"), "إذا رفعتي صورة تحل محل نص الترويسة. الأفضل عرضها ٢١٠ مم تقريبًا وارتفاعها أقل من ٣٠ مم.")}
         ${fld("صورة التذييل", pgImgRow("pg-img-foot", d.footImage, "pg-img-clear", "footImage"))}
-                ${lite ? "" : fld("التذييل (أسفل الصفحة)", `<div style="margin-bottom:8px;">${tog("showFoot", d.showFoot ? "ظاهر" : "مخفي")}</div>${d.showFoot ? txt("footText", "مثال: سري — للاستخدام الداخلي") : ""}`)}
+                ${lite && lite !== "rm" ? "" : fld("التذييل (أسفل الصفحة)", `<div style="margin-bottom:8px;">${tog("showFoot", d.showFoot ? "ظاهر" : "مخفي")}</div>${d.showFoot ? txt("footText", "مثال: سري — للاستخدام الداخلي") : ""}`)}
         ${lite ? "" : fld("ترقيم الصفحات", pills("pageNum", [["none", "بدون"], ["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]))}
       </div>
       <div style="flex:0 0 330px;max-width:100%;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:8px;text-align:center;">معاينة A4 (شكل تقريبي)</div><div id="pg-preview">${pgPreviewHtml()}</div></div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-      ${pillBtn("تطبيق على كل التقارير", { action: "pg-apply" })}
+      ${pillBtn("حفظ الآن على كل التقارير", { action: "pg-apply" })}
       ${pillBtn("إعادة من التقرير الحالي", { variant: "ghost", icon: iconX(14, INK), action: "pg-reload" })}
     </div>
     ${S.ui.pgMsg ? `<div class="hint" style="margin-top:10px;color:${GREEN};">${esc(S.ui.pgMsg)}</div>` : ""}
@@ -10719,13 +10735,15 @@ function rmSetField(key, value) {
     if (!d.coverTitle || d.coverTitle === d.name) d.coverTitle = nv; // عنوان الغلاف يتبع الاسم ما لم يُغيَّر يدويًا
     d.name = nv; return;
   }
+  if (key === "showEmpty" || key === "zebra") { d[key] = value === true || value === "1" || value === "true"; return; }
   if (RPT_NUM_KEYS.includes(key)) { d[key] = value === "" ? "" : Number(value); return; }
   d[key] = typeof value === "string" ? value.slice(0, 300) : value;
 }
 function rmFieldHtml(label, control, hint) {
   return `<div class="rm-field"><div class="rm-label">${esc(label)}</div>${control}${hint ? `<div class="rm-hint">${esc(hint)}</div>` : ""}</div>`;
 }
-function rmPills(key, cur, opts) {
+function rmPills(key, cur, opts) { return rmSelect(key, cur, opts); } // b463: كل الاختيارات قوائم منسدلة
+function rmPills0(key, cur, opts) {
   return `<div class="rm-pills">${opts.map(([v, l]) => `<button type="button" class="rm-pill${String(cur) === String(v) ? " on" : ""}" data-action="rm-set" data-key="${esc(key)}" data-value="${esc(v)}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join("")}</div>`;
 }
 function rmSelect(key, cur, opts) {
@@ -10784,7 +10802,7 @@ function rmCustomChapterEditor(ch) {
   </div>`;
 }
 function rmTabsFor(sel) {
-  return [["sec", "١ الأقسام والأشكال"], ["page", "٢ الغلاف والاعتماد"], ["access", sel === "final" || sel === "unit" ? "٣ من يشوف ماذا" : "٣ النطاق ومن يشوف"], ["gen", "٤ إعدادات عامة"]];
+  return [["sec", "١ الأقسام والأشكال"], ["page", "٢ الغلاف والاعتماد"], ["access", sel === "final" || sel === "unit" ? "٣ من يشوف ماذا" : "٣ النطاق ومن يشوف"], ["gen", "٤ إعدادات عامة"], ["tpl", "٥ الشكل والألوان"]];
 }
 
 /* ===== «ما يظهر لكل حساب» في التقرير الموحّد ===== */
@@ -10993,8 +11011,6 @@ function rmPanelHtml0(st) {
 }
 function rmTplHtml() {
   if (!rmCanEdit()) return `<div class="card"><div class="hint">هذه الإعدادات لمديرة النظام فقط.</div></div>`;
-  const st0 = S.ui.rm = S.ui.rm || { sel: "final", tab: "look" };
-  if (st0.sel !== "final") { st0.sel = "final"; st0.draft = null; }
   const st = rmState(), d = st.draft;
   const card = (t, h) => `<div class="card" style="margin-bottom:12px;"><div class="subhead" style="margin-top:0;">${t}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 16px;align-items:start;">${h}</div></div>`;
   const sizes = rptSizeList();
@@ -11004,7 +11020,7 @@ function rmTplHtml() {
     rmFieldHtml("حجم العناوين الفرعية", rmSelect("sizeSub", rptZ(d.sizeSub), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "عناوين الأقسام والوحدات داخل الفصل") +
     rmFieldHtml("حجم الشرح والتفاصيل", rmSelect("sizeBody", rptZ(d.sizeBody), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "الجمل الشارحة والنصوص تحت العناوين وبطاقات التفاصيل") +
     `<details style="margin-top:6px;grid-column:1/-1"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--rose,#6b2337)">إضافة خط من Google Fonts</summary><div class="rm-row" style="margin-top:8px"><input type="text" class="input" id="rm-font-new" placeholder="اسم الخط بالإنجليزي، مثل: Lalezar" style="width:230px;" dir="ltr" />${pillBtn("إضافة خط", { variant: "ghost", icon: iconPlus(14, INK), action: "rm-font-add" })}</div></details>`;
-  const page = rmFieldHtml("حجم الصفحة", rmSelect("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmSelect("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]])) + rmFieldHtml("ترتيب الأقسام في الصفحات", rmSelect("perPage", String(d.perPage || 0), [["1", "كل قسم في صفحة"], ["2", "قسمان في الصفحة"], ["0", "متتابعة"]]), "يطبَّق على كل التقارير. وعند اختيار «كل قسم في صفحة» تأخذ «إحصائية الإنجاز» و«الشواهد والمرفقات» صفحة مستقلة لكل منهما.") + rmFieldHtml("ترقيم الصفحات (يظهر دائمًا)", rmSelect("pageNum", d.pageNum, [["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]));
+  const page = rmFieldHtml("حجم الصفحة", rmSelect("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmSelect("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]]));
   const T = rptTone(d), pal = T.pal || [T.c3, T.c2, mixHex(T.main, "#ffffff", 0.7), T.main];
   const sizes2 = fonts.replace('<details', rmFieldHtml("حجم الكلام داخل الرسوم", rmSelect("chartFs", String(Number(d.chartFs) || 1), [["0.9", "صغير"], ["1", "وسط"], ["1.15", "كبير"]]), "الأرقام والأسماء على الأعمدة والدوائر") + '<details');
   const colors = rmFieldHtml("اللون الرئيسي", rmColor("mainColor", T.main), "العناوين والأشرطة والرسوم الأساسية") + rmFieldHtml("لون الكلام", rmColor("inkColor", T.ink)) + rmFieldHtml("لون الشرح والملاحظات", rmColor("mutedColor", T.gray)) +
@@ -11015,17 +11031,31 @@ function rmTplHtml() {
     rmFieldHtml("محاذاة الكلام في الجداول", rmSelect("alignMode", rptAlignMode(d), [["smart", "ذكية: النص الطويل يمين والأرقام في الوسط"], ["right", "كله يمين"], ["center", "كله في الوسط"]])) +
     rmFieldHtml("حجم الكلام داخل الجداول", rmSelect("tableFs", String(Number(d.tableFs) || 12), [["10", "١٠"], ["11", "١١"], ["12", "١٢"], ["13", "١٣"], ["14", "١٤"]])) +
     rmFieldHtml("حدود الجداول", rmSelect("tableBorders", d.tableBorders || "rows", [["rows", "خطوط بين الصفوف"], ["grid", "شبكة كاملة"], ["none", "بدون"]])) + rmFieldHtml("لون الحدود", rmColor("tableLine", /^#[0-9a-fA-F]{6}$/.test(d.tableLine) ? d.tableLine : T.line)) +
-    rmFieldHtml("تلوين الصفوف", rmToggle("zebra", "بالتناوب", d.zebra)) + (d.zebra ? rmFieldHtml("لون الصف المتناوب", rmColor("zebraBg", /^#[0-9a-fA-F]{6}$/.test(d.zebraBg) ? d.zebraBg : T.t0)) : "");
+    rmFieldHtml("تلوين الصفوف", rmSelect("zebra", d.zebra ? "1" : "0", [["0", "بدون"], ["1", "بالتناوب"]])) + (d.zebra ? rmFieldHtml("لون الصف المتناوب", rmColor("zebraBg", /^#[0-9a-fA-F]{6}$/.test(d.zebraBg) ? d.zebraBg : T.t0)) : "");
   const st2 = (c, t) => `<td style="color:${c};font-weight:700">${t}</td>`;
   const bars = [92, 60, 35, 75].map((v, n) => `<rect x="${14 + n * 46}" y="${62 - v * 0.5}" width="26" height="${v * 0.5}" rx="3" style="fill:var(--rpt-a${n + 1},var(--rpt-c${3 - Math.min(n, 2)},#6b2337))"/><text x="${27 + n * 46}" y="${58 - v * 0.5}" font-size="9" text-anchor="middle" fill="#2b1a20">${arabicDigits(v)}٪</text>`).join("");
-  const sample = `<div class="rpt-chapter-body" style="padding:12px 14px;background:var(--rpt-paper,#fff)"><div style="font-size:13px;font-weight:800;color:#6b2337;margin-bottom:2px">عنوان فرعي في التقرير</div><div style="font-size:11px;color:#8a7279;margin-bottom:8px">جملة شرح قصيرة تحت العنوان كما تظهر في التقرير.</div><table class="prs-table" style="width:100%"><thead><tr><th>البند</th><th>النسبة</th><th>الحالة</th></tr></thead><tbody><tr><td>تنفيذ البرامج التدريبية المعتمدة خلال الفترة حسب الخطة الموضوعة</td><td>٩٢٪</td>${st2("#1f8a5b", "تم")}</tr><tr><td>الزيارات الميدانية</td><td>٦٠٪</td>${st2("#e08a3c", "جاري")}</tr><tr><td>قياس رضا المستفيدات</td><td>٣٥٪</td>${st2("#c0392b", "متأخر")}</tr><tr><td>تحديث الأدلة</td><td>٧٥٪</td>${st2("#1f8a5b", "تم")}</tr></tbody></table><svg viewBox="0 0 200 66" style="width:100%;max-width:320px;display:block;margin:10px auto 0">${bars}<line x1="6" y1="62" x2="196" y2="62" stroke="#ecdfe3"/></svg></div>`;
-  const preview = `<div class="card" style="margin-bottom:12px;position:sticky;top:8px;z-index:3;padding:10px;"><div style="font-size:12.5px;font-weight:800;margin-bottom:6px">معاينة سريعة — تتغير مع كل اختيار</div><div style="border:1px solid ${BORDER};border-radius:10px;overflow:hidden;max-height:340px;overflow-y:auto">${rptWrap(d, sample, true)}</div></div>`;
-  return `<div class="card" style="margin-bottom:12px;"><div class="hint">كل اختيار هنا يُحفظ في القاعدة ويسري على كل التقارير (الوحدات والنهائي والمجمّعة). ${st.saved ? "✓ تم الحفظ" : "يُحفظ تلقائيًا"}</div></div>` + preview +
-    pageTplCardHtml(true) + `<div class="card" style="padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><div style="font-size:12.5px;color:var(--ink-soft,#6b6168);">رجوع الألوان والخلفية والكليشة كما كانت قبل رفع الصورة</div><button type="button" class="btn ghost" data-action="tpl-colors-only" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة ألوان التقرير فقط (تبقى الكليشة)</button><button type="button" class="btn ghost" data-action="tpl-colors-reset" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة الألوان والخلفية</button></div>` + card("٢) الخطوط والأحجام", sizes2) + card("٣) الألوان", colors) + card("٤) الجداول", tables) + card("٥) الصفحة", page);
+  const sample = `<div class="rpt-chapter-body" style="padding:12px 14px;background:var(--rpt-paper,#fff)"><div style="font-size:13px;font-weight:800;color:#6b2337;margin-bottom:2px">عنوان فرعي في التقرير</div><div style="font-size:11px;color:#8a7279;margin-bottom:8px">جملة شرح قصيرة تحت العنوان كما تظهر في التقرير.</div><table class="prs-table" style="width:100%"><thead><tr><th>البند</th><th>النسبة</th><th>الحالة</th></tr></thead><tbody><tr><td>تنفيذ البرامج التدريبية المعتمدة خلال الفترة حسب الخطة الموضوعة</td><td>٩٢٪</td>${st2("#1f8a5b", "تم")}</tr><tr><td>الزيارات الميدانية</td><td>٦٠٪</td>${st2("#e08a3c", "جاري")}</tr><tr><td>قياس رضا المستفيدات</td><td>٣٥٪</td>${st2("#c0392b", "متأخر")}</tr><tr><td>تحديث الأدلة</td><td>٧٥٪</td>${st2("#1f8a5b", "تم")}</tr></tbody></table><svg viewBox="0 0 200 70" style="width:100%;max-width:300px;height:auto;display:block;margin:10px auto 4px">${bars}<line x1="6" y1="62" x2="196" y2="62" stroke="#ecdfe3"/></svg></div>`;
+  const pg = { ...d, ...pgDraft() }, okI = (x) => x && RPT_DATA_IMG_RE.test(x);
+  const bgOn = okI(pg.bgImage) && pg.artMode !== "head" && pg.artMode !== "none", headOn = okI(pg.headImage) && pg.artMode !== "bg" && pg.artMode !== "none";
+  const headTxt = !headOn && pg.showHead ? `<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#8a7279;border-bottom:1px solid #ecdfe3;padding:6px 14px">${[pg.headRight, pg.headCenter, pg.headLeft].map((x) => `<span>${esc(x || "")}</span>`).join("")}</div>` : "";
+  const foot = (okI(pg.footImage) ? `<img src="${pg.footImage}" alt="" style="display:block;width:100%;max-height:44px;object-fit:contain">` : "") + ((pg.showFoot && pg.footText) || pg.pageNum ? `<div style="display:flex;justify-content:space-between;font-size:10px;color:#8a7279;border-top:1px solid #ecdfe3;padding:4px 14px"><span>${pg.showFoot ? esc(pg.footText || "") : ""}</span><span>${rptPageNumText(pg, 2, 8)}</span></div>` : "");
+  const page2 = `<div style="position:relative;background:${/^#[0-9a-fA-F]{6}$/.test(pg.paper) ? pg.paper : "#fff"};${pg.frame ? "outline:2px solid #6b2337;outline-offset:-6px;" : ""}">${bgOn ? `<div style="position:absolute;inset:0;background:url('${pg.bgImage}') center/${pg.bgFit === "cover" ? "cover" : "100% 100%"} no-repeat;pointer-events:none"></div>` : ""}${pg.watermark ? `<div style="position:absolute;inset:0;background:url('${ASSOCIATION_LOGO}') center/40% no-repeat;opacity:.07;pointer-events:none"></div>` : ""}<div style="position:relative">${headOn ? `<img src="${pg.headImage}" alt="" style="display:block;width:100%;max-height:70px;object-fit:contain">` : headTxt}${sample}${foot}</div></div>`;
+  const noArt = !bgOn && !headOn && !pg.showHead ? `<div style="font-size:11.5px;color:#8a5a10;background:#fbf3e6;border-radius:8px;padding:6px 10px;margin-bottom:8px">ما فيه كليشة ولا خلفية — ارفعيها من «الكليشة والخلفية».</div>` : "";
+  const preview = `<div class="rm-tpl-pv"><div class="rm-tpl-pv-h"><b>معاينة سريعة</b><span>بالكليشة والخلفية · تتغير مع كل اختيار</span></div>${noArt}<div class="rm-tpl-pv-b">${rptWrap(d, page2, true)}</div></div>`;
+  const G = (h) => `<div class="rm-grid">${h}</div>`;
+  const head = pageTplCardHtml("rm").replace('<div class="card" style="margin-bottom:16px;">', '<div>').replace(/<div class="subhead" style="margin-top:0;">[^<]*<\/div>/, "") + `<div class="card" style="padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><div style="font-size:12.5px;color:var(--ink-soft,#6b6168);">رجوع الألوان والخلفية والكليشة كما كانت قبل رفع الصورة</div><button type="button" class="btn ghost" data-action="tpl-colors-only" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة ألوان التقرير فقط (تبقى الكليشة)</button><button type="button" class="btn ghost" data-action="tpl-colors-reset" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة الألوان والخلفية</button></div>`;
+  return `<div class="rm-tpl"><div class="rm-tpl-set">` +
+    rmAcc("tpl-head", "الكليشة والخلفية", "صورة الكليشة، الخلفية، الهوامش", head, true) +
+    rmAcc("tpl-font", "الخطوط والأحجام", "خط العناوين والنص وأحجامها", G(sizes2), false) +
+    rmAcc("tpl-color", "الألوان", "اللون الرئيسي، الحالات، الرسوم", G(colors), false) +
+    rmAcc("tpl-table", "الجداول", "رأس الجدول، الحدود، المحاذاة", G(tables), false) +
+    rmAcc("tpl-page", "الصفحة", "الحجم والاتجاه", G(page), false) +
+    `</div>${preview}</div>`;
 }
 function rmPanelHtml(st) {
   if (st.tab === "sec") return `<div class="rm-hint" style="margin-bottom:8px">رتّبي الأقسام بالأسهم، وأظهري أو أخفي، وعدّلي الاسم، واختاري الرسم والجدول لكل قسم. الأشكال واحدة لكل التقارير، والظهور والترتيب والأسماء لهذا التقرير. كل شي يُحفظ تلقائيًا — اضغطي «معاينة» فوق لتشوفي التقرير كاملًا.</div>` + rmPanelHtml0({ ...st, tab: "chapters", part: "sec" });
-  if (st.tab === "gen") return rmPanelHtml0({ ...st, tab: "chapters", part: "gen" }) + `<div style="margin-top:14px">${rptFreezeHtml()}</div><div style="margin-top:14px">${rptSiteOptsHtml("gen")}</div><div style="margin-top:14px">${rpxPresetsHtml()}</div>`;
+  if (st.tab === "gen") return rmGenHtml(st);
+  if (st.tab === "tpl") return rmTplHtml();
   if (st.tab === "access") return rmPanelHtml0(st) + (st.sel === "final" ? `<div style="margin-top:14px">${rptLevelLibHtml()}</div>` : "") + `<div style="margin-top:14px">${rptSiteOptsHtml("access")}</div>`;
   const card = (t, h) => (h ? `<div class="rm-sec"><div class="rm-sec-h">${t}</div>${h}</div>` : "");
   if (st.tab === "page") return `<div class="hint" style="margin-bottom:8px;">الألوان والخطوط والجداول والصفحة والكليشة صارت في «إعدادات الموقع ← قالب الصفحة». والأقسام وأشكالها في التبويب «١ الأقسام والأشكال». وكلها تسري على كل التقارير.</div>` + card("الغلاف والاعتماد", rmPanelHtml0({ ...st, tab: "cover" }));
@@ -11069,6 +11099,29 @@ function rptSiteOptsHtml(part) {
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" data-action="agg-open" ${(theme && theme.finalShowAll) ? "checked" : ""} /> فتح التقرير النهائي كاملًا للتجربة (مؤقتًا)</label>
     </div>` + evMigCardHtml() + indMergeCardHtml();
 }
+/* b463: أقسام قابلة للطي (تتذكر المفتوح) */
+function rmAcc(id, title, sub, body, defOpen) {
+  const m = S.ui.acc = S.ui.acc || {}; const open = m[id] === undefined ? !!defOpen : !!m[id];
+  return `<details class="rm-acc" data-acc="${esc(id)}"${open ? " open" : ""}><summary><span class="rm-acc-t">${esc(title)}</span>${sub ? `<span class="rm-acc-s">${esc(sub)}</span>` : ""}</summary><div class="rm-acc-b">${body}</div></details>`;
+}
+try { document.addEventListener("toggle", (e) => { const t = e.target; if (t && t.dataset && t.dataset.acc) { S.ui.acc = S.ui.acc || {}; S.ui.acc[t.dataset.acc] = t.open; } }, true); } catch (e) {}
+function rmGenHtml(st) {
+  const d = st.draft, isUnit = st.sel === "unit", g = (h) => `<div class="rm-grid">${h}</div>`;
+  const show = rmFieldHtml("الأقسام الفارغة", rmSelect("showEmpty", d.showEmpty ? "1" : "0", [["0", "لا تظهر في التقرير"], ["1", "تظهر ومكتوب تحتها «لا توجد بيانات»"]])) +
+    (isUnit ? "" : rmFieldHtml("أقصى عدد عناصر في كل جدول", rmNum("limit", d.limit, 1, 100), "المؤشرات وأولويات الفترة القادمة: ضعف هذا العدد."));
+  const charts = rmFieldHtml("عدد الأسماء في الرسم الواحد", rmSelect("namesPerChart", String(d.namesPerChart == null ? "10" : d.namesPerChart), [["10", "١٠ (يُقسَّم الرسم)"], ["20", "٢٠"], ["30", "٣٠"], ["0", "الكل في رسم واحد"]]), "حين تكثر الأسماء يُقسَّم الرسم.") +
+    rmFieldHtml("الرسم الصغير تحت الجداول", rmSelect("chartMin", String(d.chartMin == null ? "4" : d.chartMin), [["4", "يُخفى إن قلّت العناصر عن ٤"], ["0", "يبقى دائمًا"]]), "الجدول يكفي حين تكون الأرقام قليلة.");
+  const pages = rmFieldHtml("عدد الفصول في كل صفحة", rmSelect("perPage", String(d.perPage == null ? "0" : d.perPage), [["1", "فصل واحد"], ["2", "فصلان"], ["3", "٣ فصول"], ["0", "متتابعة بلا فواصل"]]), isUnit ? "«ملخص التقرير» دائمًا بصفحة مستقلة." : "") +
+    rmFieldHtml("ترقيم الصفحات", rmSelect("pageNum", d.pageNum, [["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]));
+  let stats = ""; try { stats = statsEditorHtml(d); } catch (e) {}
+  return `<div class="rm-hint" style="margin-bottom:10px">إعدادات المحتوى وطريقة العرض. الشكل والألوان في التبويب «٥ الشكل والألوان». كل شي يُحفظ تلقائيًا.</div>` +
+    rmAcc("gen-show", "ما يظهر في التقرير", "الأقسام الفارغة وعدد العناصر", g(show), true) +
+    rmAcc("gen-charts", "الرسوم", "عدد الأسماء والرسم الصغير", g(charts), false) +
+    rmAcc("gen-pages", "الصفحات", "الفصول في كل صفحة والترقيم", g(pages), false) +
+    (stats ? rmAcc("gen-stats", "صفحة الإحصائيات الأخيرة", "بطاقات تختارينها في آخر التقرير", stats, false) : "") +
+    rmAcc("gen-data", "الفترات والبيانات", "خيارات الفترة، دمج المؤشرات، فتح النهائي للتجربة", rptSiteOptsHtml("gen"), false) +
+    rmAcc("gen-lock", "التثبيت ونسخ التنسيق", "تثبيت شكل المعتمدة ونسخ الإعدادات", rptFreezeHtml() + `<div style="margin-top:12px">${rpxPresetsHtml()}</div>`, false);
+}
 function rmRealReports() {
   const out = [];
   try { (S.units || []).filter((u) => u && u.role !== "admin" && u.role !== "executive" && u.status !== "disabled").forEach((u) => (ensureUnitReportsLoaded(u.id) || []).forEach((r) => { if (r && r.sections && Object.keys(r.sections).length) out.push({ unit: u, report: r }); })); } catch (e) {}
@@ -11080,7 +11133,7 @@ function renderReportsManage() {
   const st = rmState();
   if (!st.sel) st.sel = S.ui.rmLib || "unit";
   if (!(st.sel === "unit" || st.sel === "final" || rptStore().custom.some((c) => c.id === st.sel))) { st.sel = "unit"; st.draft = null; }
-  if (!["sec", "page", "access", "gen"].includes(st.tab)) st.tab = "sec";
+  if (!["sec", "page", "access", "gen", "tpl"].includes(st.tab)) st.tab = "sec";
   const d = st.draft;
   const items = [["unit", "تقرير الوحدة"], ["final", "التقرير الإداري النهائي"]].concat(rptStore().custom.map((c) => [c.id, c.name || "تقرير مجمّع"]));
   const tabs = rmTabsFor(st.sel);
@@ -11098,13 +11151,27 @@ function renderReportsManage() {
   </div></div>`;
 }
 /* b461: معاينة كاملة — التقرير كما يُفتح فعلًا، مع شريط «رجوع للتصميم» */
+/* b463: في المعاينة فقط — القسم الفارغ يأخذ بيانات نموذجية ليظهر شكل رسمه وجدوله */
+function rmHasData(v) { if (v == null) return false; if (typeof v === "string") return !!v.trim() && v.trim() !== "—"; if (typeof v === "number") return true; if (typeof v === "boolean") return v; if (Array.isArray(v)) return v.some(rmHasData); if (typeof v === "object") return Object.keys(v).some((k) => k !== "id" && rmHasData(v[k])); return false; }
+function rmFillUnitSample(report) {
+  const fk = rptFakeUnitReport(), out = { ...report, sections: { ...(report.sections || {}) } }, filled = [];
+  Object.keys(fk.sections).forEach((sid) => { if (sid === "basic" || sid === "review") return; const cur = out.sections[sid]; if (!cur || !rmHasData(cur.data)) { out.sections[sid] = fk.sections[sid]; filled.push(sid); } });
+  return { report: out, filled };
+}
+function rmFillAggSample(rd, d) {
+  const fk = aggFakeData(d), out = { ...rd }, filled = [];
+  Object.keys(fk).forEach((k) => { if (Array.isArray(fk[k]) && (!Array.isArray(out[k]) || !out[k].length)) { out[k] = fk[k]; filled.push(k); } });
+  [["hasGoals", "goalsHtml"], ["hasPrograms", "programsHtml"], ["hasYearCompare", "yearCompareHtml"]].forEach(([h, x]) => { let ok = true; try { ok = typeof out[h] === "function" ? !!out[h]() : true; } catch (e) { ok = false; } if (!ok) { out[h] = fk[h]; out[x] = fk[x]; filled.push(x); } });
+  return { rd: out, filled };
+}
+function rmSampleLabel(k) { try { const sc = (SECTIONS || []).find((x) => x.id === k); if (sc && sc.label) return sc.label; } catch (e) {} return ({ indicators: "المؤشرات", achievements: "الأعمال والإنجازات", strengths: "نقاط القوة", challenges: "الصعوبات", recs: "التوصيات", initiatives: "المبادرات", nextTasks: "الخطة القادمة", unitRows: "الوحدات", deptPerf: "الأقسام", goalsHtml: "الأهداف", programsHtml: "إحصائية الإنجاز", yearCompareHtml: "المقارنة بالسنوات", flat: "" })[k] || ""; }
 function renderRmFullPreview() {
   const st = rmState(), d = rptSettings(st.sel) || st.draft, realReps = rmRealReports();
   const pick = realReps.find((x) => x.report.id === st.src) || realReps[0] || null;
-  let doc = "", info = "";
+  let doc = "", info = "", filled = [];
   try {
-    if (st.sel === "unit") { doc = pick ? fullReportOrPreviewBody(pick.unit, pick.report, null, { settings: d }) : fullReportOrPreviewBody(RPT_FAKE_UNIT, rptFakeUnitReport(), null, { settings: d }); info = pick ? "" : "ما فيه تقارير حقيقية بعد — المعاينة ببيانات نموذجية"; }
-    else { let rd = null; try { rd = aggReportData(d, { term: true }); if (!rd || !rd.total) rd = null; } catch (e) { rd = null; } doc = aggReportDocHtml(d, rd || aggFakeData(d)); info = rd ? "" : "ما فيه تقارير معتمدة بعد — المعاينة ببيانات نموذجية"; }
+    if (st.sel === "unit") { if (pick) { const f = rmFillUnitSample(pick.report); filled = f.filled; doc = fullReportOrPreviewBody(pick.unit, f.report, null, { settings: d }); } else doc = fullReportOrPreviewBody(RPT_FAKE_UNIT, rptFakeUnitReport(), null, { settings: d }); info = pick ? "" : "ما فيه تقارير حقيقية بعد — المعاينة ببيانات نموذجية"; }
+    else { let rd = null; try { rd = aggReportData(d, { term: true }); if (!rd || !rd.total) rd = null; } catch (e) { rd = null; } if (rd) { const f = rmFillAggSample(rd, d); filled = f.filled; rd = f.rd; } doc = aggReportDocHtml(d, rd || aggFakeData(d)); info = rd ? "" : "ما فيه تقارير معتمدة بعد — المعاينة ببيانات نموذجية"; }
   } catch (e) { console.error(e); doc = `<div class="hint">تعذّر عرض المعاينة.</div>`; }
   const sel = st.sel === "unit" && realReps.length > 1 ? `<select class="input" data-rm-src="1" aria-label="التقرير" style="width:auto;max-width:100%;min-height:40px;border-radius:999px;padding:0 12px;font-size:13px">${realReps.map((x, i) => `<option value="${esc(x.report.id)}"${pick && pick.report.id === x.report.id ? " selected" : ""}>${esc(x.unit.name || "")} — ${esc(x.report.label || "تقرير")}${i === 0 ? " (الأحدث)" : ""}</option>`).join("")}</select>` : "";
   const name = st.sel === "unit" ? "تقرير الوحدة" : st.sel === "final" ? "التقرير الإداري النهائي" : ((rptSettings(st.sel) || {}).name || "تقرير مجمّع");
@@ -11113,6 +11180,7 @@ function renderRmFullPreview() {
       ${pillBtn("رجوع للتصميم", { variant: "ghost", icon: iconChevronRight(15, INK), action: "nav-to", data: { view: "reports-manage" } })}
       <b style="flex:1">معاينة: ${esc(name)}</b>${sel}${info ? `<span style="background:#fbf3e6;color:#8a5a10;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700">${esc(info)}</span>` : `<span style="background:#eef6f0;color:#2f6b3f;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700">بيانات حقيقية</span>`}
     </div>
+    ${filled.length ? `<div class="no-print" style="background:#fbf3e6;color:#7a4f0e;border:1px solid #f0dcb8;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:13px;line-height:1.8"><b>أقسام بنموذج للمعاينة فقط</b> — ما فيها بيانات حقيقية بعد، فتطلع ببيانات نموذجية عشان تشوفين شكل رسمها وجدولها: ${esc(filled.map(rmSampleLabel).filter(Boolean).join("، "))}. في التقرير الحقيقي ما تطلع إلا إذا فيها بيانات.</div>` : ""}
     ${rptWrap(d, doc)}
   </div></div>`;
 }
@@ -11335,7 +11403,7 @@ function renderSiteSettings() {
   return t.innerHTML;
 }
 function renderSiteSettingsInner() {
-  const stTab = (S.ui.siteTab && S.ui.siteTab !== "dash" && S.ui.siteTab !== "report") ? S.ui.siteTab : "look";
+  const stTab = (S.ui.siteTab && S.ui.siteTab !== "dash" && S.ui.siteTab !== "report" && S.ui.siteTab !== "page") ? S.ui.siteTab : "look";
   const stH = (t) => (t === stTab ? "" : "display:none;");
   const current = S.siteSettings || dataStore.getSiteSettings();
   const theme = themeOf(current);
@@ -11362,7 +11430,7 @@ function renderSiteSettingsInner() {
   <div class="page-wrap"><div class="page-inner">
     ${topBarHtml({ title: "إعدادات الموقع", subtitle: "تخصيص هوية الموقع — الألوان، الشعار، البانر، والعبارات. التغيير يظهر فورًا هنا، ولازم الضغط على \"حفظ\" ليصير دائمًا" })}
 
-    ${(() => { const T = [["look", "المظهر"], ["brand", "الشعار والشريط"], ["page", "قالب الصفحة"], ["archive", "الأرشفة وDrive"]]; return `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${stTab === id ? " on" : ""}" data-action="site-tab" data-tab="${id}" data-st-btn="${id}">${l}</button>`).join("")}</div>`; })()}
+    ${(() => { const T = [["look", "المظهر"], ["brand", "الشعار والشريط"], ["archive", "الأرشفة وDrive"]]; return `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${stTab === id ? " on" : ""}" data-action="site-tab" data-tab="${id}" data-st-btn="${id}">${l}</button>`).join("")}</div>`; })()}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start;">
     <div data-st="look" style="${stH("look")}grid-column:1/-1;">
       <div class="hint" style="margin-bottom:10px;">اضغطي على المربع الملوّن لتغيير اللون، أو اكتبي الرمز. التغيير يظهر فورًا ولازم «حفظ».</div>
@@ -11547,7 +11615,6 @@ function renderSiteSettingsInner() {
     </div>
 
 
-    <div data-st="page" style="${stH("page")}">${rmTplHtml()}</div>
     <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}</div>
 
     </div>
@@ -21441,6 +21508,7 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.pg) {
       pgDraft()[el.dataset.pg] = el.value;
       const pv = document.getElementById("pg-preview"); if (pv) pv.innerHTML = pgPreviewHtml();
+      pgAutoApply();
       return;
     }
     if (el.id && (el.id.indexOf("cp-sec-") === 0 || el.id.indexOf("cp-notes-") === 0)) {
@@ -21758,7 +21826,7 @@ function attachFormListeners() {
     // إدارة التقارير: حقول التنسيق (نص/لون/خط/رقم) + صورة الخلفية
     if (el.dataset && el.dataset.rmhex && rmCanEdit()) { let h = String(el.value || "").trim(); if (h && h[0] !== "#") h = "#" + h; if (/^#[0-9a-fA-F]{3}$/.test(h)) h = "#" + h.slice(1).split("").map((x) => x + x).join(""); if (/^#[0-9a-fA-F]{6}$/.test(h)) { rmSetField(el.dataset.rmhex, h.toLowerCase()); S.ui.rm.saved = false; } render(); return; }
     if (el.dataset && el.dataset.pdfq) { try { localStorage.setItem("rpt_pdfq", el.value); } catch (e) { /* تجاهل */ } return; }
-    if (el.dataset && el.dataset.pgsel) { const dd = pgDraft(), k = el.dataset.pgsel; dd[k] = el.value; if (k === "margin" && RPT_MARGINS[el.value]) { const m = RPT_MARGINS[el.value]; dd.mt = m[0]; dd.mb = m[1]; dd.mr = m[2]; dd.ml = m[3]; } S.ui.pgMsg = ""; render(); return; }
+    if (el.dataset && el.dataset.pgsel) { const dd = pgDraft(), k = el.dataset.pgsel; dd[k] = el.value; if (k === "margin" && RPT_MARGINS[el.value]) { const m = RPT_MARGINS[el.value]; dd.mt = m[0]; dd.mb = m[1]; dd.mr = m[2]; dd.ml = m[3]; } S.ui.pgMsg = ""; pgAutoApply(); render(); return; }
     if (el.dataset && el.dataset.rm && rmCanEdit()) { rmSetField(el.dataset.rm, el.value); S.ui.rm.saved = false; render(); return; }
     if (el.id === "rm-bg-file" && rmCanEdit()) {
       const file = el.files && el.files[0];
@@ -21915,7 +21983,7 @@ function attachFormListeners() {
       return;
     }
     if (el.id === "pg-img-head" || el.id === "pg-img-foot" || el.id === "pg-img-bg" || el.id === "pg-img-cover") {
-      imgDownscale(el.files && el.files[0], (url) => { pgDraft()[{ "pg-img-head": "headImage", "pg-img-foot": "footImage", "pg-img-bg": "bgImage", "pg-img-cover": "coverBg" }[el.id]] = url; S.ui.pgMsg = ""; render(); });
+      imgDownscale(el.files && el.files[0], (url) => { pgDraft()[{ "pg-img-head": "headImage", "pg-img-foot": "footImage", "pg-img-bg": "bgImage", "pg-img-cover": "coverBg" }[el.id]] = url; S.ui.pgMsg = ""; pgAutoApply(); render(); });
       return;
     }
     if (el.id === "us-img-head" || el.id === "us-img-foot" || el.id === "us-img-bg" || el.id === "us-img-cover") {
@@ -22329,9 +22397,9 @@ function attachClickListener() {
       case "pg-set": {
         const d = pgDraft(); d[ds.key] = ds.val;
         if (ds.key === "margin" && RPT_MARGINS[ds.val]) { const m = RPT_MARGINS[ds.val]; d.mt = m[0]; d.mb = m[1]; d.mr = m[2]; d.ml = m[3]; }
-        S.ui.pgMsg = ""; render(); break;
+        S.ui.pgMsg = ""; pgAutoApply(); render(); break;
       }
-      case "pg-toggle": { const d = pgDraft(); d[ds.key] = !d[ds.key]; S.ui.pgMsg = ""; render(); break; }
+      case "pg-toggle": { const d = pgDraft(); d[ds.key] = !d[ds.key]; S.ui.pgMsg = ""; pgAutoApply(); render(); break; }
       case "pg-reload": { S.ui.pgDraft = null; S.ui.pgMsg = ""; render(); break; }
       case "tpl-colors-only": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
@@ -22348,17 +22416,7 @@ function attachClickListener() {
       }
       case "pg-apply": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
-        const oldPg = { ...rptSettings("final") };
-        const d = pgDraft();
-        const m = RPT_MARGINS[d.margin];
-        const patch = {}; PG_KEYS.forEach((k) => { patch[k] = d[k]; });
-        if (m) { patch.mt = m[0]; patch.mb = m[1]; patch.mr = m[2]; patch.ml = m[3]; }
-        else ["mt", "mb", "mr", "ml"].forEach((k) => { patch[k] = Math.max(0, Math.min(90, Number(d[k]) || 0)); });
-        const ids = ["final", "unit"].concat(rptStore().custom.map((c) => c.id));
-        let n = 0;
-        ids.forEach((id) => { const cur = rptSettings(id); if (cur) { rptSave(id, { ...cur, ...patch }); n++; } });
-        S.ui.pgMsg = "تم تطبيق قالب الصفحة على " + n + " من قوالب التقارير.";
-        { const nu = rptAutoColorUrl(patch), ou = rptAutoColorUrl(oldPg); if (nu && nu !== ou) rptAutoApplyColors(nu); }
+        pgApplyAll();
         render(); break;
       }
       case "site-banner-set": {
@@ -22393,7 +22451,7 @@ function attachClickListener() {
         S.ui.siteSettingsSaved = false; render();
         break;
       }
-      case "pg-img-clear": { pgDraft()[ds.key] = ""; S.ui.pgMsg = ""; render(); break; }
+      case "pg-img-clear": { pgDraft()[ds.key] = ""; S.ui.pgMsg = ""; pgAutoApply(); render(); break; }
       case "ul-img-clear": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب المدير ثم أعيدي المحاولة."); break; }
         const uid = S.ui.ulUnit; if (!uid) break;
