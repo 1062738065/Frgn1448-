@@ -15357,16 +15357,17 @@ function ogKnownYears(unitIds) {
   return [...ys].sort((a, b) => b - a);
 }
 function goalUnitTargetsHtml(g) {
-  const ids = scopeOf("og", g.id); if (!ids.length) return "";
+  const sc0 = scopeOf("og", g.id), ids = sc0.length ? sc0 : (S.units || []).filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive").map((u) => u.id); if (!ids.length) return "";
+  const only = !!((S.ui.ogTgOnly || {})[g.id]), hasOwn = (u_) => { const x = ogUT(g.id, u_); return x.d != null || Object.keys(x.y).length || Object.keys(x.t).length; }, nOwn = ids.filter(hasOwn).length, shown = only ? ids.filter(hasOwn) : ids;
   const ys = ogKnownYears(ids), open = S.ui.ogTgOpen || (S.ui.ogTgOpen = {}), nw = S.ui.ogTgNew || (S.ui.ogTgNew = {});
   const sm = "padding:3px 6px;font-size:12px;";
   const card = (u_) => {
     const u = (S.units || []).find((x) => x.id === u_), ut = ogUT(g.id, u_), k = g.id + "|" + u_;
     const per = [...Object.keys(ut.y).map((y) => ({ y, t: "", v: ut.y[y] })), ...Object.keys(ut.t).map((kk) => { const [y, t] = kk.split("|"); return { y, t, v: ut.t[kk] }; })].sort((a, b) => Number(b.y) - Number(a.y) || String(a.t).localeCompare(String(b.t)));
     const n = nw[k] || (nw[k] = { y: String(ys[0] || ""), t: "", v: "" });
-    return `<div style="border:1px solid ${BORDER};border-radius:12px;padding:6px 8px;min-width:230px;"><label style="display:flex;align-items:center;gap:6px;"><b>${esc(u ? u.name : u_)}</b><span class="hint" style="margin:0;">الافتراضي</span><input type="number" class="input" min="0" max="100" inputmode="numeric" data-og-utarget="${esc(k)}" value="${esc(ut.d != null ? ut.d : "")}" placeholder="—" style="width:64px;${sm}" /></label><div style="margin-top:4px;"><button type="button" class="pill-btn pill-ghost" style="padding:2px 10px;font-size:11px;" data-action="og-pt-toggle" data-v="${esc(k)}">${open[k] ? "إخفاء" : "مستهدفات الأعوام والفصول"}${per.length ? " (" + per.length + ")" : ""}</button></div>${open[k] ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">${per.map((x) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:96px;">${esc(x.y)}هـ${x.t ? " · " + esc(x.t) : " · كل العام"}</span><input type="number" class="input" min="0" max="100" inputmode="numeric" data-og-ptarget="${esc(k)}|${esc(x.y)}|${esc(x.t)}" value="${esc(x.v)}" style="width:64px;${sm}" /><button type="button" class="pill-btn pill-ghost" style="padding:2px 8px;font-size:11px;" data-action="og-pt-del" data-v="${esc(k)}|${esc(x.y)}|${esc(x.t)}">حذف</button></div>`).join("")}<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;border-top:1px dashed ${BORDER};padding-top:6px;"><select class="input" style="width:auto;${sm}" data-og-pnew="${esc(k)}|y">${ys.map((y) => `<option value="${y}" ${String(y) === n.y ? "selected" : ""}>${y}هـ</option>`).join("")}</select><select class="input" style="width:auto;${sm}" data-og-pnew="${esc(k)}|t"><option value="">كل العام</option>${TERM_OPTIONS_BASE.map((t) => `<option value="${esc(t)}" ${t === n.t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><input type="number" class="input" min="0" max="100" inputmode="numeric" placeholder="%" data-og-pnew="${esc(k)}|v" value="${esc(n.v)}" style="width:64px;${sm}" /><button type="button" class="pill-btn pill-primary" style="padding:3px 12px;font-size:11.5px;" data-action="og-pt-add" data-v="${esc(k)}">إضافة</button></div><div class="hint" style="margin:0;">لا يغيّر التقارير السابقة: كل فترة تحتفظ بمستهدفها.</div></div>` : ""}</div>`;
+    return `<div style="border:1px solid ${BORDER};border-radius:12px;padding:10px 12px;background:#fff;"><label style="display:flex;align-items:center;gap:6px;"><b>${esc(u ? u.name : u_)}</b><span class="hint" style="margin:0;">الافتراضي</span><input type="number" class="input" min="0" max="100" inputmode="numeric" data-og-utarget="${esc(k)}" value="${esc(ut.d != null ? ut.d : "")}" placeholder="—" style="width:64px;${sm}" /></label><div style="margin-top:4px;"><button type="button" class="pill-btn pill-ghost" style="padding:2px 10px;font-size:11px;" data-action="og-pt-toggle" data-v="${esc(k)}">${open[k] ? "إخفاء" : "مستهدفات الأعوام والفصول"}${per.length ? " (" + per.length + ")" : ""}</button></div>${open[k] ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">${per.map((x) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:96px;">${esc(x.y)}هـ${x.t ? " · " + esc(x.t) : " · كل العام"}</span><input type="number" class="input" min="0" max="100" inputmode="numeric" data-og-ptarget="${esc(k)}|${esc(x.y)}|${esc(x.t)}" value="${esc(x.v)}" style="width:64px;${sm}" /><button type="button" class="pill-btn pill-ghost" style="padding:2px 8px;font-size:11px;" data-action="og-pt-del" data-v="${esc(k)}|${esc(x.y)}|${esc(x.t)}">حذف</button></div>`).join("")}<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;border-top:1px dashed ${BORDER};padding-top:6px;"><select class="input" style="width:auto;${sm}" data-og-pnew="${esc(k)}|y">${ys.map((y) => `<option value="${y}" ${String(y) === n.y ? "selected" : ""}>${y}هـ</option>`).join("")}</select><select class="input" style="width:auto;${sm}" data-og-pnew="${esc(k)}|t"><option value="">كل العام</option>${TERM_OPTIONS_BASE.map((t) => `<option value="${esc(t)}" ${t === n.t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><input type="number" class="input" min="0" max="100" inputmode="numeric" placeholder="%" data-og-pnew="${esc(k)}|v" value="${esc(n.v)}" style="width:64px;${sm}" /><button type="button" class="pill-btn pill-primary" style="padding:3px 12px;font-size:11.5px;" data-action="og-pt-add" data-v="${esc(k)}">إضافة</button></div><div class="hint" style="margin:0;">لا يغيّر التقارير السابقة: كل فترة تحتفظ بمستهدفها.</div></div>` : ""}</div>`;
   };
-  return `<div style="flex-basis:100%;font-size:12px;"><div class="hint" style="margin:0 0 4px;">مستهدف مستقل لكل وحدة؛ الافتراضي يسري على الفترات التي ليس لها مستهدف خاص بعام أو فصل (فارغ = النسبة العامة أعلاه):</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${ids.map(card).join("")}</div></div>`;
+  return `<div style="font-size:12px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><div class="hint" style="margin:0;flex:1;min-width:200px">المربع الفارغ = النسبة العامة${ogTarget(g.id) !== "" ? " (" + esc(ogTarget(g.id)) + "٪)" : ""}. اكتبي نسبة للوحدة اللي مستهدفها مختلف، ومن «مستهدفات الأعوام والفصول» لكل سنة أو فصل.</div><button type="button" class="ind-btn${only ? " on" : ""}" data-action="og-tg-only" data-id="${esc(g.id)}">${only ? "عرض كل الوحدات (" + arabicDigits(ids.length) + ")" : "اللي لها مستهدف خاص بس (" + arabicDigits(nOwn) + ")"}</button></div><div class="ind-tg-grid">${shown.length ? shown.map(card).join("") : `<div class="hint">ما فيه وحدة لها مستهدف خاص.</div>`}</div></div>`;
 }
 function ogTarget(id) { const m = (((S.siteSettings || {}).theme || {}).ogTargets) || {}; return m[id] != null && m[id] !== "" ? m[id] : ""; }
 function scopeMap() { return (((S.siteSettings || {}).theme || {}).itemScopes) || { ind: {}, og: {} }; }
@@ -15513,7 +15514,8 @@ function renderIndicatorsManage() {
       <input type="search" class="input" id="ind-q" placeholder="ابحثي عن مؤشر…" value="${esc(S.ui.indQ || "")}" style="margin-bottom:10px;max-width:420px" />
       ${indTabsHtml()}
       <div class="hint" style="margin:0 0 6px">اضغطي على المؤشر لفتح وحداته ومستهدفاتها.</div>
-      ${shown.length ? shown.map((def) => indicatorDefRowHtml(def)).join("") : `<div class="hint" style="padding:24px;text-align:center;">لا توجد مؤشرات هنا.</div>`}
+      ${(() => { const n = defs.filter((d) => indPendingOf(d.id)).length; return n && S.isAdmin ? `<div class="ind-pend" style="margin-bottom:10px"><span>${arabicDigits(n)} ${n === 1 ? "مؤشر أضافته وحدة وينتظر" : "مؤشرات أضافتها الوحدات وتنتظر"} اعتمادك — تطلع أول القائمة. «اعتماد لها فقط» يبقيه للوحدة، و«اعتماد للجميع» يطلعه لكل الوحدات، ومن «تعديل» تغيرين بياناته أو تحذفينه.</span></div>` : ""; })()}
+      ${shown.length ? shown.slice().sort((a, b) => (indPendingOf(b.id) ? 1 : 0) - (indPendingOf(a.id) ? 1 : 0)).map((def) => indicatorDefRowHtml(def)).join("") : `<div class="hint" style="padding:24px;text-align:center;">لا توجد مؤشرات هنا.</div>`}
       <div class="hint" style="margin-top:14px;">الإضافة من النص أو من النموذج المعتاد (تحت). لا تُحذف بالنص، بل من هنا فقط. عدد المؤشرات المعتمدة: ${defs.length}</div>`)}
 
     ${uiCard(`<div style="font-size:16px;font-weight:800;margin-bottom:12px;cursor:pointer;" data-action="ind-form-toggle">إضافة مؤشر بالنموذج المعتاد ${S.ui.indFormOpen ? "▴" : "▾"}</div>${S.ui.indFormOpen ? `${indicatorDefFieldsHtml("new-ind", indicatorFormState("new-ind"))}${pillBtn("إضافة مؤشر", { icon: iconPlus(15, "#fff"), action: "add-indicator-def" })}` : ""}`)}
@@ -15620,6 +15622,10 @@ function scopeEditorHtml(kind, id) {
   <button type="button" class="ind-btn" data-action="scope-set-all" data-kind="${kind}" data-id="${esc(id)}" data-on="0">للجميع</button><button type="button" class="ind-btn" data-action="scope-set-all" data-kind="${kind}" data-id="${esc(id)}" data-on="1">اختيار كل الوحدات</button></div>
   ${msDropHtml("scope-dd-" + kind + id, cur.length ? `${arabicDigits(cur.length)} وحدات مختارة: ${esc(cur.map((x) => (units.find((u) => u.id === x) || {}).name || "").filter(Boolean).slice(0, 3).join("، "))}${cur.length > 3 ? "…" : ""}` : "للجميع — اضغطي لاختيار وحدات محددة", units.map((u) => `<label class="ind-scope-it" data-sq="${esc(String(u.name || "").toLowerCase())}"><input type="checkbox" data-scope-kind="${kind}" data-scope-id="${esc(id)}" data-scope-unit="${esc(u.id)}" ${cur.includes(u.id) ? "checked" : ""} /> ${esc(u.name)}</label>`).join(""), true)}`;
 }
+/* b467: مؤشرات أضافتها الوحدات وتنتظر اعتماد مديرة النظام */
+function indPendingMap() { return (((S.siteSettings || {}).theme || {}).indPending) || {}; }
+function indPendingOf(id) { const m = indPendingMap()[id]; return m && (S.indicatorDefinitions || []).some((d) => d.id === id) ? m : null; }
+function indPendingClear(id) { saveSiteTheme((th) => { const m = { ...((th || {}).indPending || {}) }; delete m[id]; return { indPending: m }; }); }
 function indicatorDefRowHtml(def) {
   const editing = S.ui.editingIndicatorId === def.id;
   const confirming = S.ui.confirmDeleteIndicatorId === def.id;
@@ -15642,6 +15648,7 @@ function indicatorDefRowHtml(def) {
   return `<div class="ind-row${open ? " open" : ""}" data-ind-row="${esc(String(def.name || "").toLowerCase())}">
     <div class="ind-row-h">
       <button type="button" class="ind-row-t" data-action="inddef-open" data-id="${esc(def.id)}" aria-expanded="${open}"><span class="ind-caret"></span><span style="min-width:0"><span class="ind-name">${esc(def.name)}</span><span class="ind-sub">${esc(details)}</span></span></button>
+      ${(() => { const pd = indPendingOf(def.id); if (!pd || !S.isAdmin) return ""; const un = ((S.units || []).find((u) => u.id === pd.unit) || {}).name || "وحدة"; return `<div class="ind-pend"><span>مضاف من «${esc(un)}» — بانتظار اعتمادك</span><span class="ind-pend-a"><button type="button" class="ind-btn" data-action="inddef-approve" data-id="${esc(def.id)}" data-mode="own">اعتماد لها فقط</button><button type="button" class="ind-btn" data-action="inddef-approve" data-id="${esc(def.id)}" data-mode="all">اعتماد للجميع</button></span></div>`; })()}
       <span class="ind-tags">${uiBadge(scopeLabel("ind", def.id), sc.length ? "rose" : "green")}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${calcOn ? uiBadge("حساب تلقائي", "grey") : ""}</span>
       <span class="ind-acts"><button type="button" data-action="start-indicator-edit" data-id="${esc(def.id)}" class="ind-btn">تعديل</button><button type="button" data-action="confirm-delete-indicator" data-id="${esc(def.id)}" title="حذف" aria-label="حذف" class="ind-btn ind-del">${iconTrash(15, "#b04060")}</button></span>
     </div>
@@ -15655,6 +15662,28 @@ function indicatorDefRowHtml(def) {
 
 /* =============================== Goals management ============================= */
 // الأهداف التشغيلية قائمة مستقلة (لا تصنيف تحت أهداف استراتيجية). حقل parentId القديم يبقى محفوظًا بالقاعدة ولا يُعرض ولا يُستخدم.
+/* b468: أهداف أضافتها الوحدات بانتظار الاعتماد + قائمة مرتبة */
+function ogPendingOf(id) { const m = ((((S.siteSettings || {}).theme || {}).ogPending) || {})[id]; return m && (S.goalsDefinitions.operational || []).some((g) => g.id === id) ? m : null; }
+function goalsListHtml(operational) {
+  const tab = S.ui.ogTab || "all", q = String(S.ui.ogQ || "").trim().toLowerCase();
+  const simOf = (g) => { try { return goalSimilarList(g.name, g.id); } catch (e) { return []; } };
+  const unitName = (id) => ((S.units || []).find((u) => u.id === id) || {}).name || "";
+  const used = []; const seen = new Set(); operational.forEach((g) => scopeOf("og", g.id).forEach((u) => { if (!seen.has(u)) { seen.add(u); used.push(u); } }));
+  const nPend = operational.filter((g) => ogPendingOf(g.id)).length, nDup = operational.filter((g) => simOf(g).length).length;
+  const tabs = [["all", "الكل (" + arabicDigits(operational.length) + ")"], ["common", "للجميع"]].concat(nDup ? [["dup", "مكرر/مشابه (" + arabicDigits(nDup) + ")"]] : []).concat(nPend ? [["pending", "بانتظار اعتمادك (" + arabicDigits(nPend) + ")"]] : []).concat(used.sort((a, b) => unitName(a).localeCompare(unitName(b), "ar")).map((u) => [u, unitName(u) || u]));
+  let list = operational.filter((g) => { const sc = scopeOf("og", g.id); return tab === "all" ? true : tab === "common" ? !sc.length : tab === "dup" ? simOf(g).length > 0 : tab === "pending" ? !!ogPendingOf(g.id) : sc.includes(tab); }).filter((g) => !q || String(g.name || "").toLowerCase().includes(q));
+  const idx = new Map(operational.map((g, i) => [g.id, i]));
+  const grp = (g) => (ogPendingOf(g.id) ? 0 : simOf(g).length ? 1 : !scopeOf("og", g.id).length ? 2 : 3);
+  const dupKey = (g) => { const sm = simOf(g); return [g.name].concat(sm.map((x) => x.g.name)).sort()[0]; };
+  list = list.slice().sort((a, b) => grp(a) - grp(b) || (grp(a) === 1 ? dupKey(a).localeCompare(dupKey(b), "ar") : 0) || (grp(a) === 3 ? unitName(scopeOf("og", a.id)[0]).localeCompare(unitName(scopeOf("og", b.id)[0]), "ar") : 0) || idx.get(a.id) - idx.get(b.id));
+  return `<div class="card" style="padding:16px 18px">
+    <input type="search" class="input" id="og-q" placeholder="ابحثي عن هدف…" value="${esc(S.ui.ogQ || "")}" style="margin-bottom:10px;max-width:420px" />
+    <div style="display:flex;gap:4px;flex-wrap:wrap;background:#f3eeea;border-radius:16px;padding:6px;margin-bottom:10px">${tabs.map(([k, l]) => `<button type="button" data-action="og-tab" data-tab="${esc(k)}" style="font-family:inherit;border:none;cursor:pointer;border-radius:12px;padding:9px 16px;font-size:13px;font-weight:${tab === k ? 800 : 600};background:${tab === k ? "#fff" : "transparent"};color:${tab === k ? "#7a2a3a" : "#8b7e82"}">${esc(l)}</button>`).join("")}</div>
+    ${nPend && S.isAdmin ? `<div class="ind-pend" style="margin-bottom:10px"><span>${arabicDigits(nPend)} ${nPend === 1 ? "هدف أضافته وحدة وينتظر" : "أهداف أضافتها الوحدات وتنتظر"} اعتمادك — تطلع أول القائمة.</span></div>` : ""}
+    <div class="hint" style="margin:0 0 6px">الترتيب: بانتظار الاعتماد، ثم المكرر، ثم «للجميع»، ثم أهداف كل وحدة. اضغطي على الهدف لفتح وحداته ومستهدفاته.</div>
+    ${list.length ? list.map((g) => goalsListRowHtml("Operational", g)).join("") : `<div class="hint" style="padding:20px;text-align:center">لا توجد أهداف هنا.</div>`}
+  </div>`;
+}
 function goalsFlatHtml(operational) {
   return `<div style="display:flex;flex-direction:column;gap:10px;">${operational.map((g) => goalsListRowHtml("Operational", g)).join("")}</div>`;
 }
@@ -15674,15 +15703,22 @@ function goalsListRowHtml(kind, g) {
       <button data-action="cancel-${kind}-goal-edit" style="background:${DANGER_BG};border:none;border-radius:8px;padding:0 10px;cursor:pointer;">${iconX(16, DANGER)}</button>
     </div>`;
   }
-  return `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-    <div style="font-size:13.5px;font-weight:700;flex:1;min-width:160px;">${esc(g.name)}</div>
-    <div style="display:flex;gap:6px;">
-      <button class="icon-btn" style="width:32px;height:32px;border:1px solid ${BORDER}" data-action="start-${kind}-goal-edit" data-id="${esc(g.id)}" data-name="${esc(g.name)}" title="تعديل">${iconPencil(14, INK)}</button>
-      <button class="icon-btn" style="width:32px;height:32px;border:1px solid ${BORDER}" data-action="confirm-delete-${kind}-goal" data-id="${esc(g.id)}" title="حذف">${iconTrash(14, DANGER)}</button>
+  if (kind !== "Operational") return `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div style="font-size:13.5px;font-weight:700;flex:1;min-width:160px;">${esc(g.name)}</div><div style="display:flex;gap:6px;"><button class="icon-btn" style="width:32px;height:32px;border:1px solid ${BORDER}" data-action="start-${kind}-goal-edit" data-id="${esc(g.id)}" data-name="${esc(g.name)}" title="تعديل">${iconPencil(14, INK)}</button><button class="icon-btn" style="width:32px;height:32px;border:1px solid ${BORDER}" data-action="confirm-delete-${kind}-goal" data-id="${esc(g.id)}" title="حذف">${iconTrash(14, DANGER)}</button></div></div>`;
+  const sc = scopeOf("og", g.id), open = !!((S.ui.ogDefOpen || {})[g.id]), tg = ogTarget(g.id), utm = ((((S.siteSettings || {}).theme || {}).ogUnitTargets) || {})[g.id] || {};
+  const nSpec = Object.keys(utm).filter((u) => !sc.length || sc.includes(u)).length; let sims = []; try { sims = goalSimilarList(g.name, g.id); } catch (e) {}
+  const pd = ogPendingOf(g.id), un = pd ? (((S.units || []).find((u) => u.id === pd.unit) || {}).name || "وحدة") : "";
+  return `<div class="ind-row og-row${open ? " open" : ""}" data-og-row="${esc(String(g.name || "").toLowerCase())}">
+    <div class="ind-row-h">
+      <button type="button" class="ind-row-t" data-action="ogdef-open" data-id="${esc(g.id)}" aria-expanded="${open}"><span class="ind-caret"></span><span style="min-width:0"><span class="ind-name" style="font-size:14px;line-height:1.7">${esc(g.name)}</span></span></button>
+      <span class="ind-acts"><button type="button" data-action="start-${kind}-goal-edit" data-id="${esc(g.id)}" data-name="${esc(g.name)}" class="ind-btn" title="تعديل النص">تعديل</button><button type="button" data-action="confirm-delete-${kind}-goal" data-id="${esc(g.id)}" title="حذف" aria-label="حذف" class="ind-btn ind-del">${iconTrash(15, "#b04060")}</button></span>
+      <span class="ind-tags" style="flex-basis:100%">${uiBadge(scopeLabel("og", g.id), sc.length ? "rose" : "green")}${tg !== "" ? uiBadge("المستهدف " + arabicDigits(tg) + "٪", "grey") : ""}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${sims.length ? uiBadge(sims.some((x) => x.exact) ? "مكرر" : "يشبه هدف آخر", "rose") : ""}</span>
+      ${pd && S.isAdmin ? `<div class="ind-pend"><span>مضاف من «${esc(un)}» — بانتظار اعتمادك</span><span class="ind-pend-a"><button type="button" class="ind-btn" data-action="ogdef-approve" data-id="${esc(g.id)}" data-mode="own">اعتماد لها فقط</button><button type="button" class="ind-btn" data-action="ogdef-approve" data-id="${esc(g.id)}" data-mode="all">اعتماد للجميع</button></span></div>` : ""}
     </div>
-    ${kind === "Operational" ? scopeChipBtn("og", g.id) : ""}
-    ${kind === "Operational" ? goalSimHintHtml(g) : ""}
-    ${kind === "Operational" ? `<div style="flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;"><span>نسبة المستهدف %</span><input type="number" class="input" min="0" max="100" inputmode="numeric" data-og-target="${esc(g.id)}" value="${esc(ogTarget(g.id))}" placeholder="—" style="width:90px;padding:4px 8px;" /></div>` + scopeControlHtml("og", g.id) + goalUnitTargetsHtml(g) : ""}
+    ${open ? `<div class="ind-row-b">
+      ${sims.length ? rmAcc("og-sim-" + g.id, "هدف مشابه — دمج", sims.some((x) => x.exact) ? "نفس النص تقريبًا" : "نص قريب", `<div style="display:flex;flex-direction:column;gap:8px">${goalSimHintHtml(g)}</div>`, true) : ""}
+      ${rmAcc("og-sc-" + g.id, "الوحدات اللي يطلع لها الهدف", scopeLabel("og", g.id), scopeEditorHtml("og", g.id), false)}
+      ${rmAcc("og-tg-" + g.id, "المستهدف", (tg !== "" ? "العام " + arabicDigits(tg) + "٪" : "بدون نسبة عامة") + (nSpec ? " · " + arabicDigits(nSpec) + " وحدات لها مستهدف خاص" : ""), `<div style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:12px"><b>نسبة المستهدف العامة ٪</b><input type="number" class="input" min="0" max="100" inputmode="numeric" data-og-target="${esc(g.id)}" value="${esc(tg)}" placeholder="—" style="width:100px;" /></div>${goalUnitTargetsHtml(g)}`, true)}
+    </div>` : ""}
   </div>`;
 }
 
@@ -15733,7 +15769,7 @@ function renderGoalsManage() {
       ${pillBtn("إضافة", { icon: iconPlus(15, "#fff"), action: "add-operational-goal" })}
     </div>${S.ui.goalDupMsg ? `<div style="margin-top:8px;font-size:12px;color:#a1302f;background:#fdeee0;border-radius:8px;padding:8px 10px;">${esc(S.ui.goalDupMsg)}</div>` : ""}</div>
     <div style="display:flex;flex-direction:column;gap:14px;">
-      ${operational.length === 0 ? `<div style="font-size:12px;color:${SUBTLE}">لا توجد أهداف تشغيلية بعد.</div>` : goalsFlatHtml(operational)}
+      ${operational.length === 0 ? `<div style="font-size:12px;color:${SUBTLE}">لا توجد أهداف تشغيلية بعد.</div>` : goalsListHtml(operational)}
     </div>
   </div></div>`;
 }
@@ -21548,6 +21584,7 @@ function attachFormListeners() {
       S.ui.siteSettingsSaved = false;
       return;
     }
+    if (el.id === "og-q") { S.ui.ogQ = el.value; const q = String(el.value || "").trim().toLowerCase(); document.querySelectorAll("[data-og-row]").forEach((r) => { r.style.display = !q || r.getAttribute("data-og-row").includes(q) ? "" : "none"; }); return; }
     if (el.id === "ind-q") { S.ui.indQ = el.value; const q = String(el.value || "").trim().toLowerCase(); document.querySelectorAll("[data-ind-row]").forEach((r) => { r.style.display = !q || r.getAttribute("data-ind-row").includes(q) ? "" : "none"; }); return; }
     if (el.dataset && el.dataset.scopeQ) { const q = String(el.value || "").trim().toLowerCase(), box = el.closest(".ms-dd-b") || el.closest(".rm-acc-b") || document; box.querySelectorAll("[data-sq]").forEach((r) => { r.style.display = !q || r.getAttribute("data-sq").includes(q) ? "" : "none"; }); return; }
     if (el.dataset && el.dataset.pg) {
@@ -23480,6 +23517,11 @@ function attachClickListener() {
       case "dashitem-more": S.ui.dashItemMore = !S.ui.dashItemMore; render(); break;
       case "dashitem-close": if (e.target.closest("[data-stop]") && !e.target.closest("button[data-action=dashitem-close]")) break; S.ui.dashItem = null; render(); break;
       case "ind-tab": S.ui.indTab = ds.tab; render(); break;
+      case "ogdef-open": { const o = S.ui.ogDefOpen || (S.ui.ogDefOpen = {}); o[ds.id] = !o[ds.id]; render(); break; }
+      case "og-tg-only": { const o = S.ui.ogTgOnly || (S.ui.ogTgOnly = {}); o[ds.id] = !o[ds.id]; render(); break; }
+      case "og-tab": S.ui.ogTab = ds.tab; render(); break;
+      case "ogdef-approve": { if (!S.isAdmin) break; const id = ds.id; if (ds.mode === "all") scopeSet("og", id, []); saveSiteTheme((th) => { const m = { ...((th || {}).ogPending || {}) }; delete m[id]; return { ogPending: m }; }); render(); break; }
+      case "inddef-approve": { if (!S.isAdmin) break; const id = ds.id; if (ds.mode === "all") scopeSet("ind", id, []); indPendingClear(id); render(); break; }
       case "inddef-open": { const o = S.ui.indDefOpen || (S.ui.indDefOpen = {}); o[ds.id] = !o[ds.id]; render(); break; }
       case "ind-tg-only": { const o = S.ui.indTgOnly || (S.ui.indTgOnly = {}); o[ds.id] = !o[ds.id]; render(); break; }
       case "scope-set-all": { if (!S.isAdmin) break; const all = ds.on === "1" ? (S.units || []).filter((u) => u.status !== "inactive" && u.role !== "admin" && u.role !== "executive").map((u) => u.id) : []; scopeSet(ds.kind, ds.id, all); render(); break; }
@@ -23590,6 +23632,7 @@ function attachClickListener() {
             S.goalsDefinitions = { ...S.goalsDefinitions, [kind]: [...list, ng] };
             dataStore.saveGoalsDefinitions(S.goalsDefinitions);
             if (kind === "operational" && S.currentUnitId) scopeSet("og", ng.id, [S.currentUnitId]);
+            if (kind === "operational" && S.currentUnitId && !S.isAdmin) { const ou = S.currentUnitId; try { saveSiteTheme((th) => ({ ogPending: { ...((th || {}).ogPending || {}), [ng.id]: { unit: ou, at: Date.now() } } })); } catch (e) { console.warn(e); } }
           }
           const goal = findById(getItemList("goals"), gid);
           if (goal) {
@@ -24186,8 +24229,12 @@ function handleReportEditorAction(action, ds) {
       if (!(form.name && form.name.trim() && form.target !== "" && form.target !== undefined)) { render(); return true; }
       const name = form.name.trim();
       if (!S.indicatorDefinitions.some((d) => d.name === name)) {
-        S.indicatorDefinitions = [...S.indicatorDefinitions, { id: uid("ind"), name, category: "", direction: "", unit: "", ...form }];
+        const nid = uid("ind");
+        S.indicatorDefinitions = [...S.indicatorDefinitions, { id: nid, name, category: "", direction: "", unit: "", ...form }];
         dataStore.saveIndicatorDefinitions(S.indicatorDefinitions);
+        // b467: مؤشر أضافته وحدة = لها هي فقط وبانتظار اعتماد مديرة النظام
+        const ou = S.currentUnitId;
+        if (!S.isAdmin && ou) { try { saveSiteTheme((th) => { const sc = { ind: { ...(((th || {}).itemScopes || {}).ind || {}) }, og: { ...(((th || {}).itemScopes || {}).og || {}) } }; sc.ind[nid] = [ou]; return { itemScopes: sc, indPending: { ...((th || {}).indPending || {}), [nid]: { unit: ou, at: Date.now() } } }; }); } catch (e) { console.warn(e); } }
       }
       const list = getItemList("indicators");
       const item = findById(list, ds.id);

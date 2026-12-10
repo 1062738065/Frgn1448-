@@ -2511,3 +2511,7 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 .ms-dd-b{padding:10px 12px;max-height:320px;overflow:auto}
 .ms-dd-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:4px 12px}
 .ms-dd-list .ind-scope-it{background:#fbf8f9}
+
+/* b467: مؤشر بانتظار الاعتماد */
+.ind-pend{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#fbf3e6;border:1px solid #f0dcb8;color:#7a4f0e;border-radius:12px;padding:8px 12px;font-size:12.5px;font-weight:700}
+.ind-pend-a{display:flex;gap:6px;flex-wrap:wrap}
