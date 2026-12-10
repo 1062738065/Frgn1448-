@@ -2482,3 +2482,21 @@ button.arx-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}button.
 .rm-tpl-pv-b{border:1px solid #f1e7ea;border-radius:12px;overflow:auto;max-height:46vh}
 @media (min-width:1000px){.rm-tpl{grid-template-columns:minmax(0,1fr) 360px}.rm-tpl-pv{order:0;position:sticky;top:10px}.rm-tpl-pv-b{max-height:calc(100vh - 120px)}}
 html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!important}
+
+/* b464: صفحة مؤشرات الأداء */
+.ind-row{border-top:1px solid #efe6e6;padding:4px 0}
+.ind-row-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0}
+.ind-row-t{flex:1;min-width:200px;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;cursor:pointer;font-family:inherit;text-align:right;color:inherit}
+.ind-caret{width:9px;height:9px;border-left:2px solid #8a5a6a;border-bottom:2px solid #8a5a6a;transform:rotate(45deg);transition:transform .2s;flex:none;margin-top:-4px}
+.ind-row.open .ind-caret{transform:rotate(-45deg);margin-top:4px}
+.ind-name{display:block;font-size:15px;font-weight:800}
+.ind-sub{display:block;font-size:12px;color:#9c8b92;margin-top:2px}
+.ind-tags{display:flex;gap:6px;flex-wrap:wrap}
+.ind-acts{display:flex;gap:6px}
+.ind-btn{font-family:inherit;min-height:36px;padding:0 16px;border-radius:999px;border:1px solid #efe3e7;cursor:pointer;font-weight:800;font-size:12.5px;background:#fff;color:#7a2a3a;display:inline-flex;align-items:center;justify-content:center}
+.ind-btn.on{background:#f4e2e5}
+.ind-del{width:36px;padding:0;background:#f4e2e5;border:0}
+.ind-row-b{background:#fbf8f9;border-radius:14px;padding:10px;margin:0 0 10px}
+.ind-tg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:8px}
+.ind-scope-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:6px 14px}
+.ind-scope-it{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:6px 8px;border-radius:8px;background:#fff}

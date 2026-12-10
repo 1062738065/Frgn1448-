@@ -15411,6 +15411,23 @@ const IND_IMP_FIELDS = [
   { id: "target", label: "المستهدف", num: true, required: true },
   { id: "dataSource", label: "مصدر البيانات" },
 ];
+/* b464: مستهدفات الوحدات في «إدخال من نص»: «التدريب=500، التطوع=300/1448، 350/1449» */
+function indImpParseUT(txt, scopeIds) {
+  const units = (S.units || []).filter((u) => u.status !== "inactive" && u.role !== "admin" && u.role !== "executive"), list = [], errs = []; let cur = null;
+  const findU = (n) => { n = n.trim(); const ex = units.filter((u) => String(u.name).trim() === n); if (ex.length) return ex; return units.filter((u) => String(u.name).includes(n)); };
+  String(txt).split(/[،,؛;]/).map((x) => x.trim()).filter(Boolean).forEach((tok) => {
+    let val = tok; const eq = tok.indexOf("=");
+    if (eq >= 0) { const nm = tok.slice(0, eq).trim(); val = tok.slice(eq + 1).trim(); const m = findU(nm); if (m.length === 1) cur = m[0]; else { cur = null; errs.push(m.length ? `«${nm}» يطابق أكثر من وحدة، اكتبي الاسم كامل` : `وحدة غير موجودة: «${nm}»`); return; } }
+    if (!cur) { if (eq < 0) errs.push(`«${tok}» بدون اسم وحدة`); return; }
+    const mm = val.match(/^([\d٠-٩.,]+)\s*(?:\/\s*([\d٠-٩]{4}))?\s*(?:هـ)?$/);
+    if (!mm) { errs.push(`مستهدف «${cur.name}» غير واضح: «${val}»`); return; }
+    const v = bkNum(mm[1]), y = mm[2] ? bkNum(mm[2]) : "";
+    if (v === "" || isNaN(Number(v))) { errs.push(`مستهدف «${cur.name}» لازم رقم`); return; }
+    if (scopeIds && scopeIds.length && !scopeIds.includes(cur.id)) errs.push(`«${cur.name}» مو ضمن وحدات العنوان`);
+    list.push({ uid: cur.id, name: cur.name, v: Number(v), y: String(y || "") });
+  });
+  return { list, errs };
+}
 function indImpParse(text) {
   const exist = (S.indicatorDefinitions || []).map((d) => String(d.name || "").trim());
   let scope = { ids: [], err: "", label: "" };
@@ -15426,7 +15443,9 @@ function indImpParse(text) {
       else if (f.opts) { const hit = f.opts.find((o) => o === raw) || f.opts.find((o) => o.includes(raw) || raw.includes(o)); if (hit) rec[f.id] = hit; else { errs.push(`«${f.label}»: «${raw}» ليس من الخيارات`); badF[f.id] = true; } }
       else rec[f.id] = raw;
     });
-    if (parts.length > IND_IMP_FIELDS.length) errs.push("حقول زائدة عن المطلوب");
+    const utRaw = parts[IND_IMP_FIELDS.length] || ""; raws.ut = utRaw; rec.__ut = [];
+    if (utRaw) { const r2 = indImpParseUT(utRaw, scope.ids); rec.__ut = r2.list; if (r2.errs.length) { errs.push(...r2.errs); badF.ut = true; } }
+    if (parts.length > IND_IMP_FIELDS.length + 1) errs.push("حقول زائدة عن المطلوب");
     return { line, rec, raws, badF, errs, scope, isNew: !exist.includes(String(rec.name || "").trim()) };
   });
 }
@@ -15448,7 +15467,7 @@ function indImpPanelHtml() {
   if (pv) {
     const rows = pv.map((r) => r.heading
       ? `<tr><td colspan="7" style="padding:10px 14px;font-weight:800;color:${r.errs.length ? "#b04060" : "#7a2a3a"};background:#faf6f6;">الجهة: ${esc(r.line)}${r.errs.length ? " — " + esc(r.errs.join("، ")) : ""}</td></tr>`
-      : `<tr style="border-top:1px solid #efe6e6;"><td style="padding:14px;font-weight:600;">${esc(r.raws.name || "—")}</td>
+      : `<tr style="border-top:1px solid #efe6e6;"><td style="padding:14px;font-weight:600;">${esc(r.raws.name || "—")}${r.rec.__ut && r.rec.__ut.length ? `<div style="font-weight:500;font-size:11.5px;color:#7a5a00;margin-top:4px">${r.rec.__ut.map((x) => esc(x.name) + ": " + esc(String(x.v)) + (x.y ? " (" + esc(x.y) + "هـ)" : "")).join(" · ")}</div>` : ""}${r.badF.ut ? `<div style="font-size:11.5px;color:#b04060;margin-top:4px">مستهدفات الوحدات فيها خطأ</div>` : ""}</td>
         ${["category", "direction", "frequency", "unit", "target"].map((f) => { const bad = r.badF[f]; const v = f === "direction" ? indArrow(r.rec.direction || r.raws.direction) : (r.raws[f] || "—"); return `<td style="padding:14px;text-align:center;${bad ? "color:#b04060;font-weight:800;" : ""}">${esc(f === "direction" ? v : v)}</td>`; }).join("")}
         <td style="padding:14px;text-align:center;">${r.errs.length ? `<span style="color:#b04060;font-weight:800;">يحتاج تصحيحه</span>` : r.isNew ? uiBadge("جديد", "green") : uiBadge("موجود: يُحدَّث", "grey")}</td></tr>`).join("");
     ok = pv.filter((r) => !r.heading && !r.errs.length).length;
@@ -15458,7 +15477,7 @@ function indImpPanelHtml() {
   }
   return uiCard(`
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span style="font-size:16px;font-weight:800;">إدخال من نص</span>${uiBadge("جديد", "green")}</div>
-    <div class="hint" style="margin-bottom:12px;font-size:12.5px;">كل سطر مؤشر، والحقول بينها «|» بهذا الترتيب: الاسم | التصنيف | الاتجاه | الدورية | وحدة القياس | المستهدف | مصدر البيانات<br>للجهة: سطر عنوان بين قوسين مثل [وحدة الجودة] أو [للجميع]، وكل ما تحته يتبعه حتى عنوان آخر.</div>
+    <div class="hint" style="margin-bottom:12px;font-size:12.5px;">كل سطر مؤشر، والحقول بينها «|» بهذا الترتيب: الاسم | التصنيف | الاتجاه | الدورية | وحدة القياس | المستهدف | مصدر البيانات | مستهدفات الوحدات (اختياري)<br>مستهدفات الوحدات: «وحدة التدريب=500، وحدة التطوع=300» ولكل سنة «وحدة التدريب=500/1448، 600/1449».<br>للجهة: سطر عنوان بين قوسين مثل [وحدة الجودة] أو [للجميع]، وكل ما تحته يتبعه حتى عنوان آخر.</div>
     <textarea class="input" id="ind-imp-text" rows="6" placeholder="${esc(IND_IMP_EXAMPLE)}" style="font-family:inherit;line-height:2.1;min-height:150px;border:1.5px dashed #d9cfcf;border-radius:14px;background:#fbf9f8;padding:16px;">${esc(b.text || "")}</textarea>
     <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">${uiSoftBtn("معاينة", "ind-imp-preview")}${pv && ok ? uiSoftBtn(`إضافة ${ok} مؤشرات`, "ind-imp-apply", {}, true) : ""}${pv ? uiSoftBtn("مسح", "ind-imp-clear") : ""}${uiSoftBtn("إغلاق", "ind-imp-close")}</div>
     ${table}${warn}`);
@@ -15474,7 +15493,8 @@ function indTabsHtml() {
 function renderIndicatorsManage() {
   const defs = S.indicatorDefinitions || [];
   const tab = S.ui.indTab || "all";
-  const shown = defs.filter((d) => tab === "all" ? true : tab === "common" ? !scopeOf("ind", d.id).length : scopeOf("ind", d.id).includes(tab));
+  const q_ = String(S.ui.indQ || "").trim().toLowerCase();
+  const shown = defs.filter((d) => tab === "all" ? true : tab === "common" ? !scopeOf("ind", d.id).length : scopeOf("ind", d.id).includes(tab)).filter((d) => !q_ || String(d.name || "").toLowerCase().includes(q_));
   const units = (S.units || []).filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive");
   const see = units.map((u) => {
     const common = defs.filter((d) => !scopeOf("ind", d.id).length), own = defs.filter((d) => scopeOf("ind", d.id).includes(u.id));
@@ -15490,15 +15510,17 @@ function renderIndicatorsManage() {
     ${S.ui.indImp ? indImpPanelHtml() : uiCard(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><div style="font-size:16px;font-weight:800;">إدخال من نص ${uiBadge("جديد", "green")}</div><div class="hint" style="margin:4px 0 0;">أضيفي أو حدّثي عدة مؤشرات دفعة واحدة، مع تحديد الجهة بسطر عنوان.</div></div>${uiSoftBtn("فتح الإدخال من نص", "ind-imp-open", {}, true)}</div>`)}
 
     ${uiCard(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;"><span style="font-size:17px;font-weight:800;color:#7a2a3a;">المؤشرات المعتمدة</span>${uiBadge("جديد: الجهة", "green")}</div>
+      <input type="search" class="input" id="ind-q" placeholder="ابحثي عن مؤشر…" value="${esc(S.ui.indQ || "")}" style="margin-bottom:10px;max-width:420px" />
       ${indTabsHtml()}
+      <div class="hint" style="margin:0 0 6px">اضغطي على المؤشر لفتح وحداته ومستهدفاتها.</div>
       ${shown.length ? shown.map((def) => indicatorDefRowHtml(def)).join("") : `<div class="hint" style="padding:24px;text-align:center;">لا توجد مؤشرات هنا.</div>`}
       <div class="hint" style="margin-top:14px;">الإضافة من النص أو من النموذج المعتاد (تحت). لا تُحذف بالنص، بل من هنا فقط. عدد المؤشرات المعتمدة: ${defs.length}</div>`)}
 
     ${uiCard(`<div style="font-size:16px;font-weight:800;margin-bottom:12px;cursor:pointer;" data-action="ind-form-toggle">إضافة مؤشر بالنموذج المعتاد ${S.ui.indFormOpen ? "▴" : "▾"}</div>${S.ui.indFormOpen ? `${indicatorDefFieldsHtml("new-ind", indicatorFormState("new-ind"))}${pillBtn("إضافة مؤشر", { icon: iconPlus(15, "#fff"), action: "add-indicator-def" })}` : ""}`)}
 
-    ${sharedIndManageHtml()}
+    ${rmAcc("ind-shared", "المؤشرات المشتركة بين وحدات", "مؤشر واحد تُجمع فيه أرقام عدة وحدات", sharedIndManageHtml().replace(/^<div class="card"[^>]*>/, "<div>"), false)}
 
-    ${uiCard(`<div style="font-size:17px;font-weight:800;color:#7a2a3a;margin-bottom:6px;">ماذا ترى الوحدة؟</div>${see || `<div class="hint">لا توجد وحدات.</div>`}<div style="margin-top:12px;background:#fbefc9;border-radius:12px;padding:12px 16px;font-size:12.5px;color:#7a5a00;">الأهداف التشغيلية تعمل بنفس الطريقة: الهدف الاستراتيجي للجميع، والتشغيلي لوحدة أو أكثر.</div>`)}
+    ${rmAcc("ind-see", "ماذا ترى كل وحدة؟", "المؤشرات اللي تطلع لكل وحدة", `${see || `<div class="hint">لا توجد وحدات.</div>`}<div style="margin-top:12px;background:#fbefc9;border-radius:12px;padding:12px 16px;font-size:12.5px;color:#7a5a00;">الأهداف التشغيلية تعمل بنفس الطريقة: الهدف الاستراتيجي للجميع، والتشغيلي لوحدة أو أكثر.</div>`, false)}
   </div></div>`;
 }
 
@@ -15574,14 +15596,24 @@ function indTermOptions(def) { const f = String(def.frequency || ""); if (f === 
 function indUnitTargetsHtml(def) {
   const sc = scopeOf("ind", def.id), ids = sc.length ? sc : (S.units || []).filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive").map((u) => u.id);
   if (!ids.length) return "";
+  const only = !!((S.ui.indTgOnly || {})[def.id]), hasOwn = (u_) => { const x = indUT(def.id, u_); return x.d != null || Object.keys(x.y).length || Object.keys(x.t).length; }, nOwn = ids.filter(hasOwn).length;
   const ys = ogKnownYears(ids), open = S.ui.indTgOpen || (S.ui.indTgOpen = {}), nw = S.ui.indTgNew || (S.ui.indTgNew = {}), tops = indTermOptions(def), sm = "padding:3px 6px;font-size:12px;";
   const card = (u_) => {
     const u = (S.units || []).find((x) => x.id === u_), ut = indUT(def.id, u_), k = def.id + "|" + u_;
     const per = [...Object.keys(ut.y).map((y) => ({ y, t: "", v: ut.y[y] })), ...Object.keys(ut.t).map((kk) => { const i = kk.indexOf("|"); return { y: kk.slice(0, i), t: kk.slice(i + 1), v: ut.t[kk] }; })].sort((a, b) => Number(b.y) - Number(a.y) || String(a.t).localeCompare(String(b.t)));
     const n = nw[k] || (nw[k] = { y: String(ys[0] || ""), t: "", v: "" });
-    return `<div style="border:1px solid ${BORDER};border-radius:12px;padding:6px 8px;min-width:230px;"><label style="display:flex;align-items:center;gap:6px;"><b>${esc(u ? u.name : u_)}</b><span class="hint" style="margin:0;">الافتراضي</span><input type="number" class="input" inputmode="decimal" data-ind-utarget="${esc(k)}" value="${esc(ut.d != null ? ut.d : "")}" placeholder="${esc(def.target !== "" && def.target != null ? def.target : "—")}" style="width:72px;${sm}" /></label><div style="margin-top:4px;"><button type="button" class="pill-btn pill-ghost" style="padding:2px 10px;font-size:11px;" data-action="ind-pt-toggle" data-v="${esc(k)}">${open[k] ? "إخفاء" : "مستهدفات الأعوام" + (tops.length ? " والفترات" : "")}${per.length ? " (" + per.length + ")" : ""}</button></div>${open[k] ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">${per.map((x) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:110px;">${esc(x.y)}هـ${x.t ? " · " + esc(x.t) : " · كل العام"}</span><input type="number" class="input" inputmode="decimal" data-ind-ptarget="${esc(k)}|${esc(x.y)}|${esc(x.t)}" value="${esc(x.v)}" style="width:72px;${sm}" /><button type="button" class="pill-btn pill-ghost" style="padding:2px 8px;font-size:11px;" data-action="ind-pt-del" data-v="${esc(k)}|${esc(x.y)}|${esc(x.t)}">حذف</button></div>`).join("")}<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;border-top:1px dashed ${BORDER};padding-top:6px;"><select class="input" style="width:auto;${sm}" data-ind-pnew="${esc(k)}|y">${ys.map((y) => `<option value="${y}" ${String(y) === n.y ? "selected" : ""}>${y}هـ</option>`).join("")}</select>${tops.length ? `<select class="input" style="width:auto;${sm}" data-ind-pnew="${esc(k)}|t"><option value="">كل العام</option>${tops.map((t) => `<option value="${esc(t)}" ${t === n.t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>` : ""}<input type="number" class="input" inputmode="decimal" placeholder="المستهدف" data-ind-pnew="${esc(k)}|v" value="${esc(n.v)}" style="width:84px;${sm}" /><button type="button" class="pill-btn pill-primary" style="padding:3px 12px;font-size:11.5px;" data-action="ind-pt-add" data-v="${esc(k)}">إضافة</button></div><div class="hint" style="margin:0;">${tops.length ? "الدورية: " + esc(def.frequency) + " — يمكن مستهدف فترة أو عام كامل. " : "الدورية: " + esc(def.frequency || "غير محددة") + " — مستهدف عام كامل فقط. "}لا يغيّر التقارير السابقة.</div></div>` : ""}</div>`;
+    return `<div style="border:1px solid ${BORDER};border-radius:12px;padding:10px 12px;background:#fff;"><label style="display:flex;align-items:center;gap:6px;"><b>${esc(u ? u.name : u_)}</b><span class="hint" style="margin:0;">الافتراضي</span><input type="number" class="input" inputmode="decimal" data-ind-utarget="${esc(k)}" value="${esc(ut.d != null ? ut.d : "")}" placeholder="${esc(def.target !== "" && def.target != null ? def.target : "—")}" style="width:72px;${sm}" /></label><div style="margin-top:4px;"><button type="button" class="pill-btn pill-ghost" style="padding:2px 10px;font-size:11px;" data-action="ind-pt-toggle" data-v="${esc(k)}">${open[k] ? "إخفاء" : "مستهدفات الأعوام" + (tops.length ? " والفترات" : "")}${per.length ? " (" + per.length + ")" : ""}</button></div>${open[k] ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px;">${per.map((x) => `<div style="display:flex;align-items:center;gap:6px;"><span style="min-width:110px;">${esc(x.y)}هـ${x.t ? " · " + esc(x.t) : " · كل العام"}</span><input type="number" class="input" inputmode="decimal" data-ind-ptarget="${esc(k)}|${esc(x.y)}|${esc(x.t)}" value="${esc(x.v)}" style="width:72px;${sm}" /><button type="button" class="pill-btn pill-ghost" style="padding:2px 8px;font-size:11px;" data-action="ind-pt-del" data-v="${esc(k)}|${esc(x.y)}|${esc(x.t)}">حذف</button></div>`).join("")}<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;border-top:1px dashed ${BORDER};padding-top:6px;"><select class="input" style="width:auto;${sm}" data-ind-pnew="${esc(k)}|y">${ys.map((y) => `<option value="${y}" ${String(y) === n.y ? "selected" : ""}>${y}هـ</option>`).join("")}</select>${tops.length ? `<select class="input" style="width:auto;${sm}" data-ind-pnew="${esc(k)}|t"><option value="">كل العام</option>${tops.map((t) => `<option value="${esc(t)}" ${t === n.t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>` : ""}<input type="number" class="input" inputmode="decimal" placeholder="المستهدف" data-ind-pnew="${esc(k)}|v" value="${esc(n.v)}" style="width:84px;${sm}" /><button type="button" class="pill-btn pill-primary" style="padding:3px 12px;font-size:11.5px;" data-action="ind-pt-add" data-v="${esc(k)}">إضافة</button></div><div class="hint" style="margin:0;">${tops.length ? "الدورية: " + esc(def.frequency) + " — يمكن مستهدف فترة أو عام كامل. " : "الدورية: " + esc(def.frequency || "غير محددة") + " — مستهدف عام كامل فقط. "}لا يغيّر التقارير السابقة.</div></div>` : ""}</div>`;
   };
-  return `<div style="flex-basis:100%;font-size:12px;margin-top:6px;"><div class="hint" style="margin:0 0 4px;">مستهدف المؤشر لكل وحدة (منفصل عن مستهدف الأهداف). الافتراضي يسري على الفترات التي ليس لها مستهدف خاص؛ فارغ = مستهدف التعريف${def.target !== "" && def.target != null ? " (" + esc(def.target) + ")" : ""}:</div><div style="display:flex;gap:8px;flex-wrap:wrap;">${ids.map(card).join("")}</div></div>`;
+  const shown = only ? ids.filter(hasOwn) : ids;
+  return `<div style="font-size:12px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><div class="hint" style="margin:0;flex:1;min-width:200px">المربع الفارغ = المستهدف العام${def.target !== "" && def.target != null ? " (" + esc(def.target) + ")" : ""}. اكتبي رقم للوحدة اللي مستهدفها مختلف، ومن «مستهدفات الأعوام» لكل سنة أو فترة.</div><button type="button" class="ind-btn${only ? " on" : ""}" data-action="ind-tg-only" data-id="${esc(def.id)}">${only ? "عرض كل الوحدات (" + arabicDigits(ids.length) + ")" : "اللي لها مستهدف خاص بس (" + arabicDigits(nOwn) + ")"}</button></div><div class="ind-tg-grid">${shown.length ? shown.map(card).join("") : `<div class="hint">ما فيه وحدة لها مستهدف خاص.</div>`}</div></div>`;
+}
+/* b464: اختيار وحدات المؤشر — بحث + للجميع + اختيار الكل */
+function scopeEditorHtml(kind, id) {
+  const cur = scopeOf(kind, id), units = (S.units || []).filter((u) => u.status !== "inactive" && u.role !== "admin" && u.role !== "executive");
+  return `<div class="hint" style="margin:0 0 8px">بدون اختيار = للجميع. اختاري وحدة أو أكثر ليطلع المؤشر لها بس، وجدول المستهدف تحت يتبع اختيارك.</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="search" class="input" data-scope-q="1" placeholder="ابحثي عن وحدة…" style="flex:1;min-width:180px;max-width:320px" />
+  <button type="button" class="ind-btn" data-action="scope-set-all" data-kind="${kind}" data-id="${esc(id)}" data-on="0">للجميع</button><button type="button" class="ind-btn" data-action="scope-set-all" data-kind="${kind}" data-id="${esc(id)}" data-on="1">اختيار كل الوحدات</button></div>
+  <div class="ind-scope-grid">${units.map((u) => `<label class="ind-scope-it" data-sq="${esc(String(u.name || "").toLowerCase())}"><input type="checkbox" data-scope-kind="${kind}" data-scope-id="${esc(id)}" data-scope-unit="${esc(u.id)}" ${cur.includes(u.id) ? "checked" : ""} /> ${esc(u.name)}</label>`).join("")}</div>`;
 }
 function indicatorDefRowHtml(def) {
   const editing = S.ui.editingIndicatorId === def.id;
@@ -15598,15 +15630,21 @@ function indicatorDefRowHtml(def) {
     return `<div style="padding:16px 0;border-top:1px solid #efe6e6;">${indicatorDefFieldsHtml("edit-ind", indicatorFormState("edit-ind"))}
       <div style="display:flex;gap:6px;">${pillBtn("حفظ", { action: "save-indicator-edit", data: { id: def.id } })}${pillBtn("إلغاء", { variant: "ghost", action: "cancel-indicator-edit" })}</div></div>`;
   }
-  const details = [def.category, def.frequency, def.target !== "" && def.target != null ? "المستهدف " + def.target : ""].filter(Boolean).join(" · ") || "بدون تفاصيل إضافية";
-  return `<div style="padding:16px 0;border-top:1px solid #efe6e6;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <span style="width:8px;height:8px;border-radius:50%;background:#8aa38f;flex-shrink:0;"></span>
-    <div style="flex:1;min-width:180px;"><div style="font-size:15px;font-weight:800;">${esc(def.name)}</div><div class="hint" style="margin:2px 0 0;">${esc(details)}</div></div>
-    ${scopeChipBtn("ind", def.id)}
-    <button type="button" data-action="start-indicator-edit" data-id="${esc(def.id)}" style="font-family:inherit;min-height:38px;padding:0 18px;border-radius:999px;border:none;cursor:pointer;font-weight:800;background:#f4e2e5;color:#7a2a3a;">تعديل</button>
-    <button type="button" data-action="confirm-delete-indicator" data-id="${esc(def.id)}" title="حذف" aria-label="حذف" style="width:38px;height:38px;border-radius:50%;border:none;cursor:pointer;background:#f4e2e5;display:flex;align-items:center;justify-content:center;">${iconTrash(15, "#b04060")}</button>
-    ${scopePanelHtml("ind", def.id)}
-    ${S.isAdmin ? indUnitTargetsHtml(def) : ""}${S.isAdmin ? indCalcCtlHtml(def) : ""}
+  const details = [def.category, def.frequency, def.unit, def.target !== "" && def.target != null ? "المستهدف " + def.target : ""].filter(Boolean).join(" · ") || "بدون تفاصيل إضافية";
+  const sc = scopeOf("ind", def.id), utm = ((((S.siteSettings || {}).theme || {}).indUnitTargets) || {})[def.id] || {};
+  const nSpec = Object.keys(utm).filter((u) => !sc.length || sc.includes(u)).length, open = !!((S.ui.indOpen || {})[def.id]);
+  let calcOn = false; try { calcOn = !!indCalcOf(def); } catch (e) {}
+  return `<div class="ind-row${open ? " open" : ""}" data-ind-row="${esc(String(def.name || "").toLowerCase())}">
+    <div class="ind-row-h">
+      <button type="button" class="ind-row-t" data-action="ind-open" data-id="${esc(def.id)}" aria-expanded="${open}"><span class="ind-caret"></span><span style="min-width:0"><span class="ind-name">${esc(def.name)}</span><span class="ind-sub">${esc(details)}</span></span></button>
+      <span class="ind-tags">${uiBadge(scopeLabel("ind", def.id), sc.length ? "rose" : "green")}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${calcOn ? uiBadge("حساب تلقائي", "grey") : ""}</span>
+      <span class="ind-acts"><button type="button" data-action="start-indicator-edit" data-id="${esc(def.id)}" class="ind-btn">تعديل</button><button type="button" data-action="confirm-delete-indicator" data-id="${esc(def.id)}" title="حذف" aria-label="حذف" class="ind-btn ind-del">${iconTrash(15, "#b04060")}</button></span>
+    </div>
+    ${open ? `<div class="ind-row-b">
+      ${rmAcc("ind-sc-" + def.id, "الوحدات اللي يطلع لها المؤشر", scopeLabel("ind", def.id), scopeEditorHtml("ind", def.id), false)}
+      ${S.isAdmin ? rmAcc("ind-tg-" + def.id, "مستهدف كل وحدة", nSpec ? arabicDigits(nSpec) + " وحدات لها مستهدف خاص" : "كل الوحدات على المستهدف العام", indUnitTargetsHtml(def), true) : ""}
+      ${S.isAdmin ? rmAcc("ind-calc-" + def.id, "الحساب التلقائي (بسط ÷ مقام)", calcOn ? "مفعّل" : "غير مفعّل", indCalcCtlHtml(def), false) : ""}
+    </div>` : ""}
   </div>`;
 }
 
@@ -21505,6 +21543,8 @@ function attachFormListeners() {
       S.ui.siteSettingsSaved = false;
       return;
     }
+    if (el.id === "ind-q") { S.ui.indQ = el.value; const q = String(el.value || "").trim().toLowerCase(); document.querySelectorAll("[data-ind-row]").forEach((r) => { r.style.display = !q || r.getAttribute("data-ind-row").includes(q) ? "" : "none"; }); return; }
+    if (el.dataset && el.dataset.scopeQ) { const q = String(el.value || "").trim().toLowerCase(), box = el.closest(".rm-acc-b") || document; box.querySelectorAll("[data-sq]").forEach((r) => { r.style.display = !q || r.getAttribute("data-sq").includes(q) ? "" : "none"; }); return; }
     if (el.dataset && el.dataset.pg) {
       pgDraft()[el.dataset.pg] = el.value;
       const pv = document.getElementById("pg-preview"); if (pv) pv.innerHTML = pgPreviewHtml();
@@ -23433,6 +23473,9 @@ function attachClickListener() {
       case "dashitem-more": S.ui.dashItemMore = !S.ui.dashItemMore; render(); break;
       case "dashitem-close": if (e.target.closest("[data-stop]") && !e.target.closest("button[data-action=dashitem-close]")) break; S.ui.dashItem = null; render(); break;
       case "ind-tab": S.ui.indTab = ds.tab; render(); break;
+      case "ind-open": { const o = S.ui.indOpen || (S.ui.indOpen = {}); o[ds.id] = !o[ds.id]; render(); break; }
+      case "ind-tg-only": { const o = S.ui.indTgOnly || (S.ui.indTgOnly = {}); o[ds.id] = !o[ds.id]; render(); break; }
+      case "scope-set-all": { if (!S.isAdmin) break; const all = ds.on === "1" ? (S.units || []).filter((u) => u.status !== "inactive" && u.role !== "admin" && u.role !== "executive").map((u) => u.id) : []; scopeSet(ds.kind, ds.id, all); render(); break; }
       case "scope-toggle": { const k = ds.kind + ":" + ds.id; S.ui.scopeOpen = S.ui.scopeOpen === k ? null : k; render(); break; }
       case "ind-add-toggle": saveSiteTheme({ indAddFromReport: !indAddFromReportOn() }); render(); break;
       case "ind-form-toggle": S.ui.indFormOpen = !S.ui.indFormOpen; render(); break;
@@ -23443,13 +23486,16 @@ function attachClickListener() {
       case "ind-imp-apply": {
         const el = document.getElementById("ind-imp-text"); const b = S.ui.indImp || {}; if (el) b.text = el.value;
         const rows = indImpParse(b.text); let list = [...S.indicatorDefinitions];
-        const scopeJobs = [];
+        const scopeJobs = [], utJobs = [];
         rows.filter((r) => !r.heading && !r.errs.length).forEach((r) => {
           const nm = String(r.rec.name).trim(); const i = list.findIndex((d) => String(d.name || "").trim() === nm); let id;
           if (i >= 0) { list[i] = { ...list[i], ...r.rec, name: nm }; id = list[i].id; }
           else { id = uid("ind"); list.push({ id, nature: "", calculationMethod: "", category: "", direction: "", frequency: "", unit: "", target: "", dataSource: "", ...r.rec, name: nm }); }
           if (r.scope && r.scope.label) scopeJobs.push([id, r.scope.ids]);
+          (r.rec.__ut || []).forEach((x) => utJobs.push([id, x]));
         });
+        list = list.map((d) => { const { __ut, ...rest } = d; return rest; });
+        if (utJobs.length) saveSiteTheme((th) => { const all = { ...((th || {}).indUnitTargets || {}) }; utJobs.forEach(([did, x]) => { const m = { ...(all[did] || {}) }; const c0 = m[x.uid]; const o = c0 && typeof c0 === "object" ? { d: c0.d, y: { ...(c0.y || {}) }, t: { ...(c0.t || {}) } } : { d: c0 != null && c0 !== "" ? c0 : null, y: {}, t: {} }; if (x.y) o.y[x.y] = x.v; else o.d = x.v; m[x.uid] = o; all[did] = m; }); return { indUnitTargets: all }; });
         if (scopeJobs.length) saveSiteTheme((th) => { const all = { ind: { ...(((th || {}).itemScopes || {}).ind || {}) }, og: { ...(((th || {}).itemScopes || {}).og || {}) } }; scopeJobs.forEach(([id, ids]) => { if (ids.length) all.ind[id] = ids; else delete all.ind[id]; }); return { itemScopes: all }; });
         S.indicatorDefinitions = list; dataStore.saveIndicatorDefinitions(list);
         S.ui.indImp = (() => { const out = []; let hd = null, hdDone = true; rows.forEach((r) => { if (r.heading) { hd = r.line; hdDone = false; } else if (r.errs.length) { if (hd && !hdDone) { out.push(hd); hdDone = true; } out.push(r.line); } }); return out.length ? { text: out.join("\n"), preview: null } : null; })();
