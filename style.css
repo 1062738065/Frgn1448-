@@ -2535,3 +2535,7 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 .rpt-prep4 .av4{width:9mm;height:9mm;flex:none;border-radius:50%;background:#d8b56a;color:#4a1626;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.05em}
 .rpt-prep4 .pn4{font-weight:700;font-size:1.08em;line-height:1.45}
 .rpt-prep4 .pt4{font-size:.9em;opacity:.82;line-height:1.4}
+
+/* b474: رموز QR لروابط رحلة العمل تظهر في الطباعة فقط */
+.jr-qr{display:none}
+@media print{.jr-qr{display:inline-block;vertical-align:middle;margin:2px}.jr-page a{display:none!important}}
