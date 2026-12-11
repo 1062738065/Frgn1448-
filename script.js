@@ -7752,12 +7752,12 @@ function olRowHtml(l, depth) {
     </div>
     ${kids.length && open ? kids.map((c) => olRowHtml(c, depth + 1)).join("") : ""}`;
 }
-function olParentOptionsHtml(selectedId, excludeId) {
+function olParentOptionsHtml(selectedId, excludeId, plain) {
   const banned = excludeId ? new Set([excludeId, ...olDescendantIds(excludeId)]) : new Set();
   const opts = [];
-  const walk = (pid, depth) => olChildren(pid).forEach((l) => { if (banned.has(l.id)) return; opts.push(`<option value="${esc(l.id)}" ${l.id === selectedId ? "selected" : ""}>${"— ".repeat(depth)}${esc(l.name)}${l.type ? " (" + esc(l.type) + ")" : ""}</option>`); walk(l.id, depth + 1); });
+  const walk = (pid, depth) => olChildren(pid).forEach((l) => { if (banned.has(l.id)) return; opts.push(`<option value="${esc(l.id)}" ${l.id === selectedId ? "selected" : ""}>${plain ? "" : "— ".repeat(depth)}${esc(l.name)}${!plain && l.type ? " (" + esc(l.type) + ")" : ""}</option>`); walk(l.id, depth + 1); });
   walk("", 0);
-  return `<option value="" ${!selectedId ? "selected" : ""}>— أعلى الهيكل (بدون أب)</option>${opts.join("")}`;
+  return `<option value="" ${!selectedId ? "selected" : ""}>${plain ? "أعلى الهيكل" : "— أعلى الهيكل (بدون أب)"}</option>${opts.join("")}`;
 }
 // كل الجهات من النوع المختار — المعطّلة يُكتب بجانبها «معطّل»، والمربوطة بمستوى آخر يُكتب اسمه (الحفظ ينقل الربط)
 function olLinkEntityOptions(kind, selfLevelId, curLinkId) {
@@ -8015,13 +8015,18 @@ function olParsePasteTree(text) {
     let body = raw.slice(lead.length).trim(); if (!body) return;
     let depth = pinOnly ? 0 : (lead.match(/-/g) || []).length;
     if (!pinOnly) { if (depth > prev + 1) depth = prev + 1; prev = depth; }
-    let type = "", ent = "", pin = "";
-    const bar = body.indexOf("|"); if (bar !== -1) { const parts = body.slice(bar + 1).split("|"); type = olNorm(parts[0]); pin = parts.length > 1 ? String(parts[1] || "").trim() : ""; body = body.slice(0, bar); }
+    let type = "", ent = "", pin = "", role = "", acc = "";
+    const bar = body.indexOf("|"); if (bar !== -1) { const parts = body.slice(bar + 1).split("|"); type = olNorm(parts[0]); pin = parts.length > 1 ? String(parts[1] || "").trim() : ""; role = olNorm(parts[2] || ""); acc = olNorm(parts[3] || ""); body = body.slice(0, bar); }
+    if (/^حساب/.test(role) && !acc) { acc = role; role = ""; } // «| وحدة | 3333 | حساب» بدون دور
     const eq = body.indexOf("="); if (eq !== -1) { ent = olNorm(body.slice(eq + 1)); body = body.slice(0, eq); }
-    const name = olNorm(body); if (name) lines.push({ name, type, ent, depth, pin, pinOnly });
+    const name = olNorm(body); if (name) lines.push({ name, type, ent, depth, pin, pinOnly, role, acc: /^حساب/.test(acc) ? acc : "" });
   });
   return lines;
 }
+/* b485: الدور بالاسم، ونوع الحساب الجديد من كلمة «حساب …» أو من النوع */
+function olRoleByName(n) { const x = olNorm(n); if (!x) return null; return rolesList().find((r) => olNorm(r.name) === x) || rolesList().find((r) => olNorm(r.name).replace(/^ال/, "") === x.replace(/^ال/, "")) || null; }
+function olNewKindOf(acc, type) { const t = olNorm(acc).replace(/^حساب\s*/, "") || olNorm(type); if (/مكتب/.test(t)) return "office"; if (/قسم/.test(t)) return "dept"; if (/مركز/.test(t)) return "center"; if (/إدارة التعليم|إدارة عليا/.test(t)) return "exec"; return "unit"; }
+const OL_NEW_KIND_LABEL = { unit: "وحدة", center: "مركز", dept: "قسم", office: "مكتب", exec: "إدارة التعليم النسائي" };
 // يرجع خطة التطبيق بدون ما يغيّر شي (للمعاينة)
 function olPastePlan(text) {
   const lines = olParsePasteTree(text);
@@ -8032,8 +8037,10 @@ function olPastePlan(text) {
       const e0 = olEntityByName(ln.ent || ln.name) || olEntityByName(olStripTitle(ln.ent || ln.name));
       const lv0 = levels.find((l) => olNorm(l.name) === olNorm(ln.name) && l.linkKind && l.linkId);
       const lnk0 = e0 ? { k: e0.linkKind, id: e0.id } : lv0 ? { k: lv0.linkKind, id: lv0.linkId } : null;
-      let w0 = !ln.pin ? "ما كتبتِ رقمًا في هذا السطر" : !lnk0 ? "ما لقيت حسابًا بهذا الاسم" : "";
-      return { ...ln, entity: null, level: null, warn: w0, pinTarget: ln.pin && lnk0 ? lnk0 : null };
+      const ro0 = ln.role ? olRoleByName(ln.role) : null;
+      let w0 = !ln.pin && !ln.role ? "ما كتبتِ رقمًا ولا دورًا في هذا السطر" : !lnk0 ? "ما لقيت حسابًا بهذا الاسم" : "";
+      if (ln.role && !ro0) w0 = (w0 ? w0 + " — " : "") + `ما لقيت دورًا باسم «${ln.role}»`;
+      return { ...ln, entity: null, level: null, warn: w0, pinTarget: ln.pin && lnk0 ? lnk0 : null, roleObj: ro0, roleTarget: ro0 && lnk0 ? lnk0 : null };
     }
     let e = ln.ent ? olEntityByName(ln.ent) : null;
     if (!e && !ln.ent) e = olEntityByName(ln.name) || olEntityByName(olStripTitle(ln.name));
@@ -8045,8 +8052,15 @@ function olPastePlan(text) {
     if (!lv && e) lv = levels.find((l) => !claimedLv.has(l.id) && l.linkKind === e.linkKind && l.linkId === e.id);
     if (lv) claimedLv.add(lv.id);
     const lnk = e ? { k: e.linkKind, id: e.id } : (lv && lv.linkKind && lv.linkId ? { k: lv.linkKind, id: lv.linkId } : null);
-    if (ln.pin && !lnk) warn = (warn ? warn + " — " : "") + "هذا السطر بدون حساب، فلن يُحفظ رقمه السري";
-    return { ...ln, entity: e, level: lv || null, warn, pinTarget: ln.pin && lnk ? lnk : null };
+    let create = "";
+    if (ln.acc) { if (lnk) warn = (warn ? warn + " — " : "") + "له حساب أصلًا — ما ينشأ حساب جديد"; else if (ln.ent) warn = (warn ? warn + " — " : "") + "شيلي «=» عشان ينشأ حساب جديد"; else create = olNewKindOf(ln.acc, ln.type); }
+    if (create && [...(S.units || []), ...(S.departments || []), ...(S.offices || [])].some((x) => olNorm(x.name) === ln.name)) { warn = (warn ? warn + " — " : "") + "فيه حساب بنفس الاسم — ما ينشأ"; create = ""; }
+    if (ln.pin && !lnk && !create) warn = (warn ? warn + " — " : "") + "هذا السطر بدون حساب، فلن يُحفظ رقمه السري";
+    const ro = ln.role ? olRoleByName(ln.role) : null;
+    if (ln.role && !ro) warn = (warn ? warn + " — " : "") + `ما لقيت دورًا باسم «${ln.role}»`;
+    const lvLogin = !lnk && !create && lv && lv.loginId;
+    if (ro && !lnk && !create && !lvLogin) warn = (warn ? warn + " — " : "") + "هذا السطر بدون حساب، فلن يُحفظ دوره";
+    return { ...ln, entity: e, level: lv || null, warn, pinTarget: ln.pin && lnk ? lnk : null, create, roleObj: ro, roleTarget: ro && lnk ? lnk : null, roleLevel: ro && lvLogin ? true : false };
   });
   // تنبيه: سطر سينقل مستوى موجودًا من مكانه
   const stk = [];
@@ -8063,7 +8077,7 @@ function olPastePlan(text) {
     stk[x.depth] = x.level ? x.level.id : "new:" + i; stk.length = x.depth + 1;
   });
   // الرقم السري: لازم أحرف وأرقام إنجليزية فقط، وتنبيه على المكرر داخل النص أو المستعمل لحساب آخر
-  plan.forEach((x) => { if (x.pin && /[^0-9A-Za-z]/.test(x.pin)) { x.warn = (x.warn ? x.warn + " — " : "") + "الرقم السري يجب أن يكون أرقامًا أو أحرفًا إنجليزية فقط — لن يُحفظ"; x.pinTarget = null; } });
+  plan.forEach((x) => { if (x.pin && /[^0-9A-Za-z]/.test(x.pin)) { x.warn = (x.warn ? x.warn + " — " : "") + "الرقم السري يجب أن يكون أرقامًا أو أحرفًا إنجليزية فقط — لن يُحفظ"; x.pinTarget = null; x.badPin = true; } });
   const pinCount = {}; plan.forEach((x) => { if (x.pinTarget) pinCount[x.pin] = (pinCount[x.pin] || 0) + 1; });
   const others = [];
   (S.units || []).forEach((u) => others.push({ k: "unit", id: u.id, pw: u.password })); (S.departments || []).forEach((d) => others.push({ k: "dept", id: d.id, pw: d.password })); (S.offices || []).forEach((o) => others.push({ k: "office", id: o.id, pw: o.password }));
@@ -8078,12 +8092,14 @@ function olPastePlan(text) {
 function olApplyPaste(text) {
   const { plan } = olPastePlan(text);
   if (!plan.length) return null;
-  if (plan.every((x) => x.pinOnly)) { let n = 0; plan.forEach((p) => { if (p.pinTarget && !(p.warn || "").includes("مكرر")) { treeSetEntity(p.pinTarget.k, p.pinTarget.id, { password: p.pin }); n++; } }); return { added: 0, updated: 0, pinsSaved: n }; }
+  const setRole = (p) => { if (p.roleTarget && p.roleObj) { treeSetEntity(p.roleTarget.k, p.roleTarget.id, { baseRoleId: p.roleObj.id }); return 1; } return 0; };
+  if (plan.every((x) => x.pinOnly)) { let n = 0, nr = 0; plan.forEach((p) => { if (p.pinTarget && !(p.warn || "").includes("مكرر")) { treeSetEntity(p.pinTarget.k, p.pinTarget.id, { password: p.pin }); n++; } nr += setRole(p); }); return { added: 0, updated: 0, pinsSaved: n, created: 0, rolesSet: nr }; }
   let list = currentOrgLevels().slice();
   const types = levelTypesList();
-  const stack = []; const order = {}; let added = 0, updated = 0, pinsSaved = 0;
+  const stack = []; const order = {}; let added = 0, updated = 0, pinsSaved = 0, created = 0, rolesSet = 0;
   plan.forEach((p, i) => {
-    if (p.pinOnly) { if (p.pinTarget && !(p.warn || "").includes("مكرر")) { treeSetEntity(p.pinTarget.k, p.pinTarget.id, { password: p.pin }); pinsSaved++; } return; }
+    if (p.pinOnly) { if (p.pinTarget && !(p.warn || "").includes("مكرر")) { treeSetEntity(p.pinTarget.k, p.pinTarget.id, { password: p.pin }); pinsSaved++; } rolesSet += setRole(p); return; }
+    if (p.create) { const c = olCreateEntity(p.create, p.name, p.badPin ? "" : String(p.pin || "").trim(), ""); p.entity = { linkKind: c.linkKind, id: c.id, name: p.name, kind: OL_NEW_KIND_LABEL[p.create] }; created++; if (p.roleObj) p.roleTarget = { k: c.linkKind, id: c.id }; if (p.pin && !p.badPin) pinsSaved++; }
     const parentId = p.depth > 0 ? (stack[p.depth - 1] || "") : "";
     const sib = parentId || ""; order[sib] = (order[sib] || 0);
     const linkKind = p.entity ? p.entity.linkKind : (p.level ? p.level.linkKind || "" : "");
@@ -8104,23 +8120,27 @@ function olApplyPaste(text) {
     if (linkKind && linkId) list = list.map((l) => (l.id !== id && l.linkKind === linkKind && l.linkId === linkId) ? { ...l, linkKind: "", linkId: "" } : l);
     stack[p.depth] = id; stack.length = p.depth + 1;
     if (p.pinTarget && !(p.warn || "").includes("مكرر")) { treeSetEntity(p.pinTarget.k, p.pinTarget.id, { password: p.pin }); pinsSaved++; }
+    rolesSet += setRole(p);
+    if (p.roleLevel && p.roleObj) { list = list.map((l) => l.id === id ? { ...l, roleId: p.roleObj.id } : l); rolesSet++; }
   });
   if (types.length !== levelTypesList().length) saveSiteTheme({ levelTypes: types });
   saveOrgLevels(list);
   olChildren("").forEach((r) => olSyncSubtree(r.id));
-  return { added, updated, pinsSaved };
+  return { added, updated, pinsSaved, created, rolesSet };
 }
 function olPasteCardHtml() {
   const ui = olUi();
   if (!ui.pasteOpen) return "";
   const pv = ui.pastePreview;
   const row = (p) => {
-    if (p.pinOnly) return `<div style="border-top:1px solid ${BORDER};padding:7px 0;font-size:12.5px;line-height:1.8;"><b>${esc(p.name)}</b> <span style="font-size:11px;color:#6f5f66;">رقم سري فقط: ${"•".repeat(Math.min(String(p.pin).length, 8))}</span><div style="font-size:11.5px;color:${p.pinTarget ? GREEN : DANGER};">${p.pinTarget ? "يُغيَّر رقمه فقط — لا يُنقل ولا يتغير شيء آخر" : ""}</div>${p.warn ? `<div style="font-size:11.5px;color:${DANGER};">${esc(p.warn)}</div>` : ""}</div>`;
-    const st = p.entity ? `<span style="color:${GREEN};">يُربط بـ ${esc(p.entity.kind)} «${esc(p.entity.name)}»</span>`
+    const roTxt = p.roleObj ? ` <span style="font-size:11px;color:#24527a;">الدور: ${esc(p.roleObj.name)}</span>` : "";
+    if (p.pinOnly && !p.pin) return `<div style="border-top:1px solid ${BORDER};padding:7px 0;font-size:12.5px;line-height:1.8;"><b>${esc(p.name)}</b>${roTxt}${p.warn ? `<div style="font-size:11.5px;color:${DANGER};">${esc(p.warn)}</div>` : `<div style="font-size:11.5px;color:${GREEN};">يتغير دوره بس</div>`}</div>`;
+    if (p.pinOnly) return `<div style="border-top:1px solid ${BORDER};padding:7px 0;font-size:12.5px;line-height:1.8;"><b>${esc(p.name)}</b>${roTxt} <span style="font-size:11px;color:#6f5f66;">رقم سري فقط: ${"•".repeat(Math.min(String(p.pin).length, 8))}</span><div style="font-size:11.5px;color:${p.pinTarget ? GREEN : DANGER};">${p.pinTarget ? "يُغيَّر رقمه فقط — لا يُنقل ولا يتغير شيء آخر" : ""}</div>${p.warn ? `<div style="font-size:11.5px;color:${DANGER};">${esc(p.warn)}</div>` : ""}</div>`;
+    const st = p.create ? `<span style="color:${GREEN};font-weight:700;">＋ ينشأ حساب ${esc(OL_NEW_KIND_LABEL[p.create])} جديد (اسم الدخول = الاسم)</span>` : p.entity ? `<span style="color:${GREEN};">يُربط بـ ${esc(p.entity.kind)} «${esc(p.entity.name)}»</span>`
       : p.level && p.level.linkKind ? `<span style="color:${GREEN};">يبقى على ربطه الحالي</span>` : `<span style="color:#6f5f66;">تنظيم فقط (بدون حساب)</span>`;
     const lv = p.level ? `<span style="color:#7a4d16;">مستوى موجود «${esc(p.level.name)}» — يُحدَّث</span>` : `<span style="color:#24527a;">جديد</span>`;
     return `<div style="border-top:1px solid ${BORDER};padding:7px 0;padding-right:${p.depth * 18}px;font-size:12.5px;line-height:1.8;">
-      <b>${esc(p.name)}</b>${p.type ? ` ${levelTypeChipHtml(p.type)}` : ""}${p.pin ? ` <span style="font-size:11px;color:#6f5f66;">الرقم السري: ${"•".repeat(Math.min(String(p.pin).length, 8))}</span>` : ""}<div style="font-size:11.5px;">${lv} · ${st}</div>${p.warn ? `<div style="font-size:11.5px;color:${DANGER};">${esc(p.warn)}</div>` : ""}</div>`;
+      <b>${esc(p.name)}</b>${p.type ? ` ${levelTypeChipHtml(p.type)}` : ""}${roTxt}${p.pin ? ` <span style="font-size:11px;color:#6f5f66;">الرقم السري: ${"•".repeat(Math.min(String(p.pin).length, 8))}</span>` : ""}<div style="font-size:11.5px;">${lv} · ${st}</div>${p.warn ? `<div style="font-size:11.5px;color:${DANGER};">${esc(p.warn)}</div>` : ""}</div>`;
   };
   return `<div class="card card-lg" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -8131,11 +8151,13 @@ function olPasteCardHtml() {
       • يُربط تلقائيًا بالحساب اللي له نفس الاسم (أو نفس الاسم بدون «مديرة»). لو اسم الحساب مختلف اكتبيه بعد <b>=</b> مثل: <code>--- وحدة الاختبارات — الداخل = وحدة الاختبارات</code><br>
       • <b>لتغيير الرقم السري فقط بدون لمس الهيكل</b> ابدئي السطر بنجمة: <code>* وحدة الجودة | | 3333</code> — لا ينقل ولا يغيّر شيئًا غير الرقم. (الرقم أرقام أو أحرف إنجليزية فقط.)<br>
       • الرقم السري اختياري بعد النوع: <code>-- وحدة الجودة | وحدة | 3333</code> — يُحفظ مع الحساب، وتظهر المعاينة نجومًا. الحساب الذي لا رقم له في النص يبقى رقمه كما هو. بدون نوع اتركيه فارغًا: <code>-- وحدة الجودة | | 3333</code><br>
+      • <b>الدور</b> خانة رابعة بعد الرقم: <code>-- وحدة الجودة | وحدة | 3333 | إدارية</code> (اسم الدور مثل ما هو في «الأدوار»). وبدون رقم: <code>-- وحدة الجودة | وحدة | | إدارية</code><br>
+      • <b>حساب جديد</b> للمربع اللي «للتنظيم فقط»: اكتبي <b>حساب</b> في الخانة الخامسة: <code>-- وحدة المتابعة | وحدة | 3333 | إدارية | حساب</code> — اسم الدخول = اسم المربع، ونوع الحساب من النوع (وحدة / قسم / مكتب / مركز)، أو اكتبيه: <code>| حساب قسم</code>. اللي له حساب أصلًا ما ينشأ له ثاني.<br>
       • المستوى الموجود بنفس الاسم يُحدَّث مكانه بدل ما يتكرر. <b>ما ينحذف أي مستوى ولا حساب ولا تقرير.</b></div>
     <textarea class="input" id="ol-paste" rows="12" style="font-family:inherit;line-height:1.9;min-height:220px;" placeholder="مساعدة مدير إدارة التعليم النسائي | مساعدة&#10;- مديرة قسم الموارد البشرية | قسم&#10;-- وحدة التوظيف | وحدة">${esc(ui.pasteText || "")}</textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">${pillBtn("معاينة", { action: "ol-paste-preview" })}${pv && pv.plan.length ? pillBtn(`تطبيق (${pv.plan.length} مستوى)`, { variant: "soft", icon: iconLayers(13, GREEN), action: "ol-paste-apply" }) : ""}</div>
     ${pv ? (pv.plan.length ? `<div>
-      <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">المعاينة — ${pv.plan.filter((p) => !p.level && !p.pinOnly).length} جديد، ${pv.plan.filter((p) => p.level).length} موجود يُحدَّث، ${pv.plan.filter((p) => p.entity).length} مربوط بحساب، ${pv.plan.filter((p) => p.pinOnly).length} رقم سري فقط</div>
+      <div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">المعاينة — ${pv.plan.filter((p) => p.create).length ? pv.plan.filter((p) => p.create).length + " حساب ينشأ، " : ""}${pv.plan.filter((p) => !p.level && !p.pinOnly).length} جديد، ${pv.plan.filter((p) => p.level).length} موجود يُحدَّث، ${pv.plan.filter((p) => p.entity).length} مربوط بحساب، ${pv.plan.filter((p) => p.pinOnly).length} رقم سري فقط</div>
       ${pv.plan.map(row).join("")}
       ${pv.untouched.length ? `<div style="font-size:12px;color:#7a4d16;background:#fbf0e1;border-radius:10px;padding:8px 12px;margin-top:8px;line-height:1.9;">مستويات موجودة ما ذُكرت في النص — تبقى كما هي، احذفيها بنفسك لو ما تحتاجينها: ${pv.untouched.map((l) => "«" + esc(l.name) + "»").join("، ")}</div>` : ""}
     </div>` : `<div class="hint bad">النص فاضي.</div>`) : ""}
@@ -8401,7 +8423,7 @@ function handleOrgLevelsAction(action, ds) {
     case "ol-paste-apply": {
       const el = document.getElementById("ol-paste"); if (el) ui.pasteText = el.value;
       const r = olApplyPaste(ui.pasteText || "");
-      if (r) { ui.msg = `تم إدخال الشجرة: ${r.added} مستوى جديد، ${r.updated} مستوى موجود تحدّث${r.pinsSaved ? "، و" + r.pinsSaved + " رقم سري انحفظ" : ""}. تقدرين تعدّلين أو تحذفين أي مستوى عادي.`; ui.pasteOpen = false; ui.pastePreview = null; ui.pasteText = ""; ui.collapsed = {}; }
+      if (r) { ui.msg = `تم إدخال الشجرة: ${r.added} مستوى جديد، ${r.updated} مستوى موجود تحدّث${r.created ? "، و" + r.created + " حساب جديد" : ""}${r.rolesSet ? "، و" + r.rolesSet + " دور" : ""}${r.pinsSaved ? "، و" + r.pinsSaved + " رقم سري انحفظ" : ""}. تقدرين تعدّلين أو تحذفين أي مستوى عادي.`; ui.pasteOpen = false; ui.pastePreview = null; ui.pasteText = ""; ui.collapsed = {}; }
       break;
     }
     case "ol-start-add": ui.form = { mode: "add", name: "", type: "", parentId: ds.parent || "", linkKind: "", linkId: "", loginId: "", password: "", roleId: "" }; ui.formError = ""; ui.confirmDelete = null; break;
@@ -11216,9 +11238,10 @@ function rmAcc(id, title, sub, body, defOpen) {
 try { document.addEventListener("toggle", (e) => { const t = e.target; if (t && t.dataset && t.dataset.acc) { S.ui.acc = S.ui.acc || {}; S.ui.acc[t.dataset.acc] = t.open; } }, true); } catch (e) {}
 /* ===== b474: ربط أدوات القياس والشواهد غير المرتبطة بأعمالها في التقارير الموجودة (معاينة ثم تطبيق — لا يحذف شيئًا) ===== */
 function lnkScore(a, b) { const x = jrNorm(a), y = jrNorm(b); if (!x || !y) return 0; if (x === y) return 1; if (x.length > 3 && y.length > 3 && (x.includes(y) || y.includes(x))) return 0.9; const tk = (t) => new Set(String(t).replace(/[ً-ْ]/g, "").split(/[\s،,\-–—/()]+/).map((w) => jrNorm(w).replace(/^ال/, "")).filter((w) => w.length > 2)); const A = tk(a), B = tk(b); if (!A.size || !B.size) return 0; let n = 0; A.forEach((w) => { if (B.has(w)) n++; }); return n / Math.max(A.size, B.size); }
+const LNK_DRAFT_ST = ["draft", "returned", "needs_completion"]; // b483: الأداة تفحص المسودات بس
 function lnkScan() {
   const rows = [];
-  (S.units || []).filter((u) => u.status === "active").forEach((u) => (ensureUnitReportsLoaded(u.id) || []).forEach((r) => {
+  (S.units || []).filter((u) => u.status === "active").forEach((u) => (ensureUnitReportsLoaded(u.id) || []).filter((r) => LNK_DRAFT_ST.indexOf(r.status || "draft") !== -1).forEach((r) => {
     const sec = r.sections || {}, g = (id) => (sec[id] && sec[id].data) || {};
     const progs = (g("programs").programs || []).filter((x) => (x.name || "").trim()); if (!progs.length) return; const names = progs.map((x) => x.name.trim());
     const best = (it) => { const txt = [it.relatedProgram, it.name, it.description, it.purpose].filter(Boolean).join(" "); let bp = "", bs = 0; names.forEach((n) => { const sc = Math.max(lnkScore(it.relatedProgram || "", n), lnkScore(txt, n) * 0.9); if (sc > bs) { bs = sc; bp = n; } }); return bs >= 0.5 ? { p: bp, s: bs } : { p: "", s: bs }; };
@@ -11227,21 +11250,53 @@ function lnkScan() {
   }));
   return rows;
 }
+/* b486: «نقل تقرير من وحدة لوحدة» في إعدادات الموقع (مديرة النظام) — بدل زر «نقل» في «جميع التقارير» */
+function mvToolHtml() {
+  if (!S.isAdmin) return ""; const st = S.ui.mvT || {}, E = (t) => esc(String(t == null ? "" : t));
+  const units = (S.units || []).filter((u) => u.role !== "admin").slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
+  const from = units.find((u) => u.id === st.from), reps = from ? (ensureUnitReportsLoaded(from.id) || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : [];
+  const rep = reps.find((r) => r.id === st.rep), to = units.find((u) => u.id === st.to);
+  const dt = (r) => { try { return new Date(r.createdAt || Date.now()).toLocaleDateString("ar-SA-u-ca-islamic", { year: "numeric", month: "long", day: "numeric" }); } catch (e) { return ""; } };
+  const rl = (r) => (r.label || reportPeriodType(r) || "تقرير") + " — " + reportStatusMeta(r.status).label + " — " + dt(r);
+  const lab = (t) => `<div style="font-size:12px;font-weight:700;margin-bottom:4px">${t}</div>`;
+  return `<div class="card" style="margin-bottom:12px"><b>نقل تقرير من وحدة لوحدة</b><div class="hint" style="margin:4px 0 10px">ينتقل التقرير بكل محتواه وحالته ومرحلته في الاعتماد، ويختفي من الوحدة القديمة، وينكتب النقل في سجله. ما ينحذف شي.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+      <div>${lab("١. من وحدة")}<select class="input" data-mvt="from"><option value="">اختاري الوحدة</option>${units.map((u) => `<option value="${E(u.id)}"${u.id === st.from ? " selected" : ""}>${E(u.name)}${u.status === "inactive" || u.status === "disabled" ? " (معطّلة)" : ""}</option>`).join("")}</select></div>
+      <div>${lab("٢. التقرير")}<select class="input" data-mvt="rep"${from ? "" : " disabled"}><option value="">${from ? (reps.length ? "اختاري التقرير" : "ما عندها تقارير") : "اختاري الوحدة أول"}</option>${reps.map((r) => `<option value="${E(r.id)}"${r.id === st.rep ? " selected" : ""}>${E(rl(r))}</option>`).join("")}</select></div>
+      <div>${lab("٣. إلى وحدة")}<select class="input" data-mvt="to"${rep ? "" : " disabled"}><option value="">اختاري الوحدة الجديدة</option>${units.filter((u) => u.id !== st.from && u.status !== "inactive" && u.status !== "disabled").map((u) => `<option value="${E(u.id)}"${u.id === st.to ? " selected" : ""}>${E(u.name)}</option>`).join("")}</select></div>
+    </div>
+    ${rep && to ? (st.ask ? `<div style="margin-top:10px;background:#fbf0e1;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.9">تنقلين «${E(rep.label || "تقرير")}» من «${E(from.name)}» إلى «${E(to.name)}»؟<div style="display:flex;gap:8px;margin-top:8px">${pillBtn("تأكيد النقل", { action: "mvt-do" })}${pillBtn("إلغاء", { variant: "ghost", action: "mvt-cancel" })}</div></div>` : `<div style="margin-top:10px">${pillBtn("نقل التقرير", { variant: "soft", action: "mvt-ask" })}</div>`) : ""}
+    ${st.msg ? `<div style="margin-top:8px;color:#2f7a52;font-weight:700">${E(st.msg)}</div>` : ""}</div>`;
+}
 function lnkCardHtml() {
   if (!S.isAdmin) return ""; const st = S.ui.lnk || {}, A = arabicDigits, E = (t) => esc(String(t == null ? "" : t));
-  if (!st.rows) return `<div class="card" style="margin-bottom:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>ربط أدوات القياس والشواهد بأعمالها</b><div class="hint" style="margin:4px 0 0">يفحص التقارير الموجودة ويقترح العمل المناسب لكل أداة أو شاهد مكتوب «عام». تشوفين المقترح وتعدلينه قبل التطبيق، وما ينحذف شي.</div></div>${uiSoftBtn("افحص التقارير", "lnk-scan", {}, true)}</div>${st.msg ? `<div style="margin-top:8px;color:#2f7a52;font-weight:700">${E(st.msg)}</div>` : ""}</div>`;
+  if (!st.rows) return `<div class="card" style="margin-bottom:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>ربط أدوات القياس والشواهد بأعمالها</b><div class="hint" style="margin:4px 0 0">تفحص المسودات بس (والمعادة للتعديل)، وتربط كل أداة أو شاهد بالعمل الأقرب لاسمه على طول. اللي ما لقت له عمل قريب تختارين له من القائمة. المعتمد والمرسل ما يتغير، وما ينحذف شي.</div></div>${uiSoftBtn("افحص واربط", "lnk-scan", {}, true)}</div>${st.msg ? `<div style="margin-top:8px;color:#2f7a52;font-weight:700">${E(st.msg)}</div>` : ""}</div>`;
   const rows = st.rows, sel = st.sel || {}, ch = st.ch || {};
-  if (!rows.length) return `<div class="card" style="margin-bottom:12px"><b>ربط أدوات القياس والشواهد بأعمالها</b><div class="hint" style="margin-top:6px">كل الأدوات والشواهد مرتبطة بأعمالها، أو التقارير ما فيها أعمال. ${st.msg ? E(st.msg) : ""}</div>${uiSoftBtn("إغلاق", "lnk-close")}</div>`;
+  const doneH = (st.done || []).length ? `<details style="margin:6px 0 10px"><summary style="cursor:pointer;color:#2f7a52;font-weight:700">✓ اتربط ${A(st.done.length)} عنصر على طول — عرض</summary><div style="overflow-x:auto;margin-top:6px"><table class="prs-table" style="width:100%;min-width:560px"><thead><tr><th>الوحدة</th><th>التقرير</th><th>النوع</th><th>الاسم</th><th>اتربط بـ</th></tr></thead><tbody>${st.done.map((d) => `<tr><td>${E(d.u)}</td><td>${E(d.rp)}</td><td>${d.kind === "t" ? "أداة قياس" : "شاهد"}</td><td>${E(d.name)}</td><td>${E(d.p)}</td></tr>`).join("")}</tbody></table></div><div class="hint" style="margin-top:4px">تبين تغيرين ربط؟ افتحي التقرير، وغيّريه من «البرنامج المرتبط» داخل الأداة أو الشاهد.</div></details>` : "";
+  if (!rows.length) return `<div class="card" style="margin-bottom:12px"><b>ربط أدوات القياس والشواهد بأعمالها</b>${doneH}<div class="hint" style="margin-top:6px">${(st.done || []).length ? "ما بقى شي بدون ربط في المسودات." : "كل الأدوات والشواهد في المسودات مرتبطة بأعمالها، أو المسودات ما فيها أعمال."}</div>${uiSoftBtn("إغلاق", "lnk-close")}</div>`;
   const nSel = rows.filter((r) => sel[r.k] && (ch[r.k] != null ? ch[r.k] : r.sug)).length;
-  return `<div class="card" style="margin-bottom:12px"><b>ربط أدوات القياس والشواهد بأعمالها</b><div class="hint" style="margin:4px 0 8px">${A(rows.length)} غير مرتبطة · المقترح محدد تلقائيًا إذا الاسم قريب. غيّري العمل من القائمة، أو اختاري «يبقى عام». المعتمد من التقارير يتعدل فيه حقل الربط فقط.</div>
-  <div style="overflow-x:auto"><table class="prs-table" style="width:100%;min-width:720px"><thead><tr><th style="width:34px">✓</th><th>الوحدة</th><th>التقرير</th><th>النوع</th><th>الاسم</th><th>المكتوب حاليًا</th><th>يربط بـ</th></tr></thead><tbody>${rows.map((r) => { const v = ch[r.k] != null ? ch[r.k] : r.sug; return `<tr><td><input type="checkbox" data-lnk-sel="${E(r.k)}" ${sel[r.k] ? "checked" : ""}></td><td>${E(r.unit.name)}</td><td>${E(r.report.label || reportPeriodType(r.report) || "تقرير")}${r.report.status === "approved" ? ' <span class="hint" style="margin:0">(معتمد)</span>' : ""}</td><td>${r.kind === "t" ? "أداة قياس" : "شاهد"}</td><td>${E(r.name)}</td><td>${r.cur ? E(r.cur) : '<span class="hint" style="margin:0">فارغ</span>'}</td><td><select class="input" data-lnk-ch="${E(r.k)}" style="min-width:180px"><option value="">— يبقى عام —</option>${r.names.map((n) => `<option value="${E(n)}"${n === v ? " selected" : ""}>${E(n)}</option>`).join("")}</select>${r.sug && v === r.sug ? `<div style="font-size:11px;color:#2f7a52">مقترح (${A(Math.round(r.sc * 100))}٪ تشابه)</div>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${uiSoftBtn("تطبيق الربط على المحدد (" + A(nSel) + ")", "lnk-apply", {}, true)}${uiSoftBtn("تحديد كل المقترح", "lnk-all")}${uiSoftBtn("إغلاق", "lnk-close")}</div></div>`;
+  return `<div class="card" style="margin-bottom:12px"><b>ربط أدوات القياس والشواهد بأعمالها</b>${doneH}<div class="hint" style="margin:4px 0 8px">باقي ${A(rows.length)} ما لقيت لها عمل قريب. اختاري العمل من القائمة وحددي، أو خليها «يبقى عام».</div>
+  <div style="overflow-x:auto"><table class="prs-table" style="width:100%;min-width:720px"><thead><tr><th style="width:34px">✓</th><th>الوحدة</th><th>التقرير</th><th>النوع</th><th>الاسم</th><th>المكتوب حاليًا</th><th>يربط بـ</th></tr></thead><tbody>${rows.map((r) => { const v = ch[r.k] != null ? ch[r.k] : r.sug; return `<tr><td><input type="checkbox" data-lnk-sel="${E(r.k)}" ${sel[r.k] ? "checked" : ""}></td><td>${E(r.unit.name)}</td><td>${E(r.report.label || reportPeriodType(r.report) || "تقرير")}</td><td>${r.kind === "t" ? "أداة قياس" : "شاهد"}</td><td>${E(r.name)}</td><td>${r.cur ? E(r.cur) : '<span class="hint" style="margin:0">فارغ</span>'}</td><td><select class="input" data-lnk-ch="${E(r.k)}" style="min-width:180px"><option value="">— يبقى عام —</option>${r.names.map((n) => `<option value="${E(n)}"${n === v ? " selected" : ""}>${E(n)}</option>`).join("")}</select>${r.sug && v === r.sug ? `<div style="font-size:11px;color:#2f7a52">مقترح (${A(Math.round(r.sc * 100))}٪ تشابه)</div>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${uiSoftBtn("ربط المحدد (" + A(nSel) + ")", "lnk-apply", {}, true)}${uiSoftBtn("إغلاق", "lnk-close")}</div></div>`;
 }
 function lnkApply() {
-  const st = S.ui.lnk || {}, rows = st.rows || [], sel = st.sel || {}, ch = st.ch || {}; const by = new Map(); let n = 0;
-  rows.forEach((r) => { if (!sel[r.k]) return; const v = ch[r.k] != null ? ch[r.k] : r.sug; if (!v) return; if (!by.has(r.unit.id)) by.set(r.unit.id, []); by.get(r.unit.id).push({ r, v }); });
-  by.forEach((jobs, uidv) => { const list = (ensureUnitReportsLoaded(uidv) || []).map((x) => x); const touched = new Map(); jobs.forEach(({ r, v }) => { const rep0 = list.find((x) => x.id === r.report.id); if (!rep0) return; const sec = rep0.sections || {}; if (r.kind === "t") { const arr = (sec.tools && sec.tools.data && sec.tools.data.tools) || []; const t = arr[r.idx]; if (!t) return; t.relatedProgram = v; if (t.linkKind === "work" && Array.isArray(t.linkIds)) { const pp = ((sec.programs && sec.programs.data && sec.programs.data.programs) || []).find((x) => String(x.name || "").trim() === v); if (pp) { const id = pp.id || ("n:" + v); t.linkIds = [id]; } } n++; } else { const arr = (sec.evidence && sec.evidence.data && sec.evidence.data.evidenceItems) || []; const it = arr[r.idx]; if (!it) return; it.relatedProgram = v; n++; } rep0.updatedAt = Date.now(); touched.set(rep0.id, rep0); }); S.reports = S.reports || {}; S.reports[uidv] = list; try { dataStore.saveReports(uidv, list); } catch (e) { console.warn(e); } touched.forEach((rp) => { try { pushReportToDb(uidv, rp); } catch (e) { console.warn(e); } }); });  /* b481: كان يحفظ على الجهاز بس — الحين يرسل للقاعدة */
-  S.ui.lnk = { msg: "✓ رُبط " + arabicDigits(n) + " عنصر بأعماله" };
+  const st = S.ui.lnk || {}, rows = st.rows || [], sel = st.sel || {}, ch = st.ch || {}; const jobs = [];
+  rows.forEach((r) => { if (!sel[r.k]) return; const v = ch[r.k] != null ? ch[r.k] : r.sug; if (!v) return; jobs.push({ r, v }); });
+  const n = lnkWrite(jobs), doneK = {}; jobs.forEach((j) => { doneK[j.r.k] = 1; });
+  S.ui.lnk = { rows: rows.filter((r) => !doneK[r.k]), sel: {}, ch: {}, done: (st.done || []).concat(jobs.map(lnkDoneRow)), msg: "✓ رُبط " + arabicDigits(n) + " عنصر بأعماله" };
+}
+function lnkDoneRow(j) { return { u: j.r.unit.name, rp: j.r.report.label || reportPeriodType(j.r.report) || "تقرير", kind: j.r.kind, name: j.r.name, p: j.v }; }
+// b483: «افحص واربط» — يربط المقترح على طول، ويبقي اللي ما له مقترح للاختيار اليدوي
+function lnkScanAndLink() {
+  const rows = lnkScan(), jobs = rows.filter((r) => r.sug).map((r) => ({ r, v: r.sug }));
+  const n = jobs.length ? lnkWrite(jobs) : 0;
+  S.ui.lnk = { rows: rows.filter((r) => !r.sug), sel: {}, ch: {}, done: jobs.map(lnkDoneRow), msg: n ? "✓ رُبط " + arabicDigits(n) + " عنصر" : "" };
+}
+function lnkWrite(jobs0) {
+  const by = new Map(); let n = 0;
+  jobs0.forEach((j) => { if (!by.has(j.r.unit.id)) by.set(j.r.unit.id, []); by.get(j.r.unit.id).push(j); });
+  by.forEach((jobs, uidv) => { const list = (ensureUnitReportsLoaded(uidv) || []).map((x) => x); const touched = new Map(); jobs.forEach(({ r, v }) => { const rep0 = list.find((x) => x.id === r.report.id); if (!rep0 || LNK_DRAFT_ST.indexOf(rep0.status || "draft") === -1) return; const sec = rep0.sections || {}; if (r.kind === "t") { const arr = (sec.tools && sec.tools.data && sec.tools.data.tools) || []; const t = arr[r.idx]; if (!t) return; t.relatedProgram = v; { const pp = ((sec.programs && sec.programs.data && sec.programs.data.programs) || []).find((x) => String(x.name || "").trim() === v); if (pp) { t.linkKind = "work"; t.linkIds = [pp.id || ("n:" + v)]; } } n++; } else { const arr = (sec.evidence && sec.evidence.data && sec.evidence.data.evidenceItems) || []; const it = arr[r.idx]; if (!it) return; it.relatedProgram = v; n++; } rep0.updatedAt = Date.now(); touched.set(rep0.id, rep0); }); S.reports = S.reports || {}; S.reports[uidv] = list; try { dataStore.saveReports(uidv, list); } catch (e) { console.warn(e); } touched.forEach((rp) => { try { pushReportToDb(uidv, rp); } catch (e) { console.warn(e); } }); });  /* b481: كان يحفظ على الجهاز بس — الحين يرسل للقاعدة */
+  return n;
 }
 function rmGenHtml(st) {
   const d = st.draft, isUnit = st.sel === "unit", g = (h) => `<div class="rm-grid">${h}</div>`;
@@ -11260,7 +11315,7 @@ function rmGenHtml(st) {
     rmAcc("gen-charts", "الرسوم", "عدد الأسماء والرسم الصغير", g(charts), false) +
     rmAcc("gen-pages", "الصفحات", "الفصول في كل صفحة والترقيم", g(pages), false) +
     (stats ? rmAcc("gen-stats", "صفحة الإحصائيات الأخيرة", "بطاقات تختارينها في آخر التقرير", stats, false) : "") +
-    rmAcc("gen-data", "الفترات والبيانات", "خيارات الفترة، دمج المؤشرات، ربط الأدوات والشواهد", lnkCardHtml() + rptSiteOptsHtml("gen"), !!(S.ui.lnk && S.ui.lnk.rows)) +
+    rmAcc("gen-data", "الفترات والبيانات", "خيارات الفترة، دمج المؤشرات، ربط الأدوات والشواهد، نقل التقارير", lnkCardHtml() + mvToolHtml() + rptSiteOptsHtml("gen"), !!(S.ui.lnk && S.ui.lnk.rows)) +
     rmAcc("gen-lock", "التثبيت ونسخ التنسيق", "تثبيت شكل المعتمدة ونسخ الإعدادات", rptFreezeHtml() + `<div style="margin-top:12px">${rpxPresetsHtml()}</div>`, false);
 }
 function rmRealReports() {
@@ -14414,19 +14469,14 @@ function renderAllReports() {
   const rows = [];
   scopeUnits.forEach((u) => {
     const dept = unitDeptView(u);
-    reportsVisibleForMe(u, ensureUnitReportsLoaded(u.id)).forEach((r) => rows.push({ unit: u, dept, report: r }));
+    reportsVisibleForMe(u, ensureUnitReportsLoaded(u.id)).forEach((r) => { if (r.status === "draft" && !(S.isExecutive && ((S.siteSettings || {}).theme || {}).showDraftsExec)) return; rows.push({ unit: u, dept, report: r }); }); // b486: المسودات لصاحبتها بس
   });
   rows.sort((a, b) => b.report.createdAt - a.report.createdAt);
 
   const canSeeMultipleEntities = S.isAdmin || S.isExecutive || S.isDepartmentUser || S.isOfficeUser;
-  const tabs = [
-    { id: "all", label: "الكل" },
-    { id: "completed", label: "مكتمل" },
-    { id: "custom_pending", label: "قيد المراجعة" },
-    { id: "returned", label: "إعادة للتعديل" },
-  ];
+  const tabs = [{ id: "all", label: "الكل" }]; // b486: حُذفت الأزرار القديمة (مكتمل / قيد المراجعة / إعادة للتعديل)
 
-  let filtered = filter === "all" ? rows : rows.filter((x) => x.report.status === filter);
+  let filtered = rows;
   if (deptFilter) filtered = filtered.filter((x) => x.dept && x.dept.id === deptFilter);
   if (unitFilter) filtered = filtered.filter((x) => x.unit.id === unitFilter);
   if (dateFrom) filtered = filtered.filter((x) => x.report.createdAt >= new Date(dateFrom).getTime());
@@ -14444,7 +14494,7 @@ function renderAllReports() {
       <td>${badgeHtml(meta.label, meta.color, meta.bg)}</td>
       <td>${progress.percent}٪</td>
       <td>${esc(dateStr)}</td>
-      <td><button class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="view-report-pdf" data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}">${iconDocument(13, ROSE)} عرض PDF</button>${S.isAdmin ? ` <button class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="mv-open" data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}">نقل</button>` : ""}</td>
+      <td><button class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="view-report-pdf" data-unit-id="${esc(unit.id)}" data-report-id="${esc(report.id)}">${iconDocument(13, ROSE)} عرض PDF</button></td>
     </tr>`;
   }).join("");
 
@@ -14825,6 +14875,67 @@ function structSimpleCopyHtml(type, e, key) {
     ${from ? `<div style="font-size:11.5px;color:${SUBTLE};margin-top:8px;">سيُنسخ: الدور الأساسي${from.baseRoleId ? "" : " (بلا دور)"}. لا تُنسخ أسماء الأشخاص، ولا يُحذف شيء من هذه الجهة. إن كان لها دور حاليًا فسيُستبدل.</div>` : ""}
   </div>`;
 }
+/* b485: إدخال أشخاص من نص — «الجهة: الاسم | الدور | الرقم» أو سطر «الجهة:» وتحته الأسماء */
+function ppOwnerByName(n) {
+  const x = olNorm(n); if (!x) return null;
+  const e = olEntityByName(x) || olEntityByName(olStripTitle(x));
+  if (e) return { kind: e.linkKind === "dept" ? "department" : e.linkKind, id: e.id, name: e.name };
+  const lv = olActive().find((l) => olNorm(l.name) === x && l.linkKind && l.linkId);
+  if (lv) { const en = treeEntity(lv.linkKind, lv.linkId); return { kind: lv.linkKind === "dept" ? "department" : lv.linkKind, id: lv.linkId, name: en ? en.name : lv.name }; }
+  return null;
+}
+function ppPlan(text) {
+  const rows = []; let cur = null, curRaw = "";
+  String(text || "").split(/\r?\n/).forEach((raw) => {
+    let ln = String(raw).trim(); if (!ln) return;
+    let ownerTxt = "", body = ln;
+    const ci = ln.indexOf(":"); const bi = ln.indexOf("|");
+    if (ci !== -1 && (bi === -1 || ci < bi)) { ownerTxt = ln.slice(0, ci).trim(); body = ln.slice(ci + 1).trim(); if (!body) { cur = ppOwnerByName(ownerTxt); curRaw = ownerTxt; if (!cur) rows.push({ header: true, ownerTxt, warn: `ما لقيت جهة باسم «${ownerTxt}» — الأسماء اللي تحتها ما تنضاف` }); return; } }
+    const owner = ownerTxt ? ppOwnerByName(ownerTxt) : cur; const oTxt = ownerTxt || curRaw;
+    const parts = body.split("|").map((x) => String(x || "").trim());
+    const name = olNorm(parts[0]), roleTxt = olNorm(parts[1] || ""), pin = parts[2] || "";
+    if (!name) return;
+    const r = { name, roleTxt, pin, owner, ownerTxt: oTxt, warn: "", ok: true };
+    if (!owner) { r.ok = false; r.warn = oTxt ? `ما لقيت جهة باسم «${oTxt}»` : "ما كتبتِ الجهة — اكتبيها قبل «:»"; }
+    r.role = roleTxt ? olRoleByName(roleTxt) : null;
+    if (r.ok && !roleTxt) { r.ok = false; r.warn = "اكتبي الدور بعد «|»"; }
+    else if (r.ok && !r.role) { r.ok = false; r.warn = `ما لقيت دورًا باسم «${roleTxt}»`; }
+    if (r.ok && pin && /[^0-9A-Za-z]/.test(pin)) { r.ok = false; r.warn = "الرقم السري أرقام أو أحرف إنجليزية بس"; }
+    if (r.ok) { r.existing = personsList().find((p) => p.ownerId === owner.id && (p.ownerKind || "unit") === owner.kind && olNorm(p.name) === name) || null; }
+    rows.push(r);
+  });
+  const seen = {}; rows.forEach((r) => { if (!r.ok || r.header) return; const k = r.owner.id + "|" + r.name; if (seen[k]) { r.ok = false; r.warn = "مكرر في النص"; } seen[k] = 1; });
+  return rows;
+}
+function ppApply(rows) {
+  let add = 0, upd = 0; let list = personsList().slice();
+  rows.forEach((r, i) => {
+    if (r.header || !r.ok) return;
+    if (r.existing) { list = list.map((p) => p.id === r.existing.id ? { ...p, roleId: r.role.id, ...(r.pin ? { pin: r.pin } : {}) } : p); upd++; }
+    else { list.push({ id: uid("person"), name: r.name, ownerKind: r.owner.kind, ownerId: r.owner.id, roleId: r.role.id, pin: r.pin || "", permsOverride: {}, status: "active", createdAt: Date.now() + i }); add++; }
+  });
+  S.persons = list; dataStore.savePersons(S.persons);
+  return { add, upd };
+}
+function ppPanelHtml() {
+  const st = S.ui.ppImp; if (!st) return "";
+  const rows = st.rows, A = arabicDigits;
+  const okN = rows ? rows.filter((r) => r.ok && !r.header).length : 0;
+  const rowH = (r) => r.header ? `<div style="border-top:1px solid ${BORDER};padding:6px 0;font-size:12.5px;"><b>${esc(r.ownerTxt)}:</b> <span style="color:${DANGER};font-size:11.5px">${esc(r.warn)}</span></div>`
+    : `<div style="border-top:1px solid ${BORDER};padding:6px 0;font-size:12.5px;line-height:1.8;"><b>${esc(r.name)}</b> <span style="color:${SUBTLE}">· ${esc(r.owner ? r.owner.name : r.ownerTxt || "—")}${r.role ? " · " + esc(r.role.name) : ""}${r.pin ? " · رقم سري " + "•".repeat(Math.min(r.pin.length, 8)) : ""}</span><div style="font-size:11.5px;color:${r.ok ? (r.existing ? "#7a4d16" : GREEN) : DANGER}">${r.ok ? (r.existing ? "موجود — يتحدّث دوره" + (r.pin ? " ورقمه" : "") : "جديد — ينضاف") : esc(r.warn)}</div></div>`;
+  return `<div class="card card-lg" style="margin-bottom:14px;display:flex;flex-direction:column;gap:10px;border:1.5px solid ${ROSE}">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div style="font-size:14px;font-weight:800;">إدخال أشخاص من نص</div>${pillBtn("إغلاق", { variant: "ghost", action: "pp-close" })}</div>
+    <div style="font-size:12px;color:#6f5f66;line-height:2;background:${GRAY_BG};border-radius:12px;padding:10px 12px;">
+      • كل سطر شخص: <code>الجهة: الاسم | الدور | الرقم السري</code> — الرقم اختياري.<br>
+      • أو اكتبي الجهة في سطر لحالها وبعدها «:»، والأسماء تحتها:<br><code>وحدة الاختبارات:</code><br><code>نجود الطلحي | إدارية | 1234</code><br><code>نوف | رئيسة الوحدة</code><br>
+      • الجهة باسمها في الهيكل (وحدة / قسم / مكتب)، والدور باسمه في «الأدوار».<br>
+      • الشخص الموجود بنفس الاسم في نفس الجهة يتحدّث دوره (ورقمه إذا كتبتيه) بدل ما يتكرر. <b>ما ينحذف أحد.</b></div>
+    <textarea class="input" id="pp-text" rows="10" style="font-family:inherit;line-height:1.9;min-height:200px;" placeholder="وحدة الاختبارات:&#10;نجود الطلحي | إدارية | 1234&#10;نوف | رئيسة الوحدة">${esc(st.text || "")}</textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">${pillBtn("معاينة", { action: "pp-preview" })}${okN ? pillBtn("تطبيق (" + A(okN) + " شخص)", { variant: "soft", icon: iconLayers(13, GREEN), action: "pp-apply" }) : ""}</div>
+    ${rows ? (rows.length ? `<div><div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">المعاينة — ${A(rows.filter((r) => r.ok && !r.existing && !r.header).length)} جديد، ${A(rows.filter((r) => r.ok && r.existing).length)} يتحدّث، ${A(rows.filter((r) => !r.ok).length)} فيه ملاحظة وما ينطبق</div>${rows.map(rowH).join("")}</div>` : `<div class="hint bad">النص فاضي.</div>`) : ""}
+    ${st.msg ? `<div style="color:#2f7a52;font-weight:700">${esc(st.msg)}</div>` : ""}
+  </div>`;
+}
 function structSimplePeopleViewHtml() {
   const roles = rolesList();
   const filt = S.ui.structPeopleFilter || "all";
@@ -14879,7 +14990,7 @@ function structSimplePeopleViewHtml() {
     </div>`;
   }).join("");
   const selStyle = "width:auto;flex:0 1 190px;font-weight:700;";
-  return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;"><input class="input" id="struct-people-q" value="${esc(S.ui.structPeopleQ || "")}" placeholder="ابحثي باسم الشخص أو الجهة…" autocomplete="off" style="flex:1 1 240px;max-width:420px;" />
+  return `${ppPanelHtml()}<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">${S.ui.ppImp ? "" : pillBtn("إدخال أشخاص من نص", { variant: "soft", icon: iconLayers(13, GREEN), action: "pp-open" })}<input class="input" id="struct-people-q" value="${esc(S.ui.structPeopleQ || "")}" placeholder="ابحثي باسم الشخص أو الجهة…" autocomplete="off" style="flex:1 1 240px;max-width:420px;" />
       <select class="input" data-action="struct-people-status-sel" aria-label="الحالة" style="${selStyle}"><option value="all" ${stF === "all" ? "selected" : ""}>كل الحالات</option><option value="on" ${stF === "on" ? "selected" : ""}>● فعّال</option><option value="off" ${stF === "off" ? "selected" : ""}>○ موقوف</option></select>
       <select class="input" data-action="struct-people-filter-sel" aria-label="الدور" style="${selStyle}"><option value="all" ${filt === "all" ? "selected" : ""}>كل الأدوار</option>${roles.map((r) => `<option value="${esc(r.id)}" ${filt === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="none" ${filt === "none" ? "selected" : ""}>بلا دور ⚠</option></select>
       <span style="font-size:12px;color:${SUBTLE};">${list.length} شخص</span></div>
@@ -15311,22 +15422,23 @@ function bacEntryHtml() {
   const kinds = [...new Set(rows.map((r) => r.kind))];
   const roles = rolesList(), types = levelTypesList();
   const nCh = rows.filter(bacChanged).length, nSel = rows.filter((r) => st.sel[r.key]).length;
-  const td = "padding:5px 6px;vertical-align:middle";
+  const td = "";
   const body = vis.map((r) => {
     const c = bacCur(r), ch = bacChanged(r), k = E(r.key), a = r.acc;
     const dif = (fl) => (((st.d[r.key] || {})[fl]) !== undefined && st.d[r.key][fl] !== r.o[fl]) ? "box-shadow:0 0 0 2px #e0b24a;" : "";
     const typeOpts = (types.includes(c.type) || !c.type ? types : [c.type, ...types]).map((t) => `<option value="${E(t)}"${t === c.type ? " selected" : ""}>${E(t)}</option>`).join("");
     const roleOpts = `<option value="">بلا دور</option>${c.role && c.role.includes(",") ? `<option value="${E(c.role)}" selected>متعدد: ${E(bacRoleName(c.role))}</option>` : ""}${roles.map((ro) => `<option value="${E(ro.id)}"${ro.id === c.role ? " selected" : ""}>${E(ro.name)}${ro.status === "disabled" ? " (معطّل)" : ""}</option>`).join("")}`;
     const none = `<span class="hint" style="margin:0">—</span>`;
-    return `<tr style="border-top:1px solid ${BORDER};${ch ? "background:#fff6db;" : ""}">
-      <td style="${td}"><input type="checkbox" data-bac-sel="${k}" ${st.sel[r.key] ? "checked" : ""}></td>
-      <td style="${td}">${r.level ? `<div style="display:flex;align-items:center;gap:4px;padding-inline-start:${Math.min(r.depth, 6) * 10}px">${r.depth ? `<span style="color:${SUBTLE}">↳</span>` : ""}<input class="input" data-bac-k="${k}" data-bac-f="title" value="${E(c.title)}" style="min-width:150px;${dif("title")}"></div>` : `<b>${E(c.title)}</b><div class="hint" style="margin:0">مو موجودة في الهيكل</div>`}</td>
-      <td style="${td}">${r.level ? `<select class="input" data-bac-k="${k}" data-bac-f="type" style="min-width:100px;${dif("type")}"><option value="">—</option>${typeOpts}</select>` : E(r.kind)}</td>
-      <td style="${td}">${r.level ? `<select class="input" data-bac-k="${k}" data-bac-f="parentId" style="min-width:150px;max-width:220px;${dif("parentId")}">${olParentOptionsHtml(c.parentId, r.level.id)}</select>` : none}</td>
-      <td style="${td}">${a ? `<input class="input" data-bac-k="${k}" data-bac-f="uname" value="${E(c.uname)}" style="min-width:140px;${dif("uname")}">` : `<span class="hint" style="margin:0">للتنظيم فقط</span>`}</td>
-      <td style="${td};white-space:nowrap">${a ? `<input class="input" data-bac-k="${k}" data-bac-f="pin" type="${st.show[r.key] ? "text" : "password"}" value="${E(c.pin)}" autocomplete="off" style="width:90px;${dif("pin")}"> <button type="button" class="pill-btn pill-ghost" data-action="bac-eye" data-k="${k}" style="padding:2px 8px" title="إظهار">👁</button>` : none}</td>
-      <td style="${td}">${a ? `<select class="input" data-bac-k="${k}" data-bac-f="role" style="min-width:130px;${dif("role")}">${roleOpts}</select>` : none}</td>
-      <td style="${td};text-align:center">${a ? `<input type="checkbox" data-bac-k="${k}" data-bac-f="on" ${c.on ? "checked" : ""}>` : none}</td></tr>`;
+    const dep = Math.min(r.depth || 0, 6);
+    return `<tr class="bac-r${ch ? " bac-ch" : ""}${r.level && !dep ? " bac-top" : ""}${a ? "" : " bac-org"}">
+      <td class="bac-c0"><input type="checkbox" data-bac-sel="${k}" ${st.sel[r.key] ? "checked" : ""}></td>
+      <td>${r.level ? `<div class="bac-nm" style="padding-inline-start:${dep * 14}px">${dep ? `<span class="bac-tree">↳</span>` : ""}<input class="bac-in" data-bac-k="${k}" data-bac-f="title" value="${E(c.title)}" style="${dif("title")}"></div>` : `<b>${E(c.title)}</b><div class="hint" style="margin:0">مو موجودة في الهيكل</div>`}</td>
+      <td>${r.level ? `<select class="bac-in" data-bac-k="${k}" data-bac-f="type" style="${dif("type")}"><option value="">—</option>${typeOpts}</select>` : E(r.kind)}</td>
+      <td>${r.level ? `<select class="bac-in" data-bac-k="${k}" data-bac-f="parentId" style="${dif("parentId")}">${olParentOptionsHtml(c.parentId, r.level.id, true)}</select>` : none}</td>
+      ${a ? `<td><input class="bac-in" data-bac-k="${k}" data-bac-f="uname" value="${E(c.uname)}" style="${dif("uname")}"></td>
+      <td><div class="bac-pin"><input class="bac-in" data-bac-k="${k}" data-bac-f="pin" type="${st.show[r.key] ? "text" : "password"}" value="${E(c.pin)}" autocomplete="off" style="${dif("pin")}"><button type="button" class="bac-eye" data-action="bac-eye" data-k="${k}" title="إظهار">👁</button></div></td>
+      <td><select class="bac-in" data-bac-k="${k}" data-bac-f="role" style="${dif("role")}">${roleOpts}</select></td>
+      <td style="text-align:center"><label class="bac-sw"><input type="checkbox" data-bac-k="${k}" data-bac-f="on" ${c.on ? "checked" : ""}><span></span></label></td>` : `<td colspan="4"><span class="bac-orgtag">للتنظيم فقط — بدون حساب دخول</span></td>`}</tr>`;
   }).join("");
   return `<div class="card card-lg" style="margin-bottom:14px;border:1.5px solid ${ROSE}">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
@@ -15341,7 +15453,8 @@ function bacEntryHtml() {
         <select class="input" id="bac-brole" style="max-width:180px"><option value="">بلا دور</option>${roles.map((ro) => `<option value="${E(ro.id)}">${E(ro.name)}</option>`).join("")}</select>${pillBtn("تطبيق الدور", { variant: "soft", action: "bac-bulk", data: { f: "role" } })}
         <select class="input" id="bac-btype" style="max-width:150px">${types.map((t) => `<option value="${E(t)}">${E(t)}</option>`).join("")}</select>${pillBtn("تطبيق النوع", { variant: "soft", action: "bac-bulk", data: { f: "type" } })}
         ${pillBtn("تفعيل", { variant: "ghost", action: "bac-bulk", data: { f: "on", v: "1" } })}${pillBtn("تعطيل", { variant: "ghost", action: "bac-bulk", data: { f: "on", v: "0" } })}</div></div>
-    <div style="overflow-x:auto"><table class="prs-table" style="width:100%;min-width:980px;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:right"><th style="${td}"><input type="checkbox" data-bac-all="1" ${vis.length && vis.every((r) => st.sel[r.key]) ? "checked" : ""}></th><th style="${td}">المسمى في الهيكل</th><th style="${td}">النوع</th><th style="${td}">تحت مين</th><th style="${td}">اسم المستخدم</th><th style="${td}">الرقم السري</th><th style="${td}">الدور</th><th style="${td}">مفعّل</th></tr></thead><tbody>${body || `<tr><td colspan="8" class="hint">ما فيه نتائج.</td></tr>`}</tbody></table></div>
+    <style>.bac-wrap{overflow:auto;max-height:68vh;border:1px solid ${BORDER};border-radius:14px;background:#fff}.bac-tb{width:100%;min-width:940px;border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fixed}.bac-tb thead th{position:sticky;top:0;z-index:2;background:linear-gradient(180deg,#7a2a43,#5e1f33);color:#fff;font-weight:700;padding:10px 8px;text-align:center;font-size:12.5px;white-space:nowrap}.bac-tb td{padding:6px 8px;border-bottom:1px solid #f1e6e9;vertical-align:middle;text-align:center}.bac-tb tr.bac-r:nth-child(even) td{background:#fcf9fa}.bac-tb tr.bac-top td{border-top:2px solid #e7d3d9;background:#f8eef1}.bac-tb tr.bac-ch td{background:#fff6db!important}.bac-in{width:100%;box-sizing:border-box;border:1px solid transparent;background:#f6f1f3;border-radius:9px;padding:7px 9px;font:inherit;font-size:13px;color:inherit;text-align:center;min-height:34px}.bac-in:focus{outline:none;border-color:${ROSE};background:#fff}select.bac-in{text-align-last:center}.bac-nm{display:flex;align-items:center;gap:6px}.bac-nm .bac-in{text-align:right;font-weight:600}.bac-tree{color:#c4a7b1;font-size:13px}.bac-pin{display:flex;gap:4px;align-items:center}.bac-eye{border:0;background:transparent;cursor:pointer;font-size:14px;padding:2px 4px;opacity:.7}.bac-orgtag{display:inline-block;background:#f1ecee;color:#8a7b81;border-radius:999px;padding:4px 14px;font-size:12px}.bac-sw{position:relative;display:inline-block;width:38px;height:22px}.bac-sw input{opacity:0;width:0;height:0}.bac-sw span{position:absolute;inset:0;background:#d9cdd2;border-radius:999px;transition:.2s;cursor:pointer}.bac-sw span:before{content:"";position:absolute;width:16px;height:16px;right:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.bac-sw input:checked+span{background:#2f7a52}.bac-sw input:checked+span:before{transform:translateX(-16px)}</style>
+    <div class="bac-wrap"><table class="bac-tb"><colgroup><col style="width:40px"><col style="width:24%"><col style="width:11%"><col style="width:17%"><col style="width:16%"><col style="width:12%"><col style="width:14%"><col style="width:64px"></colgroup><thead><tr><th><input type="checkbox" data-bac-all="1" ${vis.length && vis.every((r) => st.sel[r.key]) ? "checked" : ""}></th><th>المسمى في الهيكل</th><th>النوع</th><th>تحت مين</th><th>اسم المستخدم</th><th>الرقم السري</th><th>الدور</th><th>مفعّل</th></tr></thead><tbody>${body || `<tr><td colspan="8" class="hint">ما فيه نتائج.</td></tr>`}</tbody></table></div>
     <div class="hint" style="margin-top:8px">الصف الأصفر = تغيّر وما انحفظ. حساب مديرة النظام ما يطلع هنا. تغيير الاسم ما يأثر على التقارير لأن الربط بالرقم الداخلي.</div></div>`;
 }
 function bacSet(key, f, v) { const st = bacSt(); st.d[key] = { ...(st.d[key] || {}), [f]: v }; st.msg = ""; }
@@ -16886,11 +16999,43 @@ function setFieldFromEl(el) {
       if (String(ds.field).indexOf("pv:") === 0) { subitem.pv = subitem.pv || {}; subitem.pv[ds.field.slice(3)] = value; } else subitem[ds.field] = value;
     } else {
       item[ds.field] = value;
+      if (ds.arr === "tools" || ds.arr === "evidenceItems") { if (ds.field === "relatedProgram") delete item.autoLinked; else if (AL_FIELDS.indexOf(ds.field) !== -1) alAuto(ds.arr, item); }
     }
   } else {
     S.sectionDraft[ds.field] = value;
   }
   autoSaveSchedule();
+}
+/* b483: ربط الأداة أو الشاهد بالعمل تلقائيًا وقت الكتابة (من الاسم والوصف)، مع «مربوط بـ… تغييره؟» */
+const AL_FIELDS = ["name", "purpose", "description", "toolType", "evidenceType"];
+function alManual(arr, it) { if (it.autoLinked) return false; if (arr === "tools") { if (it.linkKind && it.linkKind !== "work") return true; if (it.linkKind === "general") return true; if ((it.linkIds || []).length) return true; } return !!String(it.relatedProgram || "").trim(); }
+function alAuto(arr, it) {
+  try {
+    if (!it || it.alOff || alManual(arr, it)) return;
+    const progs = rptProgramList().filter((p) => String(p.name || "").trim()); if (!progs.length) return;
+    const txt = [it.name, it.description, it.purpose].filter(Boolean).join(" "); let bp = null, bs = 0;
+    progs.forEach((p) => { const nm = String(p.name).trim(); const sc = Math.max(lnkScore(it.name || "", nm), lnkScore(txt, nm) * 0.9); if (sc > bs) { bs = sc; bp = p; } });
+    const nm = bp && bs >= 0.5 ? String(bp.name).trim() : "";
+    if (nm === String(it.relatedProgram || "").trim() && (!nm || it.autoLinked)) return;
+    if (nm) { it.relatedProgram = nm; it.autoLinked = true; if (arr === "tools") { it.linkKind = "work"; it.linkIds = [bp.id || ("n:" + nm)]; } }
+    else if (it.autoLinked) { it.relatedProgram = ""; delete it.autoLinked; if (arr === "tools") { it.linkKind = ""; it.linkIds = []; } }
+    alDomSync(arr, it);
+  } catch (e) { console.warn(e); }
+}
+function alNoteHtml(arr, it) {
+  const nm = String(it.relatedProgram || "").trim(); if (!it.autoLinked || !nm) return `<div id="al-note-${esc(it.id)}"></div>`;
+  return `<div id="al-note-${esc(it.id)}">${alNoteInner(arr, it)}</div>`;
+}
+function alNoteInner(arr, it) {
+  const nm = String(it.relatedProgram || "").trim(); if (!it.autoLinked || !nm) return "";
+  return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#eef6f0;border:1px solid #cfe3d5;border-radius:10px;padding:7px 10px;margin:4px 0 8px;font-size:12.5px;"><span style="flex:1;min-width:180px;">🔗 مربوط تلقائيًا بـ «<b>${esc(nm)}</b>» من الاسم. تغييره؟ اختاري من القائمة تحت.</span><button type="button" class="pill-btn pill-ghost" style="padding:3px 10px;font-size:12px;" data-action="al-keep" data-arr="${esc(arr)}" data-id="${esc(it.id)}">✓ صحيح</button><button type="button" class="pill-btn pill-ghost" style="padding:3px 10px;font-size:12px;" data-action="al-clear" data-arr="${esc(arr)}" data-id="${esc(it.id)}">إلغاء الربط</button></div>`;
+}
+function alDomSync(arr, it) {
+  try {
+    const box = document.getElementById("al-note-" + it.id); if (box) box.innerHTML = alNoteInner(arr, it);
+    if (arr === "evidenceItems") { const sl = document.querySelector('select[data-arr="evidenceItems"][data-id="' + it.id + '"][data-field="relatedProgram"]'); if (sl) { const v = String(it.relatedProgram || ""); if (v && !Array.from(sl.options).some((o) => o.value === v)) { const o = document.createElement("option"); o.value = v; o.textContent = v; sl.appendChild(o); } sl.value = v; } }
+    else { const sl = document.querySelector('select[data-tool-link-kind="' + it.id + '"]'); if (sl) sl.value = it.linkKind || ""; S.__alNeedRender = true; }
+  } catch (e) {}
 }
 // حفظ المسودة تلقائيًا بعد توقف الكتابة ثوانٍ قليلة (لا يغيّر حالة «مكتمل»، ولا يعيد رسم الصفحة)
 let __autoSaveTimer = null;
@@ -20713,7 +20858,7 @@ function toolLinkHtml(t) {
   const body = st.kind === "general" ? `<div class="hint">تقييم عام للوحدة، لا يرتبط بعنصر محدد.</div>`
     : st.kind ? (items.length ? tlDropdown(t, st, items) : `<div class="hint" style="margin-top:6px;">${st.kind === "work" ? "لا توجد أعمال محفوظة في هذا التقرير. أدخلي الأعمال في قسم «الأعمال والبرامج» واحفظيه، ثم ارجعي لهذه الأداة." : "لا توجد عناصر مسجّلة من هذا النوع لهذه الوحدة."}</div>`) : "";
   const note = legacy && !st.ids.length ? `<div class="hint" style="color:${SUBTLE};">الارتباط الحالي (نص مكتوب سابقًا): ${esc(legacy)}</div>` : "";
-  return fieldWrap("ربط الأداة (اختياري)", false, `<select class="input" data-tool-link-kind="${esc(t.id)}">${opts}</select>${note}${body}`);
+  return fieldWrap("ربط الأداة (اختياري)", false, `${alNoteHtml("tools", t)}<select class="input" data-tool-link-kind="${esc(t.id)}">${opts}</select>${note}${body}`);
 }
 function rptProgramNames(report) {
   const r = report || (typeof getCurrentReportEntry === "function" ? getCurrentReportEntry() : null);
@@ -21200,7 +21345,7 @@ function rptMeasureHtml(report) {
 }
 function svEvdProgramHtml(item) {
   const names = rptProgramNames();
-  return fieldWrap("البرنامج المرتبط (اختياري)", names.length ? sel("evidenceItems", item.id, "relatedProgram", item.relatedProgram, [...new Set([...names, ...(item.relatedProgram ? [item.relatedProgram] : [])])], "بدون ربط (عام)") : `<div class="hint">أضيفي برامج في «الأعمال والبرامج» لربط الشاهد ببرنامج.</div>`);
+  return fieldWrap("البرنامج المرتبط (اختياري)", names.length ? alNoteHtml("evidenceItems", item) + sel("evidenceItems", item.id, "relatedProgram", item.relatedProgram, [...new Set([...names, ...(item.relatedProgram ? [item.relatedProgram] : [])])], "بدون ربط (عام)") : `<div class="hint">أضيفي برامج في «الأعمال والبرامج» لربط الشاهد ببرنامج.</div>`);
 }
 function rptProgramCardsHtml(report) {
   const progs = (report.sections?.programs?.data?.programs || []).filter((p) => (p.name || "").trim());
@@ -22579,7 +22724,7 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.stFile && el.files && el.files[0]) { stReadFile(el.dataset.stFile, el.files[0]); el.value = ""; return; }
     if (el.dataset && el.dataset.paFile && el.files && el.files[0]) { paRun(el.dataset.paFile, "file", el.files[0]); el.value = ""; return; }
     if (el.dataset && el.dataset.paIdcol) { const st = paState(el.dataset.paIdcol); if (st.pend) { st.pend.idCol = +el.value; st.msg = null; render(); } return; }
-    if (el.dataset && el.dataset.toolLinkKind) { const t = findById(getItemList("tools"), el.dataset.toolLinkKind); if (t) { toolLinkSetKind(t, el.value); render(); } return; }
+    if (el.dataset && el.dataset.toolLinkKind) { const t = findById(getItemList("tools"), el.dataset.toolLinkKind); if (t) { delete t.autoLinked; toolLinkSetKind(t, el.value); render(); } return; }
     if (el.dataset && el.dataset.svFile && el.files && el.files[0]) { svRunRead(el.dataset.svFile, "file", el.files[0]); el.value = ""; return; }
     if (el.dataset && el.dataset.svMain) { const t = svFindTool(el.dataset.svMain); if (t) { t.mainSource = el.value; autoSaveSchedule(); render(); } return; }
     if (el.dataset && el.dataset.svFilltool) { S.ui.svFillTool = el.value; render(); return; }
@@ -22666,6 +22811,7 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.cb) { const st = cbState(); st[el.dataset.cb] = el.value; if (el.dataset.cb === "sid") st.fields = null; if (el.dataset.cb !== "name") render(); return; }
     if (el.dataset && el.dataset.pwLink && el.value) { const p = pwProg(el.dataset.pwLink), cur = getCurrentReportEntry(); if (p && cur) { const old = (cur.sections || {}).tools || {}, arr = ((old.data || {}).tools || []).map((t) => t.id === el.value ? { ...t, relatedProgram: String(p.name || "").trim(), linkKind: "work", linkIds: [p.id] } : t); saveReportEntry(S.currentUnitId, { ...cur, sections: { ...cur.sections, tools: { ...old, data: { ...(old.data || {}), tools: arr }, updatedAt: Date.now() } }, updatedAt: Date.now() }); } render(); return; }
     if (b480Change(el)) return;
+    if (el.dataset && el.dataset.mvt) { const st = S.ui.mvT || (S.ui.mvT = {}); const f = el.dataset.mvt; st[f] = el.value; if (f === "from") { st.rep = ""; st.to = ""; } if (f === "rep") st.to = ""; st.ask = false; st.msg = ""; render(); return; }
     if (el.dataset && el.dataset.lnkSel) { const st = S.ui.lnk || {}; (st.sel = st.sel || {})[el.dataset.lnkSel] = el.checked; render(); return; }
     if (el.dataset && el.dataset.lnkCh) { const st = S.ui.lnk || {}; (st.ch = st.ch || {})[el.dataset.lnkCh] = el.value; (st.sel = st.sel || {})[el.dataset.lnkCh] = !!el.value; render(); return; }
     if (el.dataset && el.dataset.shindUnit) { const f = S.ui.shInd || (S.ui.shInd = { indName: "", units: [], mode: "sum", target: "" }), id = el.dataset.shindUnit; f.units = el.checked ? [...new Set([...f.units, id])] : f.units.filter((x) => x !== id); render(); return; }
@@ -23838,6 +23984,9 @@ function attachClickListener() {
       case "toggle-report-notes": S.ui.showReportNotesId = S.ui.showReportNotesId === ds.id ? null : ds.id; render(); break;
       case "mv-open": if (S.isAdmin) { S.ui.mvRep = { unitId: ds.unitId, reportId: ds.reportId, to: "" }; render(); window.scrollTo(0, 0); } break;
       case "mv-cancel": S.ui.mvRep = null; render(); break;
+      case "mvt-ask": if (S.isAdmin && S.ui.mvT) { S.ui.mvT.ask = true; render(); } break;
+      case "mvt-cancel": if (S.ui.mvT) S.ui.mvT.ask = false; render(); break;
+      case "mvt-do": { const st = S.ui.mvT; if (!S.isAdmin || !st || !st.from || !st.rep || !st.to) break; const tu = (S.units || []).find((u) => u.id === st.to); if (moveReportToUnit(st.from, st.rep, st.to)) S.ui.mvT = { msg: "✓ انتقل التقرير إلى «" + (tu ? tu.name : "") + "»" }; render(); break; }
       case "mv-do": {
         const m = S.ui.mvRep, to = (document.getElementById("mv-target") || {}).value;
         if (!S.isAdmin || !m) break;
@@ -24155,6 +24304,10 @@ function attachClickListener() {
       case "struct-person-add-cancel": S.ui.structPersonAdd = null; S.ui.structPersonError = null; render(); break;
       case "struct-people-filter": S.ui.structPeopleFilter = ds.f; render(); break;
       case "struct-people-status": S.ui.structPeopleStatus = ds.f; render(); break;
+      case "pp-open": S.ui.ppImp = { text: "", rows: null, msg: "" }; render(); break;
+      case "pp-close": S.ui.ppImp = null; render(); break;
+      case "pp-preview": { const st = S.ui.ppImp || (S.ui.ppImp = {}); const el = document.getElementById("pp-text"); st.text = el ? el.value : st.text || ""; st.rows = ppPlan(st.text); st.msg = ""; render(); break; }
+      case "pp-apply": { const st = S.ui.ppImp; if (!st) break; const el = document.getElementById("pp-text"); if (el) st.text = el.value; const rows = ppPlan(st.text); const r = ppApply(rows); S.ui.ppImp = { text: "", rows: null, msg: "✓ انضاف " + arabicDigits(r.add) + " شخص، وتحدّث " + arabicDigits(r.upd) }; render(); break; }
       case "struct-people-add-in": {
         const [k0, ...r0] = String(ds.key).split(":"); const k = k0 === "exec" ? "unit" : k0; const id = r0.join(":");
         let lv = olActive().find((l) => l.linkKind === k && l.linkId === id);
@@ -24297,10 +24450,10 @@ function attachClickListener() {
       case "cb-save": { if (!S.isAdmin) break; const st = cbState(); const m = { ...cuAll() }, id = st.editId || uid("cu"); m[id] = { sid: st.sid, type: st.type, fields: Array.isArray(st.fields) ? st.fields.slice() : [], group: st.group, name: (st.name || "").trim() || ((RPX_NAMES[st.sid] || "") + " — " + ((CU_TYPES.find((t) => t[0] === st.type) || [, "شكل"])[1])) }; cuSaveAll(m); st.editId = id; S.ui.cbMsg = "✓ حُفظ — يطلع في قائمة «" + (RPX_NAMES[st.sid] || "") + "» في تصميم التقارير"; render(); break; }
       case "cb-edit": { const x = cuAll()[ds.id]; if (x) S.ui.cb = { sid: x.sid, type: x.type, fields: (x.fields || []).slice(), group: x.group || "cat", name: x.name || "", editId: ds.id }; S.ui.cbMsg = ""; render(); break; }
       case "cb-del": { if (!S.isAdmin) break; if (!confirm("حذف هذا الشكل من القوائم؟ الأقسام اللي مختارته ترجع لشكلها السابق.")) break; const m = { ...cuAll() }; delete m[ds.id]; cuSaveAll(m); if ((S.ui.cb || {}).editId === ds.id) S.ui.cb.editId = ""; render(); break; }
-      case "lnk-scan": { const rows = lnkScan(), sel = {}; rows.forEach((r) => { if (r.sug) sel[r.k] = true; }); S.ui.lnk = { rows, sel, ch: {} }; S.ui.acc = S.ui.acc || {}; S.ui.acc["gen-data"] = true; render(); break; }
+      case "lnk-scan": { if (!S.isAdmin) break; lnkScanAndLink(); S.ui.acc = S.ui.acc || {}; S.ui.acc["gen-data"] = true; render(); break; }
       case "lnk-all": { const st = S.ui.lnk || {}; (st.rows || []).forEach((r) => { if (r.sug) (st.sel = st.sel || {})[r.k] = true; }); render(); break; }
       case "lnk-close": S.ui.lnk = null; render(); break;
-      case "lnk-apply": { if (!S.isAdmin) break; if (!confirm("تطبيق الربط على العناصر المحددة؟ يتغير حقل «البرنامج المرتبط» فقط، وما ينحذف شي.")) break; lnkApply(); render(); break; }
+      case "lnk-apply": { if (!S.isAdmin) break; lnkApply(); render(); break; }
       case "tpl-swatch": { if (!S.isAdmin) break; rmSetField(ds.key, ds.v); render(); break; }
       case "tpl-shade": { if (!S.isAdmin) break; const v = /^#[0-9a-fA-F]{6}$/.test(ds.v) ? ds.v : "#6b2337"; rmSetField(ds.key, ds.dir === "1" ? mixHex(v, "#ffffff", 0.15) : mixHex(v, "#000000", 0.15)); render(); break; }
       case "inddef-approve": { if (!S.isAdmin) break; const id = ds.id; if (ds.mode === "all") scopeSet("ind", id, []); indPendingClear(id); render(); break; }
@@ -24921,7 +25074,12 @@ function handleReportEditorAction(action, ds) {
     }
     case "tool-link-toggle": {
       const t = findById(getItemList("tools"), ds.id); if (!t) return true;
-      toolLinkToggle(t, ds.v); render(); return true;
+      delete t.autoLinked; toolLinkToggle(t, ds.v); render(); return true;
+    }
+    case "al-keep": case "al-clear": {
+      const it = findById(getItemList(ds.arr), ds.id); if (!it) return true;
+      if (action === "al-clear") { it.relatedProgram = ""; if (ds.arr === "tools") { it.linkKind = ""; it.linkIds = []; } it.alOff = true; }
+      delete it.autoLinked; autoSaveSchedule(); render(); return true;
     }
     case "sv-confirm": case "sv-cancel": return svAction(action, ds);
     case "sb-feature": case "sb-copy": case "sb-create": case "sb-q-add": case "sb-q-del": case "sb-q-up": case "sb-q-down": case "sb-status": case "sb-save": case "sb-refresh": return sbAction(action, ds);
