@@ -3036,6 +3036,7 @@ function renderLogin() {
           ${err ? `<div class="error-box">${esc(err)}</div>` : ""}
           <button type="submit" class="submit-btn" ${busy ? "disabled" : ""}>${iconLogin(17, "#fff")} ${busy ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}</button>
         </form>
+        ${cpwHtml()}
         ${en ? `<button type="button" data-action="entry-clear" style="display:block;margin:14px auto 0;background:none;border:none;color:${SUBTLE};font-size:11.5px;cursor:pointer;text-decoration:underline;font-family:inherit;">${portalEnabled() ? "رجوع" : "الدخول بحساب آخر"}</button>` : ""}
         ${!en && S.ui.portalSkip && portalEnabled() ? `<button type="button" data-action="portal-return" style="display:block;margin:14px auto 0;background:none;border:none;color:${SUBTLE};font-size:11.5px;cursor:pointer;text-decoration:underline;font-family:inherit;">رجوع لبوابة الدخول</button>` : ""}
       </div>
@@ -8238,7 +8239,7 @@ function renderOrgLevelsPage() {
     ${olSectionBarHtml()}
     ${ui.section === "roles" ? renderRolesManage() : ui.section === "paths" ? renderApprovalPathsSetup() : ui.section === "people" ? structSimplePeopleViewHtml() : `
     ${ui.msg ? `<div class="card" style="background:${GREEN_BG};color:${GREEN};font-size:12.5px;font-weight:700;margin-bottom:14px;display:flex;justify-content:space-between;gap:10px;align-items:center;"><span>${esc(ui.msg)}</span><button type="button" class="icon-btn" style="background:transparent;" data-action="ol-clear-msg" aria-label="إغلاق">${iconX(13, GREEN)}</button></div>` : ""}
-    ${olTypesBarHtml()}
+    ${bacEntryHtml()}${olTypesBarHtml()}
     <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;">
       <div class="card card-lg" style="flex:999 1 520px;min-width:0;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
@@ -15272,6 +15273,422 @@ function typeRolesCardHtml() {
     <div class="hint" style="margin-bottom:10px;">اختاري الأدوار مرة لكل نوع، وكل حساب من هذا النوع (حتى الجديد) يدخل بها تلقائيًا. ويمكن اختيار أكثر من دور. ولو اخترتي لجهة أدوار مختلفة من «الهيكل» تصير «خاص» لها وحدها.</div>
     ${rows}</div>`;
 }
+/* ===== b480: تعديل جماعي للحسابات (الهيكل) + جدول صلاحيات الأدوار مع معاينة وإدخال من نص + تغيير الرقم السري من صفحة الدخول ===== */
+const B480_PIN_RE = /^[0-9A-Za-z]+$/;
+function b480Norm(x) { return String(x == null ? "" : x).replace(/[«»"'ـًٌٍَُِّْ]/g, "").replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim(); }
+
+/* ---------- ١) جدول الحسابات ---------- */
+function bacSt() { return S.ui.bac || (S.ui.bac = { open: false, d: {}, sel: {}, q: "", f: "", show: {}, msg: "", err: "" }); }
+function bacEntityOf(k, id) { if (k === "dept") return (S.departments || []).find((x) => x.id === id) || null; if (k === "office") return (S.offices || []).find((x) => x.id === id) || null; return (S.units || []).find((x) => x.id === id) || null; }
+function bacAccOfEntity(k, e) {
+  if (!e || e.role === "admin") return null;
+  return { k, id: e.id, uname: e.name || "", pin: e.password || "", role: e.baseRoleId || "", on: e.status !== "disabled" };
+}
+function bacRows() {
+  const out = [];
+  const walk = (pid, depth) => olChildren(pid).forEach((l) => {
+    let acc = null, kind = "للتنظيم فقط", admin = false;
+    if (l.linkKind && l.linkId) { const e = bacEntityOf(l.linkKind, l.linkId); if (e && e.role === "admin") admin = true; acc = bacAccOfEntity(l.linkKind, e); if (acc) kind = olEntityTypeLabel(l.linkKind, l.linkId); }
+    else if (l.loginId) { acc = { k: "lvl", id: l.id, uname: l.loginId, pin: l.password || "", role: l.roleId || "", on: l.status !== "disabled" }; kind = "مسؤولة (دخول خاص)"; }
+    if (!admin) out.push({ key: "lv:" + l.id, level: l, depth, acc, kind, o: { title: l.name || "", type: l.type || "", parentId: l.parentId || "", uname: acc ? acc.uname : "", pin: acc ? acc.pin : "", role: acc ? acc.role : "", on: acc ? acc.on : true } });
+    walk(l.id, depth + 1);
+  });
+  walk("", 0);
+  let un = []; try { un = olUnlinkedEntities(); } catch (e) {}
+  un.forEach((x) => { const e = bacEntityOf(x.linkKind, x.id), acc = bacAccOfEntity(x.linkKind, e); if (!acc) return; out.push({ key: "en:" + x.linkKind + ":" + x.id, level: null, depth: 0, acc, kind: x.kind, o: { title: x.name, type: "", parentId: "", uname: acc.uname, pin: acc.pin, role: acc.role, on: acc.on } }); });
+  return out;
+}
+function bacCur(r) { return { ...r.o, ...((bacSt().d || {})[r.key] || {}) }; }
+function bacChanged(r) { const d = (bacSt().d || {})[r.key]; return !!d && Object.keys(d).some((f) => d[f] !== r.o[f]); }
+function bacRoleName(v) { if (!v) return "بلا دور"; return String(v).split(",").map((id) => ((rolesList().find((r) => r.id === id.trim()) || {}).name || "دور محذوف")).join(" + "); }
+function bacEntryHtml() {
+  if (!canManageUsers()) return "";
+  const st = bacSt();
+  if (!st.open) return `<div class="card" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>تعديل جماعي للحسابات</b><div class="hint" style="margin:4px 0 0">جدول فيه كل الحسابات والمستويات: الاسم، والنوع، وتحت مين، واسم المستخدم، والرقم السري، والدور، والتفعيل — تعدلين كثير مرة وحدة.</div></div>${uiSoftBtn("فتح الجدول", "bac-open", {}, true)}</div>`;
+  const rows = bacRows(), A = arabicDigits, E = (t) => esc(String(t == null ? "" : t));
+  const q = b480Norm(st.q), f = st.f;
+  const vis = rows.filter((r) => { const c = bacCur(r); if (q && !b480Norm(c.title + " " + c.uname).includes(q)) return false; if (f === "_ch") return bacChanged(r); if (f === "_org") return !r.acc; if (f) return r.kind === f; return true; });
+  const kinds = [...new Set(rows.map((r) => r.kind))];
+  const roles = rolesList(), types = levelTypesList();
+  const nCh = rows.filter(bacChanged).length, nSel = rows.filter((r) => st.sel[r.key]).length;
+  const td = "padding:5px 6px;vertical-align:middle";
+  const body = vis.map((r) => {
+    const c = bacCur(r), ch = bacChanged(r), k = E(r.key), a = r.acc;
+    const dif = (fl) => (((st.d[r.key] || {})[fl]) !== undefined && st.d[r.key][fl] !== r.o[fl]) ? "box-shadow:0 0 0 2px #e0b24a;" : "";
+    const typeOpts = (types.includes(c.type) || !c.type ? types : [c.type, ...types]).map((t) => `<option value="${E(t)}"${t === c.type ? " selected" : ""}>${E(t)}</option>`).join("");
+    const roleOpts = `<option value="">بلا دور</option>${c.role && c.role.includes(",") ? `<option value="${E(c.role)}" selected>متعدد: ${E(bacRoleName(c.role))}</option>` : ""}${roles.map((ro) => `<option value="${E(ro.id)}"${ro.id === c.role ? " selected" : ""}>${E(ro.name)}${ro.status === "disabled" ? " (معطّل)" : ""}</option>`).join("")}`;
+    const none = `<span class="hint" style="margin:0">—</span>`;
+    return `<tr style="border-top:1px solid ${BORDER};${ch ? "background:#fff6db;" : ""}">
+      <td style="${td}"><input type="checkbox" data-bac-sel="${k}" ${st.sel[r.key] ? "checked" : ""}></td>
+      <td style="${td}">${r.level ? `<div style="display:flex;align-items:center;gap:4px;padding-inline-start:${Math.min(r.depth, 6) * 10}px">${r.depth ? `<span style="color:${SUBTLE}">↳</span>` : ""}<input class="input" data-bac-k="${k}" data-bac-f="title" value="${E(c.title)}" style="min-width:150px;${dif("title")}"></div>` : `<b>${E(c.title)}</b><div class="hint" style="margin:0">مو موجودة في الهيكل</div>`}</td>
+      <td style="${td}">${r.level ? `<select class="input" data-bac-k="${k}" data-bac-f="type" style="min-width:100px;${dif("type")}"><option value="">—</option>${typeOpts}</select>` : E(r.kind)}</td>
+      <td style="${td}">${r.level ? `<select class="input" data-bac-k="${k}" data-bac-f="parentId" style="min-width:150px;max-width:220px;${dif("parentId")}">${olParentOptionsHtml(c.parentId, r.level.id)}</select>` : none}</td>
+      <td style="${td}">${a ? `<input class="input" data-bac-k="${k}" data-bac-f="uname" value="${E(c.uname)}" style="min-width:140px;${dif("uname")}">` : `<span class="hint" style="margin:0">للتنظيم فقط</span>`}</td>
+      <td style="${td};white-space:nowrap">${a ? `<input class="input" data-bac-k="${k}" data-bac-f="pin" type="${st.show[r.key] ? "text" : "password"}" value="${E(c.pin)}" autocomplete="off" style="width:90px;${dif("pin")}"> <button type="button" class="pill-btn pill-ghost" data-action="bac-eye" data-k="${k}" style="padding:2px 8px" title="إظهار">👁</button>` : none}</td>
+      <td style="${td}">${a ? `<select class="input" data-bac-k="${k}" data-bac-f="role" style="min-width:130px;${dif("role")}">${roleOpts}</select>` : none}</td>
+      <td style="${td};text-align:center">${a ? `<input type="checkbox" data-bac-k="${k}" data-bac-f="on" ${c.on ? "checked" : ""}>` : none}</td></tr>`;
+  }).join("");
+  return `<div class="card card-lg" style="margin-bottom:14px;border:1.5px solid ${ROSE}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div><div style="font-size:15px;font-weight:800">تعديل جماعي للحسابات</div><div class="hint" style="margin:3px 0 0">البيانات الحالية معبّاة. اللي ما تلمسينه يبقى مثل ما هو، و«حفظ الكل» يحفظ المتغير بس. ما فيه حذف هنا.</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${pillBtn("تراجع", { variant: "ghost", action: "bac-undo" })}${pillBtn("حفظ الكل (" + A(nCh) + ")", { action: "bac-save" })}${pillBtn("إغلاق", { variant: "ghost", action: "bac-close" })}</div></div>
+    ${st.err ? `<div class="error-box" style="margin-bottom:8px;white-space:pre-line">${E(st.err)}</div>` : ""}${st.msg ? `<div style="color:#2f7a52;font-weight:700;margin-bottom:8px">${E(st.msg)}</div>` : ""}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><input class="input" data-bac-q="1" placeholder="بحث بالاسم…" value="${E(st.q)}" style="flex:1;min-width:150px"><select class="input" data-bac-filter="1" style="max-width:200px"><option value="">الكل (${A(rows.length)})</option><option value="_ch"${f === "_ch" ? " selected" : ""}>المتغيّر بس (${A(nCh)})</option>${kinds.map((x) => `<option value="${E(x)}"${f === x ? " selected" : ""}>${E(x)}</option>`).join("")}</select></div>
+    <div style="background:${GRAY_BG};border-radius:12px;padding:10px 12px;margin-bottom:8px">
+      <div style="font-weight:800;font-size:12.5px;margin-bottom:6px">تعبئة للمحدد (${A(nSel)}) — حددي الصفوف من المربع أول كل صف</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input class="input" id="bac-bpin" placeholder="رقم سري موحد" style="width:130px" autocomplete="off">${pillBtn("تطبيق الرقم", { variant: "soft", action: "bac-bulk", data: { f: "pin" } })}
+        <select class="input" id="bac-brole" style="max-width:180px"><option value="">بلا دور</option>${roles.map((ro) => `<option value="${E(ro.id)}">${E(ro.name)}</option>`).join("")}</select>${pillBtn("تطبيق الدور", { variant: "soft", action: "bac-bulk", data: { f: "role" } })}
+        <select class="input" id="bac-btype" style="max-width:150px">${types.map((t) => `<option value="${E(t)}">${E(t)}</option>`).join("")}</select>${pillBtn("تطبيق النوع", { variant: "soft", action: "bac-bulk", data: { f: "type" } })}
+        ${pillBtn("تفعيل", { variant: "ghost", action: "bac-bulk", data: { f: "on", v: "1" } })}${pillBtn("تعطيل", { variant: "ghost", action: "bac-bulk", data: { f: "on", v: "0" } })}</div></div>
+    <div style="overflow-x:auto"><table class="prs-table" style="width:100%;min-width:980px;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:right"><th style="${td}"><input type="checkbox" data-bac-all="1" ${vis.length && vis.every((r) => st.sel[r.key]) ? "checked" : ""}></th><th style="${td}">المسمى في الهيكل</th><th style="${td}">النوع</th><th style="${td}">تحت مين</th><th style="${td}">اسم المستخدم</th><th style="${td}">الرقم السري</th><th style="${td}">الدور</th><th style="${td}">مفعّل</th></tr></thead><tbody>${body || `<tr><td colspan="8" class="hint">ما فيه نتائج.</td></tr>`}</tbody></table></div>
+    <div class="hint" style="margin-top:8px">الصف الأصفر = تغيّر وما انحفظ. حساب مديرة النظام ما يطلع هنا. تغيير الاسم ما يأثر على التقارير لأن الربط بالرقم الداخلي.</div></div>`;
+}
+function bacSet(key, f, v) { const st = bacSt(); st.d[key] = { ...(st.d[key] || {}), [f]: v }; st.msg = ""; }
+function bacSave() {
+  const st = bacSt(); const rows = bacRows(); const ch = rows.filter(bacChanged); st.err = ""; st.msg = "";
+  if (!ch.length) { st.msg = "ما فيه تغيير."; return; }
+  const errs = [];
+  // أسماء الدخول: الجهات (وحدة/قسم/مكتب) بينها، ومستويات الدخول الخاص بينها
+  const entNames = new Map(), lvlNames = new Map();
+  const addN = (m, n, who) => { const k = String(n || "").trim(); if (!k) return; m.set(k, [...(m.get(k) || []), who]); };
+  (S.units || []).filter((u) => u.role === "admin").forEach((u) => addN(entNames, u.name, "مديرة النظام"));
+  const seenEnt = new Set();
+  rows.forEach((r) => { if (!r.acc) return; const c = bacCur(r); if (r.acc.k === "lvl") addN(lvlNames, c.uname, c.title); else { seenEnt.add(r.acc.k + ":" + r.acc.id); addN(entNames, c.uname, c.title); } });
+  [["unit", S.units || []], ["dept", S.departments || []], ["office", S.offices || []]].forEach(([k, arr]) => arr.forEach((e) => { if (e.role === "admin" || seenEnt.has(k + ":" + e.id)) return; addN(entNames, e.name, e.name); }));
+  ch.forEach((r) => {
+    const c = bacCur(r), nm = c.title || c.uname;
+    if (r.level && !String(c.title || "").trim()) errs.push("«" + (r.o.title || "مستوى") + "»: المسمى فاضي");
+    if (r.acc) {
+      const u = String(c.uname || "").trim();
+      if (!u) errs.push("«" + nm + "»: اسم المستخدم فاضي");
+      else if (((r.acc.k === "lvl" ? lvlNames : entNames).get(u) || []).length > 1) errs.push("«" + nm + "»: اسم المستخدم «" + u + "» مكرر — لازم يكون مختلف لأنه اسم الدخول");
+      if (c.pin !== r.o.pin) { if (!c.pin && r.o.pin) errs.push("«" + nm + "»: الرقم السري فاضي"); else if (c.pin && !B480_PIN_RE.test(c.pin)) errs.push("«" + nm + "»: الرقم السري أرقام أو أحرف إنجليزية بس"); }
+    }
+  });
+  // «تحت مين»: ما يصير مستوى تحت نفسه أو تحت اللي تحته
+  const par = new Map(currentOrgLevels().filter((l) => l.status !== "deleted").map((l) => [l.id, l.parentId || ""]));
+  ch.forEach((r) => { if (r.level) par.set(r.level.id, bacCur(r).parentId || ""); });
+  ch.forEach((r) => { if (!r.level) return; let cur = par.get(r.level.id), n = 0; while (cur && n++ < 500) { if (cur === r.level.id) { errs.push("«" + bacCur(r).title + "»: ما يصير يكون تحت نفسه أو تحت مستوى تابع له"); break; } cur = par.get(cur); } });
+  if (errs.length) { st.err = "ما انحفظ شي — صححي:\n• " + errs.join("\n• "); return; }
+  let lv = currentOrgLevels().slice(), lvCh = false; const moved = [];
+  const ents = { unit: (S.units || []).slice(), dept: (S.departments || []).slice(), office: (S.offices || []).slice() }, entCh = {};
+  ch.forEach((r) => {
+    const c = bacCur(r);
+    if (r.level) {
+      const pt = {};
+      if (c.title !== r.o.title) pt.name = String(c.title).trim();
+      if (c.type !== r.o.type) pt.type = c.type;
+      if (c.parentId !== r.o.parentId) { pt.parentId = c.parentId || ""; pt.order = lv.filter((x) => x.status !== "deleted" && (x.parentId || "") === (c.parentId || "")).length; moved.push(r.level.id); }
+      if (r.acc && r.acc.k === "lvl") { if (c.uname !== r.o.uname) pt.loginId = String(c.uname).trim(); if (c.pin !== r.o.pin) pt.password = c.pin; if (c.role !== r.o.role) pt.roleId = c.role; if (c.on !== r.o.on) pt.status = c.on ? "active" : "disabled"; }
+      if (Object.keys(pt).length) { lv = lv.map((x) => x.id === r.level.id ? { ...x, ...pt } : x); lvCh = true; }
+    }
+    if (r.acc && r.acc.k !== "lvl") {
+      const pt = {};
+      if (c.uname !== r.o.uname) pt.name = String(c.uname).trim();
+      if (c.pin !== r.o.pin) pt.password = c.pin;
+      if (c.role !== r.o.role) pt.baseRoleId = c.role;
+      if (c.on !== r.o.on) pt.status = c.on ? "active" : "disabled";
+      if (Object.keys(pt).length) { ents[r.acc.k] = ents[r.acc.k].map((x) => x.id === r.acc.id ? { ...x, ...pt } : x); entCh[r.acc.k] = true; }
+    }
+  });
+  if (entCh.unit) { S.units = ents.unit; dataStore.saveUnits(S.units); }
+  if (entCh.dept) { S.departments = ents.dept; dataStore.saveDepartments(S.departments); }
+  if (entCh.office) { S.offices = ents.office; dataStore.saveOffices(S.offices); }
+  if (lvCh) { saveOrgLevels(lv); moved.forEach((id) => { try { olSyncSubtree(id); } catch (e) { console.warn(e); } }); }
+  st.d = {}; st.sel = {}; st.msg = "✓ انحفظ " + arabicDigits(ch.length) + " صف في القاعدة، وتحدّث الهيكل.";
+}
+
+/* ---------- ٢) جدول صلاحيات الأدوار ---------- */
+function rmxSt() { return S.ui.rmx || (S.ui.rmx = { open: false, d: {}, pv: "", stage: false, level: false, imp: null, exp: "", msg: "" }); }
+function rmxBtnLabel(b) { return String(b.label || "").replace(/^زر «(.*)»$/, "$1"); }
+function rmxItems() {
+  const groups = [], sens = [];
+  const gname = (g) => PAGE_GROUP_LABELS[g] || (g === "standalone" ? "صفحات أخرى" : g);
+  const pages = SIDEBAR_PAGES.filter((p) => MERGED_DASHBOARD_IDS.indexOf(p.id) === -1 && p.id !== "unit-notifications" && p.id !== "custom-path-inbox");
+  const lc = {}; pages.forEach((p) => { lc[p.label] = (lc[p.label] || 0) + 1; });
+  pages.forEach((p) => {
+    const it = { id: p.id, kind: "page", label: lc[p.label] > 1 ? p.label + " (" + gname(p.group) + ")" : p.label };
+    if (SENSITIVE_PAGE_IDS.includes(p.id)) { sens.push(it); return; }
+    const nm = "الصفحات — " + gname(p.group); let g = groups.find((x) => x.name === nm); if (!g) { g = { name: nm, items: [] }; groups.push(g); } g.items.push(it);
+  });
+  if (sens.length) groups.push({ name: "صفحات حساسة (للمسؤولات فقط)", items: sens });
+  const AUTO = ["ap-advance", "ap-return"];
+  const pick = BUTTON_CATALOG.filter((b) => !AUTO.includes(b.id) && b.id !== "chip:" + MINE_TAB_ID); // b480: أزرار الكتابة/العرض تنعلّم هنا لمن ما عندها «إنشاء تقرير» (عندها تطلع تلقائيًا ⚙)
+  const bg = {}; pick.forEach((b) => { const nm = b.id.indexOf("chip:") === 0 ? "أزرار قائمة التقارير (الفلاتر)" : "أزرار — " + b.g; (bg[nm] = bg[nm] || []).push({ id: b.id, kind: "btn", label: rmxBtnLabel(b) }); });
+  Object.keys(bg).forEach((k) => groups.push({ name: k, items: bg[k] }));
+  const chips = pick.filter((b) => b.id.indexOf("chip:") === 0);
+  groups.push({ name: "ينبّه بعدد التقارير (دائرة الرقم في التنبيهات)", items: [...chips.map((b) => ({ id: "notify:" + b.id, kind: "notify", label: rmxBtnLabel(b) })), { id: "notify:chip:" + MINE_TAB_ID, kind: "notify", label: "بانتظار مراجعتي" }] });
+  return groups;
+}
+function rmxAllItemIds() { return rmxItems().reduce((a, g) => a.concat(g.items.map((i) => i.id)), []); }
+function rmxOrig(role) { const p = rolePermsOf(role); return { pages: normalizeDashboardPages(p.pages.slice()) || [], buttons: (p.buttons.length ? p.buttons : p.actions.filter((a) => BUTTON_CATALOG.some((b) => b.id === a))).slice() }; }
+function rmxCur(role) { const d = rmxSt().d[role.id]; return d ? d : rmxOrig(role); }
+function rmxHas(cur, id) { return id.indexOf("notify:") === 0 || BUTTON_CATALOG.some((b) => b.id === id) ? cur.buttons.includes(id) : cur.pages.includes(id); }
+function rmxSetItem(role, id, on) {
+  const st = rmxSt(), c = rmxCur(role), n = { pages: c.pages.slice(), buttons: c.buttons.slice() };
+  const arr = id.indexOf("notify:") === 0 || BUTTON_CATALOG.some((b) => b.id === id) ? n.buttons : n.pages;
+  const i = arr.indexOf(id); if (on && i < 0) arr.push(id); if (!on && i >= 0) arr.splice(i, 1);
+  st.d[role.id] = n; st.msg = "";
+}
+function rmxSameSet(a, b) { const x = [...new Set(a)].sort().join("|"), y = [...new Set(b)].sort().join("|"); return x === y; }
+function rmxChanged(role) { const d = rmxSt().d[role.id]; if (!d) return false; const o = rmxOrig(role); return !rmxSameSet(d.pages, o.pages) || !rmxSameSet(d.buttons, o.buttons); }
+function rmxItemChanged(role, id) { const d = rmxSt().d[role.id]; if (!d) return false; return rmxHas(d, id) !== rmxHas(rmxOrig(role), id); }
+// نفس قواعد الموقع وقت الدخول (applyPersonPerms + buttonAllowed + القائمة الجانبية)
+function rmxSim(role, cur, opt) {
+  let pages = normalizeDashboardPages(cur.pages.slice()) || []; const autoPages = new Set();
+  let ap = null; try { ap = apAutoPositionPerms({ roleId: role.id }); } catch (e) {}
+  if (ap) ap.pages.forEach((x) => { if (!pages.includes(x)) { pages.push(x); autoPages.add(x); } });
+  const cutLevel = opt.level ? pages.filter((x) => !LEVEL_COMPATIBLE_PAGES.includes(x)) : [];
+  if (opt.level) pages = pages.filter((x) => LEVEL_COMPATIBLE_PAGES.includes(x));
+  const chips = cur.buttons.filter((b) => b.indexOf("notify:") !== 0);
+  let allowed = chips.length ? chips.slice() : null;
+  if (allowed && ap) ap.buttons.forEach((x) => { if (!allowed.includes(x)) allowed.push(x); });
+  const stage = !!opt.stage || !!(ap && ap.buttons.includes("ap-advance"));
+  const side = SIDEBAR_PAGES.filter((p) => (pages.includes(p.id) && p.id !== "shapes-library" && p.id !== "rpx-library") || (p.id === "custom-path-inbox" && stage)).map((p) => ({ p, auto: autoPages.has(p.id) || (p.id === "custom-path-inbox" && !cur.pages.includes(p.id)) }));
+  const btn = (id) => { if (!allowed) return "all"; if (CORE_REPORT_BUTTONS.includes(id) && pages.includes("unit-report")) return "auto"; if (id === "chip:" + MINE_TAB_ID && stage) return "auto"; if ((id === "ap-advance" || id === "ap-return") && stage) return allowed.includes(id) && !(ap && ap.buttons.includes(id)) ? "yes" : "auto"; if (allowed.includes(id)) return "yes"; if ((BUTTON_ALIASES[id] || []).some((a) => allowed.includes(a))) return "yes"; return ""; };
+  const notify = cur.buttons.filter((b) => b.indexOf("notify:chip:") === 0).map((b) => b.slice("notify:".length));
+  return { side, btn, allowedAll: !allowed, stage, cutLevel, notify };
+}
+function rmxPreviewHtml() {
+  const st = rmxSt(), roles = rolesList(); if (!roles.length) return "";
+  const role = roles.find((r) => r.id === st.pv) || roles[0]; const cur = rmxCur(role);
+  const sim = rmxSim(role, cur, { stage: st.stage, level: st.level }), E = esc, A = arabicDigits;
+  const pill = (t, auto, on) => `<span style="display:inline-flex;gap:4px;align-items:center;border:1px solid ${on ? ROSE : BORDER};border-radius:999px;padding:3px 10px;font-size:12px;margin:2px;background:${auto ? "#e3f4e9" : on ? "#f3e9ef" : "#fff"}">${auto ? '<span style="color:#1f7a45">⚙</span>' : ""}${E(t)}</span>`;
+  const sideHtml = sim.side.length ? sim.side.map((x) => `<div style="padding:6px 8px;border-radius:8px;margin-bottom:2px;background:#fff;font-size:12.5px;display:flex;gap:6px;align-items:center">${x.auto ? '<span style="color:#1f7a45" title="تلقائي">⚙</span>' : ""}${E(x.p.label)}</div>`).join("") : `<div class="hint" style="margin:0">ما فيه صفحات — ما يشوف شي</div>`;
+  const groups = {}; BUTTON_CATALOG.forEach((b) => { const v = sim.btn(b.id); (groups[b.g] = groups[b.g] || { on: [], off: 0 }); if (v) groups[b.g].on.push({ b, auto: v === "auto" }); else groups[b.g].off++; });
+  const gHtml = Object.keys(groups).map((g) => `<div style="margin-bottom:8px"><div style="font-size:12px;font-weight:800;color:${ROSE};margin-bottom:3px">${E(g)} ${groups[g].off ? `<span class="hint" style="margin:0;font-weight:400">· ${A(groups[g].off)} مخفي</span>` : ""}</div>${groups[g].on.length ? groups[g].on.map((x) => pill(rmxBtnLabel(x.b), x.auto, true)).join("") : `<span class="hint" style="margin:0">ما يطلع شي</span>`}</div>`).join("");
+  const notes = [];
+  if (sim.allowedAll) notes.push("أزرار هذا الدور فاضية، فتطلع له كل الأزرار (مثل الموقع).");
+  if (sim.cutLevel.length) notes.push("حساب المستوى ما تشتغل له: " + sim.cutLevel.map((id) => ((SIDEBAR_PAGES.find((p) => p.id === id) || {}).label || id)).join("، ") + " — فما تطلع.");
+  return `<div style="margin-top:14px;border:1.5px solid ${ROSE};border-radius:14px;padding:12px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><b style="flex:1;min-width:160px">👁 معاينة: هكذا يشوف الموقع</b>
+      <select class="input" data-rmx-pv="1" style="max-width:220px">${roles.map((r) => `<option value="${E(r.id)}"${r.id === role.id ? " selected" : ""}>${E(r.name)}${rmxChanged(r) ? " ●" : ""}</option>`).join("")}</select>
+      <label style="display:flex;gap:5px;align-items:center;font-size:12.5px"><input type="checkbox" data-rmx-opt="stage" ${st.stage ? "checked" : ""}> عندها مرحلة في مسار الاعتماد</label>
+      <label style="display:flex;gap:5px;align-items:center;font-size:12.5px"><input type="checkbox" data-rmx-opt="level" ${st.level ? "checked" : ""}> حساب مسؤولة في الهيكل (دخول خاص)</label></div>
+    <div style="display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:12px;align-items:start">
+      <div style="background:${GRAY_BG};border-radius:12px;padding:8px"><div style="font-size:11.5px;color:${SUBTLE};margin-bottom:6px">القائمة الجانبية</div>${sideHtml}<div style="border-top:1px solid ${BORDER};margin-top:6px;padding-top:6px;font-size:12px;color:${SUBTLE}">🔔 التنبيهات (لكل حساب)${sim.notify.length ? " · ينبّه بعدد: " + E(sim.notify.map((c) => { const b = BUTTON_CATALOG.find((x) => x.id === c); return b ? rmxBtnLabel(b) : c === "chip:" + MINE_TAB_ID ? "بانتظار مراجعتي" : c; }).join("، ")) : ""}</div></div>
+      <div>${gHtml}</div></div>
+    ${notes.length ? `<div style="margin-top:6px;font-size:12px;color:#7a4d16;background:#fbf0e1;border-radius:10px;padding:8px 12px;line-height:1.9">${notes.map(E).join("<br>")}</div>` : ""}
+    <div class="hint" style="margin-top:6px">⚙ = يطلع تلقائيًا بقواعد الموقع (مع صفحة «إنشاء تقرير»، أو لمن عندها مرحلة في المسار). المعاينة عرض بس، تتغير مع كل علامة قبل الحفظ.</div></div>`;
+}
+function rmxEntryHtml() {
+  if (!canManageUsers()) return "";
+  const st = rmxSt(), roles = rolesList(), E = (t) => esc(String(t == null ? "" : t)), A = arabicDigits;
+  if (!st.open) return `<div class="card" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:${GRAY_BG}"><div style="flex:1;min-width:220px"><b>جدول صلاحيات كل الأدوار</b><div class="hint" style="margin:4px 0 0">كل الأدوار في جدول واحد مع معاينة شكل الموقع لكل دور، وإدخال من نص، ونسخ الصلاحيات كنص.</div></div>${uiSoftBtn("فتح الجدول", "rmx-open", {}, true)}</div>`;
+  const groups = rmxItems(), nCh = roles.filter(rmxChanged).length;
+  const td = "padding:4px 6px;text-align:center";
+  const head = `<tr><th style="padding:6px;text-align:right;min-width:200px">الصفحة / الزر</th>${roles.map((r) => { const ids = rmxAllItemIds(), cur = rmxCur(r), all = ids.length && ids.every((id) => rmxHas(cur, id)); return `<th style="${td};min-width:92px;vertical-align:bottom"><div style="font-size:12px;font-weight:800;${rmxChanged(r) ? "color:#a06a00" : ""}">${E(r.name)}</div><label style="display:inline-flex;gap:3px;align-items:center;font-size:11px;font-weight:400" title="كل شي لهذا الدور"><input type="checkbox" data-rmx-col="${E(r.id)}" ${all ? "checked" : ""}>الكل</label> <button type="button" data-action="rmx-pv" data-r="${E(r.id)}" style="border:none;background:none;cursor:pointer;font-size:13px" title="معاينة">👁</button></th>`; }).join("")}<th style="${td}"></th></tr>`;
+  const body = groups.map((g) => `<tr><td colspan="${roles.length + 2}" style="padding:8px 6px 4px;font-weight:800;color:${ROSE};border-top:1px solid ${BORDER}">${E(g.name)}</td></tr>` + g.items.map((it) => `<tr style="border-top:1px solid ${BORDER}"><td style="padding:4px 6px">${E(it.label)}</td>${roles.map((r) => `<td style="${td};${rmxItemChanged(r, it.id) ? "background:#fff1c7" : ""}"><input type="checkbox" data-rmx-r="${E(r.id)}" data-rmx-i="${E(it.id)}" ${rmxHas(rmxCur(r), it.id) ? "checked" : ""}></td>`).join("")}<td style="${td}"><button type="button" class="pill-btn pill-ghost" data-action="rmx-row" data-i="${E(it.id)}" style="padding:2px 8px;font-size:11.5px">للكل</button></td></tr>`).join("")).join("")
+    + `<tr><td colspan="${roles.length + 2}" style="padding:8px 6px;border-top:1px solid ${BORDER};font-size:12px;color:#1f7a45;background:#e3f4e9;line-height:1.9">⚙ يطلع تلقائيًا وما يحتاج تأشير: مع صفحة «إنشاء تقرير»: متابعة الكتابة، عرض التقرير، تنزيل PDF، حذف المسودة، حفظ القسم، تحديد القسم كمكتمل (اللي ما عندها هالصفحة تعلّمها بنفسها) · لمن عندها مرحلة في المسار: «بانتظار مراجعتي»، اعتماد / إرسال للمرحلة التالية، إعادة التقرير للتعديل · التنبيهات لكل حساب.</td></tr>`;
+  return `<div class="card card-lg" style="margin-bottom:14px;border:1.5px solid ${ROSE}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div><div style="font-size:15px;font-weight:800">جدول صلاحيات كل الأدوار</div><div class="hint" style="margin:3px 0 0">الصلاحيات الحالية معلّمة. الخانة الصفراء = تغيّرت وما انحفظت. الاستثناءات الخاصة بالأشخاص ما تتأثر.</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${pillBtn("إدخال من نص", { variant: "soft", action: "rmx-imp-open" })}${pillBtn("نسخ الصلاحيات كنص", { variant: "ghost", action: "rmx-export" })}${pillBtn("تراجع", { variant: "ghost", action: "rmx-undo" })}${pillBtn("حفظ الكل (" + A(nCh) + ")", { action: "rmx-save" })}${pillBtn("إغلاق", { variant: "ghost", action: "rmx-close" })}</div></div>
+    ${st.msg ? `<div style="color:#2f7a52;font-weight:700;margin-bottom:8px">${E(st.msg)}</div>` : ""}
+    ${st.imp ? rmxImpHtml() : ""}
+    ${st.exp ? `<div style="background:${GRAY_BG};border-radius:12px;padding:10px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:6px;align-items:center;margin-bottom:6px"><b style="font-size:12.5px">صلاحيات الأدوار الحالية كنص</b><div style="display:flex;gap:6px">${pillBtn("نسخ", { variant: "soft", action: "rmx-copy-exp" })}${pillBtn("إغلاق", { variant: "ghost", action: "rmx-exp-close" })}</div></div><textarea class="input" id="rmx-exp-text" rows="8" readonly style="width:100%;font-family:inherit;line-height:1.9">${E(st.exp)}</textarea></div>` : ""}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:${GRAY_BG};border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:12.5px"><span>نسخ صلاحيات</span><select class="input" id="rmx-cf" style="max-width:180px">${roles.map((r) => `<option value="${E(r.id)}">${E(r.name)}</option>`).join("")}</select><span>إلى</span><select class="input" id="rmx-ct" style="max-width:180px">${roles.map((r, i) => `<option value="${E(r.id)}"${i === 1 ? " selected" : ""}>${E(r.name)}</option>`).join("")}</select>${pillBtn("نسخ", { variant: "soft", action: "rmx-copy" })}</div>
+    ${roles.length ? `<div style="overflow-x:auto"><table class="prs-table" style="width:100%;border-collapse:collapse;font-size:12.5px"><thead>${head}</thead><tbody>${body}</tbody></table></div>${rmxPreviewHtml()}` : `<div class="hint">ما فيه أدوار بعد — أضيفيها من «إضافة دور» أو من «إدخال من نص».</div>`}</div>`;
+}
+function rmxSave() {
+  const st = rmxSt(); let n = 0;
+  const list = rolesList().map((r) => {
+    if (!rmxChanged(r)) return r;
+    const d = st.d[r.id], buttons = d.buttons.slice();
+    // نفس قاعدة الموقع: «ينبّه» لزر فلتر يضيف الزر نفسه لو الدور مقيّد بأزرار
+    buttons.filter((b) => b.indexOf("notify:chip:") === 0).forEach((b) => { const chip = b.slice("notify:".length); if (buttons.some((x) => x.indexOf("notify:") !== 0) && !buttons.includes(chip)) buttons.push(chip); });
+    n++; return { ...r, permissions: { ...(r.permissions || {}), pages: normalizeDashboardPages(d.pages.slice()), actions: [], buttons } };
+  });
+  if (!n) { st.msg = "ما فيه تغيير."; return; }
+  S.roles = list; dataStore.saveRoles(S.roles); S.ui.permDirty = true; st.d = {}; st.msg = "✓ انحفظت صلاحيات " + arabicDigits(n) + " دور في القاعدة.";
+}
+// ---- إدخال من نص ----
+function rmxLabelIndex() {
+  const pages = [], btns = [], notify = [], auto = [];
+  rmxItems().forEach((g) => g.items.forEach((it) => { (it.kind === "page" ? pages : it.kind === "btn" ? btns : notify).push(it); }));
+  SIDEBAR_PAGES.filter((p) => p.id === "custom-path-inbox" || p.id === "unit-notifications").forEach((p) => auto.push({ id: p.id, label: p.label, kind: "page" }));
+  BUTTON_CATALOG.filter((b) => b.id === "ap-advance" || b.id === "ap-return").forEach((b) => auto.push({ id: b.id, label: rmxBtnLabel(b), kind: "btn" }));
+  return { pages, btns, notify, auto };
+}
+function rmxMatch(list, txt) {
+  const t = b480Norm(txt); if (!t) return null;
+  const full = list.filter((it) => b480Norm(it.label) === t || b480Norm(String(it.label).replace(/\s*\(.*\)\s*$/, "")) === t);
+  if (full.length === 1) return full[0]; if (full.length > 1) return full[0];
+  const pre = list.filter((it) => b480Norm(it.label).indexOf(t) === 0);
+  return pre.length === 1 ? pre[0] : null;
+}
+function rmxParse(text) {
+  const idx = rmxLabelIndex(), blocks = []; let cur = null;
+  String(text || "").split(/\r?\n/).forEach((raw) => {
+    const line = raw.trim(); if (!line || /^#/.test(line)) return;
+    const h = line.match(/^\[(.+)\]$/); if (h) { cur = { name: h[1].trim(), pages: [], buttons: [], unknown: [], auto: [] }; blocks.push(cur); return; }
+    if (!cur) return;
+    const m = line.match(/^(صفحات|الصفحات|أزرار|الأزرار|ازرار|ينبه|ينبّه|تنبيه|تنبيهات)\s*[:：]\s*(.*)$/); if (!m) { cur.unknown.push(line); return; }
+    const kind = /صفح/.test(m[1]) ? "page" : /زر|ازرار/.test(m[1]) ? "btn" : "notify";
+    m[2].split(/[،,؛;]/).map((x) => x.trim()).filter(Boolean).forEach((x) => {
+      const list = kind === "page" ? idx.pages : kind === "btn" ? idx.btns : idx.notify;
+      const hit = rmxMatch(list, x);
+      if (hit) { (kind === "page" ? cur.pages : cur.buttons).push(hit.id); return; }
+      const a = rmxMatch(idx.auto.filter((it) => it.kind === (kind === "page" ? "page" : "btn")), x);
+      if (a) { cur.auto.push(a.label); return; }
+      cur.unknown.push(x);
+    });
+  });
+  const roles = rolesList();
+  return blocks.map((b) => { const r = roles.find((x) => b480Norm(x.name) === b480Norm(b.name)) || null; return { ...b, pages: [...new Set(b.pages)], buttons: [...new Set(b.buttons)], roleId: r ? r.id : "", mode: r ? "replace" : "create" }; });
+}
+function rmxImpHtml() {
+  const st = rmxSt(), imp = st.imp, E = (t) => esc(String(t == null ? "" : t)), A = arabicDigits;
+  const lab = (id) => { const it = rmxItems().reduce((a, g) => a.concat(g.items), []).find((x) => x.id === id); return it ? (it.kind === "notify" ? "ينبّه: " + it.label : it.label) : id; };
+  const chip = (t, bg, fg, sign) => `<span style="display:inline-block;border-radius:999px;padding:2px 9px;margin:2px;font-size:12px;background:${bg};color:${fg}">${sign} ${E(t)}</span>`;
+  const plan = imp.plan;
+  const rowsHtml = plan ? (plan.length ? plan.map((b, i) => {
+    const role = rolesList().find((r) => r.id === b.roleId); const cur = role ? rmxCur(role) : { pages: [], buttons: [] };
+    const now = [...cur.pages, ...cur.buttons], want = [...b.pages, ...b.buttons];
+    const same = want.filter((x) => now.includes(x)), add = want.filter((x) => !now.includes(x)), rem = now.filter((x) => !want.includes(x));
+    const modes = role ? [["replace", "استبدال (يصير مثل النص)"], ["add", "إضافة فقط (ما يشيل شي)"], ["skip", "تخطي"]] : [["create", "إضافة دور جديد"], ["skip", "تخطي"]];
+    return `<div style="border-top:1px solid ${BORDER};padding:8px 0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:160px">[${E(b.name)}] ${role ? "" : `<span style="color:#24527a;font-weight:400;font-size:12px">— دور جديد</span>`}</b><select class="input" data-rmx-mode="${i}" style="max-width:230px">${modes.map(([v, t]) => `<option value="${v}"${b.mode === v ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div style="margin-top:4px">${same.map((x) => chip(lab(x), "#e3f4e9", "#1f7a45", "✓")).join("")}${add.map((x) => chip(lab(x), "#e6f1fb", "#0c447c", "＋")).join("")}${role && b.mode === "replace" ? rem.map((x) => chip(lab(x), "#fcebeb", "#a32d2d", "−")).join("") : ""}${b.auto.map((x) => chip(x + " (تلقائي)", "#f1efe8", "#5f5e5a", "⚙")).join("")}${b.unknown.map((x) => chip(x + " — ما عرفته", "#eee", "#777", "؟")).join("")}</div></div>`;
+  }).join("") : `<div class="hint">ما لقيت أدوار — اكتبي اسم الدور بين قوسين [ ] أول كل مجموعة.</div>`) : "";
+  return `<div style="background:${GRAY_BG};border-radius:12px;padding:10px 12px;margin-bottom:10px">
+    <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;margin-bottom:6px"><b style="font-size:13px">إدخال الصلاحيات من نص</b>${pillBtn("إغلاق", { variant: "ghost", action: "rmx-imp-close" })}</div>
+    <div style="font-size:12px;color:#6f5f66;line-height:2">• اسم الدور بين قوسين: <code>[الإدارية]</code> — موجود يتحدّث، وغير موجود ينضاف.<br>• تحته: <code>صفحات: لوحة المعلومات، تقارير، إنشاء تقرير</code> و <code>أزرار: مسوداتي، معتمد، عرض التقرير</code> و <code>ينبه: قيد المراجعة</code><br>• الأدوار اللي مو في النص ما تنلمس، وما ينحذف أي دور. اللي يطلع تلقائيًا يتعلّم ⚙ وما يحتاج.</div>
+    <textarea class="input" id="rmx-imp-text" rows="9" style="width:100%;font-family:inherit;line-height:1.9;margin-top:6px" placeholder="[الإدارية]&#10;صفحات: لوحة المعلومات، تقارير، إنشاء تقرير&#10;أزرار: الكل، مسوداتي، معتمد">${E(imp.text || "")}</textarea>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${pillBtn("معاينة", { action: "rmx-imp-preview" })}${plan && plan.some((b) => b.mode !== "skip") ? pillBtn("تطبيق", { variant: "soft", action: "rmx-imp-apply" }) : ""}</div>
+    ${plan ? `<div style="margin-top:8px"><div style="font-size:12px;margin-bottom:4px"><span style="color:#1f7a45">✓ موجود ومطابق</span> · <span style="color:#0c447c">＋ بينضاف</span> · <span style="color:#a32d2d">− بينشال</span> · <span style="color:#5f5e5a">⚙ تلقائي</span> · <span style="color:#777">؟ ما عرفته — صححي اسمه</span></div>${rowsHtml}</div>` : ""}</div>`;
+}
+function rmxImpApply() {
+  const st = rmxSt(), plan = (st.imp && st.imp.plan) || []; let list = rolesList().slice(), n = 0;
+  plan.forEach((b) => {
+    if (b.mode === "skip") return;
+    if (b.mode === "create") { if (list.some((r) => b480Norm(r.name) === b480Norm(b.name))) return; list.push({ id: uid("role"), name: b.name, mode: "admin", pin: "", description: "", permissions: { pages: normalizeDashboardPages(b.pages.slice()), actions: [], buttons: b.buttons.slice() }, status: "active", createdAt: Date.now() }); n++; return; }
+    list = list.map((r) => { if (r.id !== b.roleId) return r; const cur = rmxCur(r); const pages = b.mode === "add" ? [...new Set([...cur.pages, ...b.pages])] : b.pages.slice(); const buttons = b.mode === "add" ? [...new Set([...cur.buttons, ...b.buttons])] : b.buttons.slice(); buttons.filter((x) => x.indexOf("notify:chip:") === 0).forEach((x) => { const c = x.slice(7); if (buttons.some((y) => y.indexOf("notify:") !== 0) && !buttons.includes(c)) buttons.push(c); }); delete st.d[r.id]; n++; return { ...r, permissions: { ...(r.permissions || {}), pages: normalizeDashboardPages(pages), actions: [], buttons } }; });
+  });
+  if (!n) { st.msg = "ما فيه شي ينطبق."; return; }
+  S.roles = list; dataStore.saveRoles(S.roles); S.ui.permDirty = true; st.imp = null; st.msg = "✓ انطبقت صلاحيات " + arabicDigits(n) + " دور وانحفظت في القاعدة.";
+}
+function rmxExportText() {
+  const groups = rmxItems(), all = groups.reduce((a, g) => a.concat(g.items), []);
+  return rolesList().map((r) => { const c = rmxCur(r); const lb = (k) => all.filter((it) => it.kind === k && rmxHas(c, it.id)).map((it) => it.label).join("، ");
+    return `[${r.name}]\nصفحات: ${lb("page")}\nأزرار: ${lb("btn")}${lb("notify") ? "\nينبه: " + lb("notify") : ""}`; }).join("\n\n");
+}
+
+/* ---------- ٣) تغيير الرقم السري من صفحة الدخول ---------- */
+function cpwHtml() {
+  const c = S.ui.cpw;
+  if (!c || !c.open) return `<button type="button" data-action="cpw-open" style="display:block;margin:12px auto 0;background:none;border:none;color:${SUBTLE};font-size:12px;cursor:pointer;text-decoration:underline;font-family:inherit;">تغيير الرقم السري</button>`;
+  const E = (t) => esc(String(t == null ? "" : t));
+  return `<div style="margin-top:14px;border-top:1px solid ${BORDER};padding-top:12px">
+    <div style="font-size:14px;font-weight:800;margin-bottom:8px">تغيير الرقم السري</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <input class="input" id="cpw-name" placeholder="اسم المستخدم" value="${E(c.name || "")}" autocomplete="username">
+      <input class="input" id="cpw-old" type="password" placeholder="الرقم السري الحالي" autocomplete="current-password">
+      <input class="input" id="cpw-new" type="password" placeholder="الرقم السري الجديد (أرقام أو أحرف إنجليزية)" autocomplete="new-password">
+      <input class="input" id="cpw-new2" type="password" placeholder="تأكيد الرقم الجديد" autocomplete="new-password">
+      ${c.err ? `<div class="error-box">${E(c.err)}</div>` : ""}${c.ok ? `<div style="color:${GREEN};font-weight:700;font-size:13px">${E(c.ok)}</div>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="submit-btn" data-action="cpw-save" style="flex:1" ${c.busy ? "disabled" : ""}>${c.busy ? "جارٍ الحفظ..." : "حفظ الرقم الجديد"}</button><button type="button" class="pill-btn pill-ghost" data-action="cpw-close">إغلاق</button></div>
+    </div></div>`;
+}
+async function cpwApply(name, oldPw, newPw) {
+  const enc = encodeURIComponent;
+  if (dbConnected()) {
+    const req = typeof dbRequest === "function" ? dbRequest : supabaseRequest;
+    const tries = [["units", `units?name=eq.${enc(name)}&password=eq.${enc(oldPw)}&select=*&limit=1`], ["departments", `departments?name=eq.${enc(name)}&password=eq.${enc(oldPw)}&select=*&limit=1`], ["offices", `offices?name=eq.${enc(name)}&password=eq.${enc(oldPw)}&select=*&limit=1`], ["org_levels", `org_levels?login_id=eq.${enc(name)}&password=eq.${enc(oldPw)}&select=*&limit=1`]];
+    for (const [t, q] of tries) {
+      const r = await req(q);
+      if (!r.ok) return { ok: false, error: r.error || "تعذر الاتصال بقاعدة البيانات" };
+      const row = Array.isArray(r.data) && r.data[0];
+      if (!row || !row.password) continue;
+      if (row.status === "disabled") return { ok: false, error: "هذا الحساب معطّل حاليًا" };
+      const w = await req(t, { method: "POST", prefer: "return=minimal,resolution=merge-duplicates", body: JSON.stringify([{ ...row, password: newPw }]) });
+      if (!w.ok) return { ok: false, error: w.error || "تعذر الحفظ في القاعدة" };
+      const v = await req(`${t}?id=eq.${enc(row.id)}&select=*&limit=1`);
+      if (!(v.ok && Array.isArray(v.data) && v.data[0] && String(v.data[0].password) === newPw)) return { ok: false, error: "أُرسل الرقم لكن ما انقرأ من القاعدة مطابق — جربي مرة ثانية" };
+      return { ok: true };
+    }
+    return { ok: false, error: "اسم المستخدم أو الرقم السري الحالي غير صحيح" };
+  }
+  const lists = [["unit", dataStore.getUnits()], ["dept", dataStore.getDepartments ? dataStore.getDepartments() : (S.departments || [])], ["office", dataStore.getOffices ? dataStore.getOffices() : (S.offices || [])]];
+  for (const [k, arr] of lists) { const e = (arr || []).find((x) => x.name === name && x.password && x.password === oldPw); if (e) { if (e.status === "disabled") return { ok: false, error: "هذا الحساب معطّل حاليًا" }; if (k === "unit") { S.units = (arr || []).map((x) => x.id === e.id ? { ...x, password: newPw } : x); dataStore.saveUnits(S.units); } else if (k === "dept") { S.departments = arr.map((x) => x.id === e.id ? { ...x, password: newPw } : x); dataStore.saveDepartments(S.departments); } else { S.offices = arr.map((x) => x.id === e.id ? { ...x, password: newPw } : x); dataStore.saveOffices(S.offices); } return { ok: true }; } }
+  const lv = currentOrgLevels().find((l) => l.status !== "deleted" && l.loginId === name && l.password === oldPw);
+  if (lv) { if (lv.status === "disabled") return { ok: false, error: "هذا الحساب معطّل حاليًا" }; saveOrgLevels(currentOrgLevels().map((l) => l.id === lv.id ? { ...l, password: newPw } : l)); return { ok: true }; }
+  return { ok: false, error: "اسم المستخدم أو الرقم السري الحالي غير صحيح" };
+}
+async function cpwSave() {
+  const c = S.ui.cpw || (S.ui.cpw = { open: true }); if (c.busy) return; const g = (id) => { const el = document.getElementById(id); return el ? String(el.value || "") : ""; };
+  c.name = g("cpw-name").trim(); const old = g("cpw-old"), n1 = g("cpw-new").trim(), n2 = g("cpw-new2").trim(); c.err = ""; c.ok = "";
+  if (!c.name || !old) c.err = "اكتبي اسم المستخدم والرقم الحالي.";
+  else if (!n1) c.err = "اكتبي الرقم الجديد.";
+  else if (!B480_PIN_RE.test(n1)) c.err = "الرقم الجديد أرقام أو أحرف إنجليزية بس.";
+  else if (n1 !== n2) c.err = "الرقم الجديد وتأكيده مو متطابقين.";
+  else if (n1 === old) c.err = "الرقم الجديد نفس الحالي.";
+  if (c.err) { render(); return; }
+  c.busy = true; render();
+  let r; try { r = await cpwApply(c.name, old, n1); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
+  c.busy = false;
+  if (r.ok) { c.err = ""; c.ok = "✓ تغيّر الرقم السري. سجّلي الدخول بالرقم الجديد."; S.ui.loginUsernameVal = c.name; S.ui.loginPasswordVal = ""; } else c.err = r.error;
+  render();
+}
+
+/* ---------- الأزرار ---------- */
+function b480Action(action, ds) {
+  if (action.indexOf("cpw-") === 0) {
+    if (action === "cpw-open") { S.ui.cpw = { open: true, name: (document.getElementById("login-username") || {}).value || "" }; render(); return true; }
+    if (action === "cpw-close") { S.ui.cpw = null; render(); return true; }
+    if (action === "cpw-save") { cpwSave(); return true; }
+    return false;
+  }
+  if (!canManageUsers()) return false;
+  const b = bacSt(), x = rmxSt();
+  switch (action) {
+    case "bac-open": b.open = true; b.d = {}; b.sel = {}; b.msg = ""; b.err = ""; render(); return true;
+    case "bac-close": S.ui.bac = null; render(); return true;
+    case "bac-undo": b.d = {}; b.err = ""; b.msg = ""; render(); return true;
+    case "bac-eye": b.show[ds.k] = !b.show[ds.k]; render(); return true;
+    case "bac-save": bacSave(); render(); return true;
+    case "bac-bulk": {
+      const rows = bacRows().filter((r) => b.sel[r.key]); b.err = "";
+      if (!rows.length) { b.err = "حددي صفوف أول من المربع أول كل صف."; render(); return true; }
+      if (ds.f === "pin") { const v = String((document.getElementById("bac-bpin") || {}).value || "").trim(); if (!B480_PIN_RE.test(v)) { b.err = "الرقم أرقام أو أحرف إنجليزية بس."; render(); return true; } rows.forEach((r) => { if (r.acc) bacSet(r.key, "pin", v); }); }
+      else if (ds.f === "role") { const v = (document.getElementById("bac-brole") || {}).value || ""; rows.forEach((r) => { if (r.acc) bacSet(r.key, "role", v); }); }
+      else if (ds.f === "type") { const v = (document.getElementById("bac-btype") || {}).value || ""; rows.forEach((r) => { if (r.level) bacSet(r.key, "type", v); }); }
+      else if (ds.f === "on") rows.forEach((r) => { if (r.acc) bacSet(r.key, "on", ds.v === "1"); });
+      render(); return true;
+    }
+    case "rmx-open": x.open = true; x.d = {}; x.msg = ""; render(); return true;
+    case "rmx-close": S.ui.rmx = null; render(); return true;
+    case "rmx-undo": x.d = {}; x.msg = ""; render(); return true;
+    case "rmx-save": rmxSave(); render(); return true;
+    case "rmx-pv": x.pv = ds.r; render(); setTimeout(() => { const el = document.querySelector('[data-rmx-pv="1"]'); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 60); return true;
+    case "rmx-row": { const roles = rolesList(); const on = !roles.every((r) => rmxHas(rmxCur(r), ds.i)); roles.forEach((r) => rmxSetItem(r, ds.i, on)); render(); return true; }
+    case "rmx-copy": { const f = rolesList().find((r) => r.id === (document.getElementById("rmx-cf") || {}).value), t = rolesList().find((r) => r.id === (document.getElementById("rmx-ct") || {}).value); if (!f || !t || f.id === t.id) { x.msg = "اختاري دورين مختلفين."; render(); return true; } const c = rmxCur(f); x.d[t.id] = { pages: c.pages.slice(), buttons: c.buttons.slice() }; x.pv = t.id; x.msg = "انسخت صلاحيات «" + f.name + "» إلى «" + t.name + "» — اضغطي «حفظ الكل»."; render(); return true; }
+    case "rmx-imp-open": x.imp = { text: x.imp ? x.imp.text : "", plan: null }; x.exp = ""; render(); return true;
+    case "rmx-imp-close": x.imp = null; render(); return true;
+    case "rmx-imp-preview": { const el = document.getElementById("rmx-imp-text"); x.imp = { text: el ? el.value : (x.imp || {}).text || "", plan: null }; x.imp.plan = rmxParse(x.imp.text); render(); return true; }
+    case "rmx-imp-apply": rmxImpApply(); render(); return true;
+    case "rmx-export": x.exp = rmxExportText(); x.imp = null; render(); return true;
+    case "rmx-exp-close": x.exp = ""; render(); return true;
+    case "rmx-copy-exp": { const el = document.getElementById("rmx-exp-text"); try { if (navigator.clipboard) navigator.clipboard.writeText(x.exp); else if (el) { el.select(); document.execCommand("copy"); } x.msg = "✓ انسخ النص."; } catch (e) { if (el) el.select(); x.msg = "حددي النص وانسخيه."; } render(); return true; }
+  }
+  return false;
+}
+function b480Change(el) {
+  const d = el.dataset || {};
+  if (d.bacK && d.bacF) { const v = d.bacF === "on" ? !!el.checked : String(el.value); bacSet(d.bacK, d.bacF, v); if (el.tagName === "INPUT" && el.type !== "checkbox") { const tr = el.closest("tr"); if (tr) tr.style.background = "#fff6db"; return true; } render(); return true; }
+  if (d.bacSel) { const st = bacSt(); if (el.checked) st.sel[d.bacSel] = true; else delete st.sel[d.bacSel]; render(); return true; }
+  if (d.bacAll) { const st = bacSt(), q = b480Norm(st.q); bacRows().forEach((r) => { const c = bacCur(r); if (q && !b480Norm(c.title + " " + c.uname).includes(q)) return; if (st.f === "_ch" ? !bacChanged(r) : st.f && r.kind !== st.f) return; if (el.checked) st.sel[r.key] = true; else delete st.sel[r.key]; }); render(); return true; }
+  if (d.bacQ) { bacSt().q = el.value; render(); return true; }
+  if (d.bacFilter) { bacSt().f = el.value; render(); return true; }
+  if (d.rmxR && d.rmxI) { const r = rolesList().find((x) => x.id === d.rmxR); if (r) { rmxSetItem(r, d.rmxI, !!el.checked); rmxSt().pv = r.id; } render(); return true; }
+  if (d.rmxCol) { const r = rolesList().find((x) => x.id === d.rmxCol); if (r) { rmxAllItemIds().forEach((id) => rmxSetItem(r, id, !!el.checked)); rmxSt().pv = r.id; } render(); return true; }
+  if (d.rmxPv) { rmxSt().pv = el.value; render(); return true; }
+  if (d.rmxOpt) { rmxSt()[d.rmxOpt] = !!el.checked; render(); return true; }
+  if (d.rmxMode != null && d.rmxMode !== "") { const st = rmxSt(); const p = st.imp && st.imp.plan && st.imp.plan[+d.rmxMode]; if (p) p.mode = el.value; render(); return true; }
+  if (el.id === "rmx-imp-text") { const st = rmxSt(); if (st.imp) st.imp.text = el.value; return true; }
+  return false;
+}
+
 function renderRolesManage() {
   const ui = S.ui;
   const roles = rolesList(), persons = personsList();
@@ -15329,7 +15746,7 @@ function renderRolesManage() {
         <div style="font-size:15px;font-weight:800;">الأدوار</div>${pillBtn("إضافة دور", { icon: iconPlus(15, "#fff"), action: "role-show-add" })}
       </div>
       <div style="font-size:11px;color:${SUBTLE};margin-bottom:12px;">الدور يحدد واجهة الدخول، والرمز (PIN) اختياري تحددينه أنتِ لكل دور أو لكل شخص (رمز الشخص يغلب رمز الدور).</div>
-      ${roleForm}<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;">${roleRows}</div>
+      ${rmxEntryHtml()}${roleForm}<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;">${roleRows}</div>
     </div>
     <div class="card" style="background:${BLUE_BG};border:1px solid #cfe0f5;">
       <div style="font-size:12px;color:#3a5a85;">الأشخاص يُدارون من «الهيكل»: اختاري الجهة ← تبويب «الأشخاص». (${personsList().length} شخص مسجّل حاليًا)</div>
@@ -22241,6 +22658,7 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.cbField != null && el.dataset.cbField !== undefined && el.type === "checkbox") { const st = cbState(); const c = el.dataset.cbField; let f = Array.isArray(st.fields) ? st.fields.slice() : []; f = el.checked ? [...new Set([...f, c])] : f.filter((x) => x !== c); st.fields = f; render(); return; }
     if (el.dataset && el.dataset.cb) { const st = cbState(); st[el.dataset.cb] = el.value; if (el.dataset.cb === "sid") st.fields = null; if (el.dataset.cb !== "name") render(); return; }
     if (el.dataset && el.dataset.pwLink && el.value) { const p = pwProg(el.dataset.pwLink), cur = getCurrentReportEntry(); if (p && cur) { const old = (cur.sections || {}).tools || {}, arr = ((old.data || {}).tools || []).map((t) => t.id === el.value ? { ...t, relatedProgram: String(p.name || "").trim(), linkKind: "work", linkIds: [p.id] } : t); saveReportEntry(S.currentUnitId, { ...cur, sections: { ...cur.sections, tools: { ...old, data: { ...(old.data || {}), tools: arr }, updatedAt: Date.now() } }, updatedAt: Date.now() }); } render(); return; }
+    if (b480Change(el)) return;
     if (el.dataset && el.dataset.lnkSel) { const st = S.ui.lnk || {}; (st.sel = st.sel || {})[el.dataset.lnkSel] = el.checked; render(); return; }
     if (el.dataset && el.dataset.lnkCh) { const st = S.ui.lnk || {}; (st.ch = st.ch || {})[el.dataset.lnkCh] = el.value; (st.sel = st.sel || {})[el.dataset.lnkCh] = !!el.value; render(); return; }
     if (el.dataset && el.dataset.shindUnit) { const f = S.ui.shInd || (S.ui.shInd = { indName: "", units: [], mode: "sum", target: "" }), id = el.dataset.shindUnit; f.units = el.checked ? [...new Set([...f.units, id])] : f.units.filter((x) => x !== id); render(); return; }
@@ -22544,6 +22962,7 @@ function attachClickListener() {
     const ds = btn.dataset;
     if (S.ui && S.ui.notifOpen && action !== "notif-toggle") { S.ui.notifOpen = false; if (action === "notif-close") { render(); return; } }
     if (buttonBlockedEl(btn)) return;
+    if (/^(bac|rmx|cpw)-/.test(action) && b480Action(action, ds)) return;
     if (adminReportsReadOnly() && ADMIN_READONLY_BLOCKED.includes(action)) { alert("حساب مديرة النظام للاطلاع فقط — لا يمكن تعديل التقارير أو اعتمادها من هنا."); return; }
     if (!S.currentUser && action.indexOf("portal-") === 0 && handlePortalAction(action, ds)) return;
     if ((action === "entry-clear" || (canManageUsers() && action.indexOf("entry-") === 0)) && handleEntryAction(action, ds)) return;
