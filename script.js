@@ -9033,10 +9033,16 @@ function arcReuploadHtml() {
 async function arcReRun() {
   const list = arcReList(); S.ui.arcRe = { busy: true, total: list.length, done: 0, fail: 0 }; render();
   for (const it of list) {
-    try { await archiveRun(it.unitId, it.reportId, ["drive"]); const r = ((S.reports || {})[it.unitId] || []).find((x) => x.id === it.reportId); if (!(r && r.archive && r.archive.drive && r.archive.drive.ok)) S.ui.arcRe.fail++; } catch (e) { S.ui.arcRe.fail++; }
+    try {
+      await archiveRun(it.unitId, it.reportId, ["drive"]);
+      const rr = (S.ui.arRun && S.ui.arRun.reportId === it.reportId && S.ui.arRun.res && S.ui.arRun.res.drive) || null; // b487: نتيجة الرفع نفسها، مو بس حقل التقرير
+      const r = ((S.reports || {})[it.unitId] || []).find((x) => x.id === it.reportId);
+      const ok = rr ? !!rr.ok : !!(r && r.archive && r.archive.drive && r.archive.drive.ok);
+      if (!ok) { S.ui.arcRe.fail++; if (!S.ui.arcRe.err) S.ui.arcRe.err = (rr && rr.error) || "سبب غير معروف"; }
+    } catch (e) { S.ui.arcRe.fail++; if (!S.ui.arcRe.err) S.ui.arcRe.err = (e && e.message) || String(e); }
     S.ui.arcRe.done++; render();
   }
-  S.ui.arcRe = { msg: `انتهى: رُفع ${list.length - S.ui.arcRe.fail} من ${list.length}${S.ui.arcRe.fail ? ` وفشل ${S.ui.arcRe.fail} (راجعي رابط السكربت وصلاحياته)` : ""}.`, fail: S.ui.arcRe.fail }; render();
+  S.ui.arcRe = { msg: `انتهى: رُفع ${list.length - S.ui.arcRe.fail} من ${list.length}${S.ui.arcRe.fail ? ` وفشل ${S.ui.arcRe.fail} — السبب: ${S.ui.arcRe.err || "غير معروف"}` : ""}.`, fail: S.ui.arcRe.fail }; render();
 }
 function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, entityFolders: {}, ...((theme && theme.archive) || {}) }; }
 
