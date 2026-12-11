@@ -851,6 +851,46 @@ function schemaExpandedItemId(arrKey, items) {
   }
   return items[items.length - 1].id;
 }
+/* ===== b479: من داخل العمل — أداة القياس والتحليل والشواهد (تعبئة مباشرة، أو فتح القسم والرجوع) وكل شي ينحفظ في قسمه ===== */
+function pwLists() { const e = getCurrentReportEntry() || {}, sec = e.sections || {}; return { tools: (sec.tools && sec.tools.data && sec.tools.data.tools) || [], evs: (sec.evidence && sec.evidence.data && sec.evidence.data.evidenceItems) || [] }; }
+function pwBlockHtml(p) {
+  const nm = String((p && p.name) || "").trim(), id = p && p.id; if (!id) return "";
+  const { tools, evs } = pwLists(), E = esc, A = arabicDigits;
+  const mineT = nm ? tools.filter((t) => { let ok = false; try { ok = toolIsOf(t, p); } catch (e) {} return ok || (t.relatedProgram && jrNorm(t.relatedProgram) === jrNorm(nm)); }) : [];
+  const mineE = nm ? evs.filter((it) => it.relatedProgram && jrNorm(it.relatedProgram) === jrNorm(nm)) : [];
+  const freeT = tools.filter((t) => !String(t.relatedProgram || "").trim() && !(t.linkIds || []).length && (t.name || t.toolType));
+  const S2 = S.ui.pwOpen || {}, lock = !nm;
+  const inp = (k, ph, v, w) => `<input class="input" id="pw-${k}-${E(id)}" placeholder="${E(ph)}" value="${E(v || "")}" style="flex:1;min-width:${w || 150}px">`;
+  const tSum = mineT.map((t) => { let v = null; try { v = pbResNum(t.resultMain); } catch (e) {} if (v == null) { try { v = t.analysis ? svMainPct(t.analysis, t.mainSource) : null; } catch (e) {} } return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #f1e9eb"><b style="flex:1;min-width:140px">${E(t.name || t.toolType || "أداة")}</b><span class="hint" style="margin:0">${E(t.toolType || "")}${t.sampleSize ? " · العينة " + A(t.sampleSize) : ""}${v != null ? " · النتيجة " + A(Math.round(v)) + "٪" : ""}${t.toolLink ? " · فيها رابط" : " · بدون رابط"}</span></div>`; }).join("");
+  const eSum = mineE.map((it) => `<span style="display:inline-block;border:1px solid ${BORDER};border-radius:99px;padding:3px 10px;font-size:12px;margin:2px">${E(it.name || it.evidenceType || "شاهد")}</span>`).join("");
+  const nav = svMergeOn() ? (sec) => `<button type="button" class="pill-btn pill-ghost" data-action="sv-tab" data-section="${sec}" style="font-size:12.5px">فتح القسم لهذا العمل ↗</button>` : () => "";
+  const toolForm = S2[id + ":t"] ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;background:#fbf8f9;border-radius:10px;padding:10px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="input" id="pw-tt-${E(id)}" style="flex:1;min-width:150px"><option value="">نوع الأداة</option>${MEASUREMENT_TOOL_TYPES.map((x) => `<option>${E(x)}</option>`).join("")}</select>${inp("tn", "اسم الأداة")}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${inp("ts", "حجم العينة", "", 110)}${inp("tr", "عدد المستجيبات", "", 110)}${inp("tm", "النتيجة الرئيسية ٪", "", 120)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${inp("tl", "رابط الأداة https://", "", 200)}${inp("tR", "رابط النتائج https://", "", 200)}</div>
+      <textarea class="input" id="pw-ta-${E(id)}" rows="2" placeholder="التحليل: ماذا تقول النتائج؟"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${pillBtn("حفظ الأداة", { action: "pw-add-tool", data: { pid: id } })}${pillBtn("إلغاء", { variant: "ghost", action: "pw-toggle", data: { k: id + ":t" } })}</div></div>` : "";
+  const evForm = S2[id + ":e"] ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;background:#fbf8f9;border-radius:10px;padding:10px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="input" id="pw-et-${E(id)}" style="flex:1;min-width:150px"><option value="">نوع الشاهد</option>${EVIDENCE_TYPES_LIST.map((x) => `<option>${E(x)}</option>`).join("")}</select>${inp("en", "اسم الشاهد")}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${inp("el", "رابط الشاهد أو الملف https://", "", 240)}</div>
+      <div class="hint" style="margin:0">للصور: «فتح القسم لهذا العمل» وارفعيها هناك، وترجعين للعمل بزر «رجوع للعمل».</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${pillBtn("حفظ الشاهد", { action: "pw-add-ev", data: { pid: id } })}${pillBtn("إلغاء", { variant: "ghost", action: "pw-toggle", data: { k: id + ":e" } })}</div></div>` : "";
+  const box = (title, n, inner) => `<details class="pw-box"${n || S2[id + ":t"] || S2[id + ":e"] ? " open" : ""}><summary><b>${title}</b> <span class="hint" style="margin:0">· ${A(n)}</span></summary><div style="padding:8px 2px">${inner}</div></details>`;
+  return `<div class="pw-wrap" style="margin-top:14px;border-top:1px dashed ${BORDER};padding-top:10px">
+    <div style="font-weight:800;font-size:13px;margin-bottom:6px">قياس هذا العمل وتحليله وشواهده</div>
+    ${lock ? `<div class="hint">اكتبي «اسم العمل» أولًا، بعدها تقدرين تضيفين أداته وشواهده من هنا.</div>` : `
+    ${box("أداة القياس والتحليل", mineT.length, `${tSum || `<div class="hint" style="margin:0 0 6px">ما فيه أداة مربوطة بهذا العمل.</div>`}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${pillBtn("＋ أداة قياس هنا", { variant: "ghost", action: "pw-toggle", data: { k: id + ":t" } })}${nav("tools")}${freeT.length ? `<select class="input" data-pw-link="${E(id)}" style="max-width:240px"><option value="">ربط أداة موجودة غير مربوطة…</option>${freeT.map((t) => `<option value="${E(t.id)}">${E(t.name || t.toolType)}</option>`).join("")}</select>` : ""}</div>${toolForm}<div class="hint" style="margin:6px 0 0;color:#2f7a52">تنحفظ في «أدوات القياس» مربوطة بـ «${E(nm)}».</div>`)}
+    ${box("الشواهد والمرفقات", mineE.length, `${eSum || `<div class="hint" style="margin:0 0 6px">ما فيه شواهد مربوطة بهذا العمل.</div>`}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${pillBtn("＋ شاهد هنا", { variant: "ghost", action: "pw-toggle", data: { k: id + ":e" } })}${nav("evidence")}</div>${evForm}<div class="hint" style="margin:6px 0 0;color:#2f7a52">ينحفظ في «الشواهد والمرفقات» مربوط بنفس العمل.</div>`)}`}
+  </div>`;
+}
+function pwSaveTo(secId, key, item) {
+  const unitId = S.currentUnitId, cur = getCurrentReportEntry(); if (!cur) return false;
+  if (reportLockReason(cur, (S.units || []).find((u) => u.id === unitId))) { alert("التقرير مُرسل — ما يمكن الإضافة."); return false; }
+  const old = (cur.sections || {})[secId] || {}, data = { ...(old.data || {}) }; data[key] = [...(data[key] || []), item];
+  const sections = { ...cur.sections, [secId]: { ...old, status: old.status || "draft", data, updatedAt: Date.now() } };
+  saveReportEntry(unitId, { ...cur, sections, updatedAt: Date.now() }); return true;
+}
+function pwProg(pid) { const list = (S.activeSectionId === "programs" && S.sectionDraft && S.sectionDraft.programs) || []; return list.find((x) => x.id === pid); }
 function renderSchemaRepeaterHtml(schema, d) {
   const pfN = (schema.arrayKey === "tools" || schema.arrayKey === "evidenceItems") ? pfName() : "";
   // b349: تظهر كل العناصر تحت بعض؛ وعناصر البرنامج المركَّز عليه تأتي أولًا (بدل إخفاء الباقي حتى «عرض العام»)
@@ -860,7 +900,7 @@ function renderSchemaRepeaterHtml(schema, d) {
     const isOpen = (items.length === 1 && schema.arrayKey !== "programs") || item.id === expandedId;
     const head = `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="${esc(schema.arrayKey)}" data-id="${esc(item.id)}"><span class="repeat-item-title">${esc(schema.itemLabel)} ${i + 1}${isOpen ? "" : ` — ${esc(item[schema.fields.find((f) => f.id)?.id] || "")}`}</span>${removeBtn(schema.arrayKey, item.id)}</div>`;
     if (!isOpen) return `<div class="repeat-item">${head}</div>`;
-    return `<div class="repeat-item">${head}${renderSchemaFieldsHtml(schema.fields, schema.arrayKey, item.id, item, d)}${schema.arrayKey === "tools" ? svToolBlockHtml(item) + sbBlockHtml(item) : ""}${schema.arrayKey === "evidenceItems" ? svEvdProgramHtml(item) : ""}</div>`;
+    return `<div class="repeat-item">${head}${renderSchemaFieldsHtml(schema.fields, schema.arrayKey, item.id, item, d)}${schema.arrayKey === "tools" ? svToolBlockHtml(item) + sbBlockHtml(item) : ""}${schema.arrayKey === "evidenceItems" ? svEvdProgramHtml(item) : ""}${schema.arrayKey === "programs" ? pwBlockHtml(item) : ""}</div>`;
   }).join("");
   // hint اختياري أعلى القسم (نفس أسلوب التنبيهات المكتوبة يدويًا بأقسام مثل "الشواهد"
   // و"خطة الفترة القادمة")، وحد أقصى/أدنى اختياري لعدد العناصر (maxItems/minItems).
@@ -11379,7 +11419,7 @@ function handleReportsManageAction(action, ds) {
     case "rpt-freeze-cancel": S.ui.freezeAsk = false; break;
     case "rpt-freeze-on": S.ui.freezeAsk = false; rptFreezeSet(true, ds.old === "1"); break;
     case "rpt-freeze-off": rptFreezeSet(false); break;
-    case "rm-full-open": { const k = st.sel; if (rmDirty(st)) { rptSave(k, JSON.parse(JSON.stringify(st.draft))); st.draft = null; } S.view = "rm-full"; window.scrollTo(0, 0); break; }
+    case "rm-full-open": { const k = st.sel; if (rmDirty(st)) { rptSave(k, JSON.parse(JSON.stringify(st.draft))); st.draft = null; } S.view = "rm-full"; window.scrollTo(0, 0); if (S.isAdmin && !window.__rmSynced) { window.__rmSynced = 1; try { liveSyncReports().then(() => { window.__rpxEnts = null; if (S.view === "rm-full" || S.view === "reports-manage") render(); }).catch(() => {}); } catch (e) {} } break; }
     case "rm-select": S.ui.rmLib = ds.id; st.sel = ds.id; st.draft = null; st.confirmDel = false; st.openCols = null; break;
     case "rm-tab": st.tab = ds.tab; break;
     case "rm-set": rmSetField(ds.key, ds.value); break;
@@ -16731,7 +16771,7 @@ function pfBannerHtml() {
   const nm = pfName(); if (!nm) return "";
   const on = S.activeSectionId;
   const sub = on === "tools" ? "القياس" : on === "analysis" ? "التحليل" : "الشواهد";
-  return `<div class="no-print pf-banner"><div><small>العمل / البرنامج</small><b>${esc(nm)}</b><span> — ${sub}</span></div><button type="button" class="pill-btn pill-ghost" data-action="pf-all">عرض العام</button></div>`;
+  return `<div class="no-print pf-banner"><div><small>العمل / البرنامج</small><b>${esc(nm)}</b><span> — ${sub}</span></div><button type="button" class="pill-btn pill-primary" data-action="sv-tab" data-section="programs">↩ رجوع للعمل</button><button type="button" class="pill-btn pill-ghost" data-action="pf-all">عرض العام</button></div>`;
 }
 /* ===== استيراد الأعمال من رابط Google Sheet أو ملف (Excel/CSV) أو لصق: يكتشف الأعمدة ويُنشئ الأعمال ووحدات عدّها ===== */
 const IMP_FIELDS = [["type", "نوع العمل / البرنامج", /نوع|برنامج|عمل|فئة|مسار/], ["venue", "المقر / المركز", /مقر|مركز|موقع|جامع|مدرسة|جهة/], ["count", "عدد المستفيدات", /عدد|مستفيد|طالب|حضور/], ["teacher", "المعلمة / المنفّذة", /معلم|منفذ|مشرف|مدرب/]];
@@ -17123,8 +17163,16 @@ function ogAutoInfo(report, og, unitId) {
   try { indStampRows(report, unitId); } catch (e) { /* تجاهل */ }
   const vals = [], seen = new Set(); let tot = 0;
   const take = (row) => { if (!row || seen.has(row.id)) return; seen.add(row.id); tot++; const v = indicatorRowView(row).pct; if (v != null) vals.push(Math.max(0, Math.min(100, v))); };
+  const liveT = S.sectionDraft && S.activeSectionId === "tools" && S.sectionDraft.tools;
+  const tools = liveT || (report && report.sections && report.sections.tools && report.sections.tools.data && report.sections.tools.data.tools) || [];
+  let nT = 0;
   (og.evidenceLinks || []).forEach((ln) => {
     if (!ln) return;
+    if (ln.kind === "tool") { // b478: نتيجة أداة القياس تدخل في حساب الهدف مثل المؤشر
+      const t = tools.find((x) => x && x.id === ln.refId); if (!t || seen.has("t:" + t.id)) return; seen.add("t:" + t.id); tot++;
+      let v = null; try { v = pbResNum(t.resultMain); } catch (e) {} if (v == null) { try { v = t.analysis ? svMainPct(t.analysis, t.mainSource) : null; } catch (e) { v = null; } }
+      if (v != null && isFinite(v)) { vals.push(Math.max(0, Math.min(100, Math.round(v)))); nT++; } return;
+    }
     if (ln.kind === "ind") take(kpi.find((x) => x && x.id === ln.refId));
     else if (ln.kind === "inddef") {
       // b346: مؤشر مربوط من تعريفات المؤشرات: نبحث عن صفه في «مؤشرات الأداء» بنفس التعريف أو الاسم، وإلا يُعدّ مرتبطًا بلا إنجاز
@@ -17136,7 +17184,7 @@ function ogAutoInfo(report, og, unitId) {
   // ربط تلقائي: المؤشرات التي ربطتِها بهذا الهدف من قسم «مؤشرات الأداء» تدخل في حسابه دون إضافتها شاهدًا
   const defIds = ((S.goalsDefinitions && S.goalsDefinitions.operational) || []).filter((x) => String(x.name || "").trim() === String(og.name || "").trim()).map((x) => x.id);
   if (defIds.length) kpi.forEach((row) => { if (row && (row.goalIds || []).some((id) => defIds.indexOf(id) !== -1)) take(row); });
-  return { n: vals.length, tot, pct: vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null };
+  return { n: vals.length, nT, tot, pct: vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null };
 }
 // يحدّث level/percentage على الهدف التشغيلي نفسه (تبقى مخزّنة كما كانت فتعمل كل اللوحات دون تغيير)
 function ogApplyAuto(report, og, unitId) {
@@ -17145,7 +17193,7 @@ function ogApplyAuto(report, og, unitId) {
   const a = ogAutoInfo(report, og, unitId);
   if (a.pct == null) return { auto: false, tot: a.tot };
   og.percentage = a.pct; og.level = goalLevelFromPct(a.pct);
-  return { auto: true, n: a.n, tot: a.tot, pct: a.pct };
+  return { auto: true, n: a.n, nT: a.nT || 0, tot: a.tot, pct: a.pct };
 }
 // عند حفظ أي قسم (مثل المؤشرات): تُعاد حسبة الأهداف المرتبطة تلقائيًا
 function ogRecomputeEntry(entry, unitId) {
@@ -17184,8 +17232,8 @@ function ogTopRowHtml(g, og) {
     : fieldWrap("مستوى تحقق الهدف", true, selSub("goals", g.id, "operationalGoals", og.id, "level", og.level, GOAL_LEVELS, "اختاري المستوى"));
   const pctCell = fieldWrap("نسبة تحقق الهدف", barHtml);
   const cur = (S.ui.ogEvT || {})[og.id] || "";
-  const indCell = `<div class="field"><label class="field-label">مؤشرات مرتبطة</label><div style="font-size:13px;font-weight:800;min-height:24px;">${au.auto ? au.n + (au.n === 1 ? " مؤشر" : " مؤشرات") + (au.tot > au.n ? " من " + au.tot : "") : au.tot ? au.tot + " مرتبط، بلا إنجاز" : "لا يوجد"}</div><div class="hint" style="margin:2px 0 0;">${au.special ? "حالة خاصة اخترتِها" : au.auto ? "الحساب تلقائي" : au.tot ? "أدخلي «المتحقق» للمؤشر في «مؤشرات الأداء» ليُحسب تلقائيًا" : "اختيار يدوي"}</div></div>`;
-  const note = au.special ? `<div class="hint" style="margin:0 0 8px;">حالة خاصة اخترتِها.</div>` : au.auto ? `<div class="hint" style="margin:0 0 8px;">النسبة والمستوى تُحسبان تلقائيًا من ${au.n} ${au.n === 1 ? "مؤشر مرتبط" : "مؤشرات مرتبطة"} بالهدف.</div>` : "";
+  const indCell = `<div class="field"><label class="field-label">أدلة داخلة في الحساب</label><div style="font-size:13px;font-weight:800;min-height:24px;">${au.auto ? au.n + (au.n === 1 ? " مؤشر" : " مؤشرات") + (au.tot > au.n ? " من " + au.tot : "") : au.tot ? au.tot + " مرتبط، بلا إنجاز" : "لا يوجد"}</div><div class="hint" style="margin:2px 0 0;">${au.special ? "حالة خاصة اخترتِها" : au.auto ? "الحساب تلقائي" : au.tot ? "أدخلي «المتحقق» للمؤشر في «مؤشرات الأداء» ليُحسب تلقائيًا" : "اختيار يدوي"}</div></div>`;
+  const note = au.special ? `<div class="hint" style="margin:0 0 8px;">حالة خاصة اخترتِها.</div>` : au.auto ? `<div class="hint" style="margin:0 0 8px;">النسبة والمستوى تُحسبان تلقائيًا من ${au.nT ? (au.n - au.nT ? arabicDigits(au.n - au.nT) + " مؤشر و" : "") + arabicDigits(au.nT) + " نتيجة أداة قياس" : au.n + " " + (au.n === 1 ? "مؤشر مرتبط" : "مؤشرات مرتبطة")} بالهدف. باقي الأدلة (الشواهد والسجلات والتقارير) تثبت التحقق وتطلع في التقرير، لكن ما لها نسبة تنحسب.</div>` : "";
   const special = au.auto || au.special ? `<details class="og-adv"${au.special ? " open" : ""}><summary>خيارات متقدمة: حالة خاصة</summary>${fieldWrap("حالة خاصة (اختياري)", selSub("goals", g.id, "operationalGoals", og.id, "special", og.special || "", GOAL_SPECIAL_LEVELS, "— لا يوجد (يُحسب تلقائيًا)"))}</details>` : "";
   return `<div class="og-trio">${levelCell}${pctCell}${indCell}</div>${note}${special}`;
 }
@@ -22192,6 +22240,7 @@ function attachFormListeners() {
     }
     if (el.dataset && el.dataset.cbField != null && el.dataset.cbField !== undefined && el.type === "checkbox") { const st = cbState(); const c = el.dataset.cbField; let f = Array.isArray(st.fields) ? st.fields.slice() : []; f = el.checked ? [...new Set([...f, c])] : f.filter((x) => x !== c); st.fields = f; render(); return; }
     if (el.dataset && el.dataset.cb) { const st = cbState(); st[el.dataset.cb] = el.value; if (el.dataset.cb === "sid") st.fields = null; if (el.dataset.cb !== "name") render(); return; }
+    if (el.dataset && el.dataset.pwLink && el.value) { const p = pwProg(el.dataset.pwLink), cur = getCurrentReportEntry(); if (p && cur) { const old = (cur.sections || {}).tools || {}, arr = ((old.data || {}).tools || []).map((t) => t.id === el.value ? { ...t, relatedProgram: String(p.name || "").trim(), linkKind: "work", linkIds: [p.id] } : t); saveReportEntry(S.currentUnitId, { ...cur, sections: { ...cur.sections, tools: { ...old, data: { ...(old.data || {}), tools: arr }, updatedAt: Date.now() } }, updatedAt: Date.now() }); } render(); return; }
     if (el.dataset && el.dataset.lnkSel) { const st = S.ui.lnk || {}; (st.sel = st.sel || {})[el.dataset.lnkSel] = el.checked; render(); return; }
     if (el.dataset && el.dataset.lnkCh) { const st = S.ui.lnk || {}; (st.ch = st.ch || {})[el.dataset.lnkCh] = el.value; (st.sel = st.sel || {})[el.dataset.lnkCh] = !!el.value; render(); return; }
     if (el.dataset && el.dataset.shindUnit) { const f = S.ui.shInd || (S.ui.shInd = { indName: "", units: [], mode: "sum", target: "" }), id = el.dataset.shindUnit; f.units = el.checked ? [...new Set([...f.units, id])] : f.units.filter((x) => x !== id); render(); return; }
@@ -24342,6 +24391,16 @@ function handleReportEditorAction(action, ds) {
       return true;
     }
     case "pf-all": { S.ui.progFocus = null; render(); return true; }
+    case "pw-toggle": { const o = S.ui.pwOpen || (S.ui.pwOpen = {}); o[ds.k] = !o[ds.k]; render(); return true; }
+    case "pw-add-tool": { const p = pwProg(ds.pid); if (!p || !String(p.name || "").trim()) { alert("اكتبي اسم العمل أولًا"); return true; } const g = (k) => { const el = document.getElementById("pw-" + k + "-" + ds.pid); return el ? String(el.value || "").trim() : ""; };
+      if (!g("tn") && !g("tt")) { alert("اكتبي اسم الأداة أو اختاري نوعها"); return true; }
+      const t = { ...EMPTY_ITEM_FACTORY.tools(), toolType: g("tt"), name: g("tn"), sampleSize: g("ts"), respondentsCount: g("tr"), toolLink: g("tl"), resultsLink: g("tR"), relatedProgram: String(p.name).trim(), linkKind: "work", linkIds: [p.id], resultMain: g("tm") };
+      if (g("ta")) t.analysis = { summary: g("ta") };
+      if (pwSaveTo("tools", "tools", t)) { (S.ui.pwOpen || {})[ds.pid + ":t"] = false; S.ui.toast = "حُفظت الأداة في «أدوات القياس»"; } render(); return true; }
+    case "pw-add-ev": { const p = pwProg(ds.pid); if (!p || !String(p.name || "").trim()) { alert("اكتبي اسم العمل أولًا"); return true; } const g = (k) => { const el = document.getElementById("pw-" + k + "-" + ds.pid); return el ? String(el.value || "").trim() : ""; };
+      if (!g("en") && !g("el")) { alert("اكتبي اسم الشاهد أو رابطه"); return true; }
+      const it = { ...EMPTY_ITEM_FACTORY.evidenceItems(), evidenceType: g("et"), name: g("en"), fileLink: g("el"), relatedProgram: String(p.name).trim() };
+      if (pwSaveTo("evidence", "evidenceItems", it)) { (S.ui.pwOpen || {})[ds.pid + ":e"] = false; } render(); return true; }
     case "mp-more": { S.ui.moreProg = false; S.ui.progFocus = null; S.ui.expandedRepeatItem = S.ui.expandedRepeatItem || {}; openSection("programs"); const it = EMPTY_ITEM_FACTORY.programs(); getItemList("programs").push(it); S.ui.expandedRepeatItem.programs = it.id; render(); window.scrollTo(0, 0); return true; }
     case "mp-no": { S.ui.moreProg = false; S.ui.progFocus = null; S.ui.mpAsked = true; const list = activeReportSections(), idx = list.findIndex((s) => s.id === S.activeSectionId); if (idx < list.length - 1) openSection(list[idx + 1].id); window.scrollTo(0, 0); return true; }
     case "section-next": {
@@ -24773,12 +24832,13 @@ async function liveSyncReports() {
   const by = {};
   res.data.forEach((row) => { (by[row.unit_id] = by[row.unit_id] || []).push(rowToReport(row)); });
   const editing = S.view === "unit-report" ? S.currentReportId : null;
-  Object.keys(S.reports || {}).forEach((uid0) => {
-    const local = new Map((S.reports[uid0] || []).map((r) => [r.id, r]));
+  // b477: مديرة النظام تحتاج تقارير كل الوحدات (مو بس اللي فتحتها على هذا الجهاز) للمعاينة والتقرير النهائي
+  [...new Set(Object.keys(S.reports || {}).concat(S.isAdmin ? Object.keys(by) : []))].forEach((uid0) => {
+    const local = new Map(((S.reports || {})[uid0] || []).map((r) => [r.id, r]));
     // النسخة الأحدث تفوز؛ والتقرير المفتوح للتعبئة على هذا الجهاز يبقى كما هو
     const merged = (by[uid0] || []).map((r) => { const l = local.get(r.id); return l && (l.id === editing || (l.updatedAt || 0) > (r.updatedAt || 0)) ? l : r; });
-    (S.reports[uid0] || []).forEach((l) => { if (!merged.some((m) => m.id === l.id) && (l.id === editing || Date.now() - (l.createdAt || 0) < 60000)) merged.push(l); });
-    S.reports[uid0] = merged;
+    ((S.reports || {})[uid0] || []).forEach((l) => { if (!merged.some((m) => m.id === l.id) && (l.id === editing || Date.now() - (l.createdAt || 0) < 60000)) merged.push(l); });
+    S.reports = S.reports || {}; S.reports[uid0] = merged;
     dataStore.cacheReportsLocally(uid0, merged);
   });
 }

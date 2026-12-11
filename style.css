@@ -2539,3 +2539,11 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 /* b474: رموز QR لروابط رحلة العمل تظهر في الطباعة فقط */
 .jr-qr{display:none}
 @media print{.jr-qr{display:inline-block;vertical-align:middle;margin:2px}.jr-page a{display:none!important}}
+
+/* b479: قياس العمل وشواهده من داخل بطاقة العمل */
+.pw-box{border:1px solid #efe3e7;border-radius:12px;margin:6px 0;background:#fff}
+.pw-box>summary{cursor:pointer;padding:9px 12px;list-style:none;display:flex;gap:6px;align-items:center}
+.pw-box>summary::-webkit-details-marker{display:none}
+.pw-box>summary::before{content:"▸";color:#8a5a6a;transition:transform .2s}
+.pw-box[open]>summary::before{transform:rotate(90deg)}
+.pw-box>div{padding:0 12px 10px!important}
