@@ -34,6 +34,7 @@ const DEFAULT_SECTIONS = [
   { id: "goals", label: "الأهداف والمستهدفات" },
   { id: "kpi", label: "مؤشرات الأداء" },
   { id: "programs", label: "الأعمال والبرامج" },
+  { id: "comparisons", label: "المقارنة بالفترة السابقة" },
   { id: "stats", label: "الإحصاءات والرسوم" },
   { id: "tools", label: "أدوات القياس" },
   { id: "analysis", label: "تحليل النتائج" },
@@ -54,7 +55,7 @@ let SECTIONS = DEFAULT_SECTIONS.map((s) => ({ ...s }));
 
 const PHASES = [
   { id: "phase1", label: "التأسيس", sectionIds: ["basic", "goals", "kpi"] },
-  { id: "phase2", label: "التنفيذ", sectionIds: ["programs", "stats", "tools", "analysis"] },
+  { id: "phase2", label: "التنفيذ", sectionIds: ["programs", "comparisons", "stats", "tools", "analysis"] },
   { id: "phase3", label: "التقييم", sectionIds: ["strengths", "challenges", "improvement"] },
   { id: "phase4", label: "الأثر والتميز", sectionIds: ["initiatives", "impact", "recommendations"] },
   { id: "phase5", label: "الإغلاق والاعتماد", sectionIds: ["nextplan", "evidence", "review"] },
@@ -2163,6 +2164,7 @@ function statusMeta(status) {
 }
 function sectionStatus(report, sectionId) {
   const st = report?.sections?.[sectionId]?.status || "not_started";
+  if (sectionId === "comparisons" && st === "not_started") { try { if ((((report.sections.analysis || {}).data || {}).comparisons || []).some(rptHasValue)) return "completed"; } catch (e) {} }
   if (sectionId === "basic" && st === "draft") { try { if (!basicMissing(report.sections.basic.data || {}).length) return "completed"; } catch (e) {} }
   return st;
 }
@@ -3174,6 +3176,7 @@ async function refreshRolesPersonsFromDb() {
 function applyReportSectionDefs(list) {
   let defs = Array.isArray(list) && list.length ? list : DEFAULT_SECTIONS.map((s, i) => ({ id: s.id, label: s.label, order: i, enabled: true }));
   if (!defs.some((x) => x.id === "stats")) { const pr = defs.find((x) => x.id === "programs"); defs = defs.concat([{ id: "stats", label: "الإحصاءات والرسوم", order: pr ? (pr.order ?? 0) + 0.5 : 99, enabled: true }]); }
+  if (!defs.some((x) => x.id === "comparisons")) { const stt = defs.find((x) => x.id === "stats"); defs = defs.concat([{ id: "comparisons", label: "المقارنة بالفترة السابقة", order: stt ? (stt.order ?? 0) - 0.1 : 99, enabled: true }]); }
   S.reportSectionDefs = defs;
   SECTIONS = defs.filter((s) => s.enabled !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((s) => ({ id: s.id, label: s.label }));
   if (!SECTIONS.length) SECTIONS = DEFAULT_SECTIONS.map((s) => ({ ...s })); // شبكة أمان: لا يبقى النظام بلا أقسام أبدًا
@@ -9499,7 +9502,7 @@ const AGG_CHAPTERS = [
 const AGG_SEC_MAP = { indicators: "kpi", programs: "programs", achievements: "impact", strengths: "strengths", challenges: "challenges", recs: "recommendations", initiatives: "initiatives", nextTasks: "nextplan" };
 // فصول "عرض التقرير كاملًا" (تقرير الوحدة) = أقسام التعبئة نفسها (إدارة أقسام التقرير) بنفس الأسماء والترتيب،
 // + «ملخص التقرير» أولًا و«الإغلاق والاعتماد» آخرًا. أي قسم جديد يظهر تلقائيًا.
-const UNIT_SECTION_ICONS = { basic: "document", goals: "target", kpi: "gauge", programs: "layers", tools: "layers", analysis: "check", strengths: "check", challenges: "bell", improvement: "pencil", initiatives: "sparkles", impact: "sparkles", recommendations: "pencil", nextplan: "calendar", evidence: "save", review: "check" };
+const UNIT_SECTION_ICONS = { comparisons: "gauge", basic: "document", goals: "target", kpi: "gauge", programs: "layers", tools: "layers", analysis: "check", strengths: "check", challenges: "bell", improvement: "pencil", initiatives: "sparkles", impact: "sparkles", recommendations: "pencil", nextplan: "calendar", evidence: "save", review: "check" };
 function unitChapterDefs(report, unitId) {
   return [
     { key: "summary", title: "ملخص التقرير", icon: "sparkles", special: "summary" },
@@ -17289,7 +17292,8 @@ function renderUnitReport() {
 function loadSectionIntoDraft(sectionId) {
   const entry = getCurrentReportEntry();
   if (!entry) return;
-  const saved = entry.sections?.[sectionId] || { status: "not_started", data: {} };
+  let saved = entry.sections?.[sectionId] || { status: "not_started", data: {} };
+  if (sectionId === "comparisons") saved = { ...saved, data: (entry.sections?.analysis || {}).data || {} };
   S.activeSectionId = sectionId;
   S.sectionDraft = JSON.parse(JSON.stringify(saved.data || {}));
   if (sectionId === "basic" && S.sectionDraft.mainEntity === undefined) S.sectionDraft.mainEntity = "إدارة التعليم النسائي";
@@ -17344,7 +17348,11 @@ function persistSection(sectionId, data, status) {
     return;
   }
   const prevNote = current.sections && current.sections[sectionId] && current.sections[sectionId].reviewNote;
-  const updatedSections = { ...current.sections, [sectionId]: { status, data, updatedAt: Date.now(), ...(prevNote ? { reviewNote: prevNote } : {}) } };
+  let updatedSections = { ...current.sections, [sectionId]: { status, data, updatedAt: Date.now(), ...(prevNote ? { reviewNote: prevNote } : {}) } };
+  if (sectionId === "comparisons") { // b494: المقارنات تُحفظ داخل «تحليل النتائج» كما كانت
+    const an = (current.sections && current.sections.analysis) || { status: "not_started", data: {} };
+    updatedSections = { ...current.sections, analysis: { ...an, data: { ...(an.data || {}), comparisons: data.comparisons || [] }, updatedAt: Date.now() }, comparisons: { status, data: {}, updatedAt: Date.now(), ...(prevNote ? { reviewNote: prevNote } : {}) } };
+  }
   let updatedShared = current.shared || {};
   let updatedLabel = current.label;
   if (sectionId === "basic") {
@@ -17551,6 +17559,7 @@ function renderSectionFields(section, d, unit, report) {
     case "stats": return statsSectionHtml(d);
     case "tools": return toolsSectionHtml(d);
     case "analysis": return analysisSectionHtml(d);
+    case "comparisons": return comparisonsSectionHtml(d);
     case "strengths": return strengthsSectionHtml(d);
     case "challenges": return challengesSectionHtml(d);
     case "improvement": return improvementSectionHtml(d);
@@ -19038,6 +19047,20 @@ function programAnalysesFormHtml(d) {
   const menu = S.ui.anMenu ? `<div style="position:absolute;inset-inline-end:0;top:100%;margin-top:6px;z-index:20;min-width:240px;border:1px solid #ead9de;border-radius:12px;background:#fff;box-shadow:0 6px 18px rgba(107,35,55,.14);overflow:hidden">${mItem("general", "تحليل عام للوحدة", hasGen ? "موجود بالفعل" : "نتائج لا ترتبط ببرنامج معيّن", hasGen)}${mItem("program", "تحليل لعمل أو برنامج", "يظهر داخل بطاقة ذلك البرنامج")}</div>` : "";
   return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #ead9de;padding-bottom:8px;margin:18px 0 10px"><div class="subhead" style="margin:0;border:0;padding:0">تحليل النتائج</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div style="position:relative">${pillBtn("إضافة", { variant: "primary", icon: iconPlus(15, "#fff"), action: "an-menu" })}${menu}</div>${pillBtn("إدخال من نص", { variant: "ghost", icon: iconLayers(15, ROSE), action: "bk-open", data: { arr: "programAnalyses" } })}</div></div><div class="hint" style="margin:0 0 8px">أضيفي تحليلًا عامًا للوحدة، أو تحليلًا لعمل أو برنامج بعينه فيظهر داخل بطاقته في التقرير. وتحليل الاستبانة المربوطة ببرنامج يُضاف هنا تلقائيًا.</div>${bkPanelHtml("programAnalyses")}${items}`;
 }
+function cmpSecOn() { try { return SECTIONS.some((x) => x.id === "comparisons"); } catch (e) { return false; } }
+function comparisonsSectionHtml(d) {
+  const comparisons = d.comparisons || [], comparisonsSchema = SECTION_FIELD_SCHEMAS.analysisComparisons;
+  const expandedId = schemaExpandedItemId("comparisons", comparisons);
+  const rows = comparisons.map((c, i) => {
+    const isOpen = comparisons.length === 1 || c.id === expandedId;
+    const head = `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="comparisons" data-id="${esc(c.id)}"><span class="repeat-item-title">مقارنة ${i + 1}${isOpen ? "" : ` — ${esc(c.topic || "")}`}</span>${removeBtn("comparisons", c.id)}</div>`;
+    if (!isOpen) return `<div class="repeat-item">${head}</div>`;
+    return `<div class="repeat-item">${head}${renderSchemaFieldsHtml(comparisonsSchema.fields, "comparisons", c.id, c, d)}</div>`;
+  }).join("");
+  return `${comparisons.length ? "" : `<div class="hint" style="margin-bottom:10px">قارني نتيجة هذه الفترة بفترات سابقة (هدف أو مؤشر أو برنامج أو موضوع حر) فيظهر رسم بالنتيجة والحكم في التقرير.</div>`}
+    ${rows}
+    <div style="margin-top:12px;">${pillBtn("إضافة مقارنة", { variant: "primary", icon: iconPlus(15, "#fff"), action: "add-item", data: { arr: "comparisons" } })}</div>`;
+}
 /* ---- تحليل النتائج ---- */
 function analysisSectionHtml(d) {
   const comparisons = d.comparisons || [];
@@ -19057,9 +19080,7 @@ function analysisSectionHtml(d) {
     ${svFillBlockHtml(d)}
     <div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:9px 12px;margin-bottom:18px;">يظهر هذا القسم بعد إدخال المؤشرات وأدوات القياس.</div>
     ${programAnalysesFormHtml(d)}
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #ead9de;padding-bottom:8px;margin:18px 0 10px"><div class="subhead" style="margin:0;border:0;padding:0">المقارنة بالفترة السابقة</div><div class="bk-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${pillBtn("إضافة مقارنة", { variant: "primary", icon: iconPlus(15, "#fff"), action: "add-item", data: { arr: "comparisons" } })}</div></div>
-    ${comparisons.length ? "" : `<div class="hint" style="margin-bottom:10px">قارني نتيجة هذه الفترة بفترات سابقة (هدف أو مؤشر أو برنامج أو موضوع حر) فيظهر رسم بالنتيجة والحكم في التقرير. اضغطي «إضافة مقارنة».</div>`}
-    ${rows}
+    ${cmpSecOn() ? "" : `<div class="subhead">المقارنة بالفترة السابقة</div>` + comparisonsSectionHtml(d)}
     <div style="margin-top:22px;">${fieldWrap("الخلاصة التحليلية", txt(null, null, "summary", d.summary, "خلاصة تحليلية لا تزيد على 500 حرف", 90) + `<div class="char-count">${(d.summary || "").length} / 500</div>`)}</div>
     <div style="margin-top:18px;">${notesFieldHtml(d)}</div>`;
 }
@@ -21292,7 +21313,7 @@ function rptJourneyParts(report) {
   const kt = (v, l, c) => `<div${c ? ` class="${c}"` : ""}><span>${l}</span><b>${v}</b></div>`;
   const ap = avg(pcts), ar = avg(rates);
   const tiles = progs.length || tools.length ? `<div class="rg-scope"><div class="rg-rk">${kt(progs.length, "أعمال وبرامج", "")}${kt(tools.length, "أدوات قياس", "")}${ar != null ? kt(ar + "٪", "نسبة الاستجابة", "ok") : ""}</div></div>` : "";
-  const cmp = (an.comparisons || []).filter(rptHasValue), anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
+  const cmp = (cmpSecOn() ? [] : (an.comparisons || [])).filter(rptHasValue), anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
   const hasAn = cmp.length || (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim());
   const evBody = (() => { try { return evBodyHtml(report); } catch (e) { return ""; } })();
   let ach = "", achRows = []; try { ach = pcStatsTableHtml(progs, report); achRows = pcStatsRows(progs, report); } catch (e) {}
@@ -21376,7 +21397,7 @@ function rptMeasureHtml(report) {
       ${indHtml ? `<div class="rpt-pc-s">المؤشرات</div>${indHtml}` : ""}${pt.length ? `<div class="rpt-pc-s">أدوات القياس وتحليل النتائج</div>${pt.map(rptMeasureToolHtml).join("")}` : ""}${pe.length ? `<div class="rpt-pc-s">الشواهد والمرفقات (${pe.length})</div><div class="rpt-evq">${pe.map((it) => rptEvJump(rptAggPre() + "rpt-evp-" + (progs.indexOf(p) + 1), it.name || it.evidenceType || "شاهد", "rpt-ecode")).join("")}</div>` : ""}</div>`;
   }).join("");
   const gt = tools.filter((t) => !progs.some((p) => toolIsOf(t, p))), ge = evs.filter((it) => !isLinked(it));
-  const cmp = (an.comparisons || []).filter(rptHasValue);
+  const cmp = (cmpSecOn() ? [] : (an.comparisons || [])).filter(rptHasValue);
   const anTxt = svAnalysisTextBlocks(an, textBlock) + (an.summary ? textBlock("الخلاصة التحليلية", an.summary) : "");
   const hasGen = gt.length || ge.length || cmp.length || (anTxt && String(anTxt).replace(/<[^>]*>/g, "").trim());
   const gen = hasGen ? `<div class="rpt-pc rpt-pc-gen"><div class="rpt-pc-h"><b>قياس وتحليل وشواهد عامة</b></div>
@@ -21599,9 +21620,13 @@ function sectionBodyOnly(section, saved, report) {
   } else if (section.id === "tools") {
     body = rptSchemaItemsHtml("tools", d.tools, "لا توجد أدوات مُدخلة.") + (d.tools || []).filter((t) => t && t.analysis).map(svReportHtml).join("");
 
+  } else if (section.id === "comparisons") {
+    const cm = ((((report.sections || {}).analysis || {}).data || {}).comparisons || []).filter(rptHasValue);
+    body = cm.length ? rptSchemaItemsHtml("analysis", cm) : emptyHint("لا توجد مقارنات مُدخلة.");
+
   } else if (section.id === "analysis") {
     body = svAnalysisTextBlocks(d, textBlock);
-    if ((d.comparisons || []).filter(rptHasValue).length) body += rptSchemaItemsHtml("analysis", d.comparisons);
+    if (!cmpSecOn() && (d.comparisons || []).filter(rptHasValue).length) body += rptSchemaItemsHtml("analysis", d.comparisons);
     body += textBlock("الخلاصة التحليلية", d.summary);
 
   } else if (section.id === "strengths") {
@@ -21819,7 +21844,7 @@ function reportSummaryHtml0(report, title, basicHtml, ctx) {
 /* يجمع أكثر من قسم تحت عنوان فصل واحد رسمي — إذا كان الفصل يحوي أكثر من قسم،
    يضيف عنوانًا فرعيًا لكل قسم داخله بدون تكرار شارة الحالة (لا نفقد أي معلومة،
    فقط ننظمها ضمن هيكل التقرير الرسمي المطلوب). */
-const RPT_CH_SUB = { basic: "بيانات التقرير وجهة الإعداد", goals: "ما تسعى الوحدة لتحقيقه خلال الفترة", kpi: "قياس الأداء مقابل المستهدف", programs: "ما تم تنفيذه خلال الفترة", tools: "الأدوات المستخدمة في القياس", analysis: "قراءة النتائج وما وراءها", strengths: "ما تميّز به الأداء", challenges: "ما واجه العمل وأثره", improvement: "ما يمكن تطويره", initiatives: "مبادرات وممارسات نوعية", impact: "الأثر المتحقق وقصص النجاح", recommendations: "ما نوصي به للفترة القادمة", nextplan: "توجّهات الفترة القادمة", evidence: "الشواهد المؤيدة للتقرير", review: "المراجعة والاعتماد", summary: "نظرة عامة على أداء الفترة", approval: "الخلاصة والاعتماد" };
+const RPT_CH_SUB = { comparisons: "نتائج هذه الفترة مقارنة بالفترات السابقة", basic: "بيانات التقرير وجهة الإعداد", goals: "ما تسعى الوحدة لتحقيقه خلال الفترة", kpi: "قياس الأداء مقابل المستهدف", programs: "ما تم تنفيذه خلال الفترة", tools: "الأدوات المستخدمة في القياس", analysis: "قراءة النتائج وما وراءها", strengths: "ما تميّز به الأداء", challenges: "ما واجه العمل وأثره", improvement: "ما يمكن تطويره", initiatives: "مبادرات وممارسات نوعية", impact: "الأثر المتحقق وقصص النجاح", recommendations: "ما نوصي به للفترة القادمة", nextplan: "توجّهات الفترة القادمة", evidence: "الشواهد المؤيدة للتقرير", review: "المراجعة والاعتماد", summary: "نظرة عامة على أداء الفترة", approval: "الخلاصة والاعتماد" };
 function rptChSubHtml(key) { return RPT_CH_SUB[key] ? `<div class="rpt-chapter-sub">${esc(RPT_CH_SUB[key])}</div>` : ""; }
 function rvApply(html, s, key) { if (/class="gix"/.test(String(html || ""))) return html; const m = ((s && s.secView) || {})[key]; return m && /^(table|chart|nums)$/.test(m) ? String(html).replace('<section class="rpt-chapter', '<section data-rv="' + m + '" class="rpt-chapter') : html; }
 function reportChapterHtml(iconFn, title, sectionIds, report, extraTop) {
@@ -21904,7 +21929,7 @@ function rptGroupChapterHtml(c, iconFn, title, report, extraTop) {
   } else if (c.group === "measure") {
     const tl = (rptGData(report, "tools").tools || []).filter(rptHasValue);
     const an = rptGData(report, "analysis");
-    const cmp = (an.comparisons || []).filter(rptHasValue);
+    const cmp = (cmpSecOn() ? [] : (an.comparisons || [])).filter(rptHasValue);
     if (has("tools")) {
       const rows = tl.map((t) => `<li><b>${esc(t.name || "—")}</b>${t.toolType ? `<span>${esc(t.toolType)}</span>` : ""}${t.respondentsCount ? `<span>الاستجابات: ${esc(t.respondentsCount)}${t.sampleSize ? " من " + esc(t.sampleSize) : ""}</span>` : ""}${t.resultQuality ? `<span>${esc(t.resultQuality)}</span>` : ""}</li>`).join("");
       inner += rptGCard("أدوات القياس", iconLayers(15, "var(--rpt-burgundy)"), tl.length, rows ? `<ul class="rpt-glist">${rows}</ul>` : `<div class="hint">لا توجد أدوات.</div>`, "wide");
@@ -25312,6 +25337,7 @@ function trySaveSectionWithStatus(status) {
   S.sectionSaveError = "";
   const auto = autoSectionComplete(S.activeSectionId, S.sectionDraft);
   if (auto !== null) { status = auto ? "completed" : "draft"; S.sectionCompleted = auto; }
+  else if (S.activeSectionId === "comparisons") { const has = (S.sectionDraft.comparisons || []).some(rptHasValue); status = has ? "completed" : "draft"; S.sectionCompleted = has; }
   else if (S.activeSectionId !== "basic" && S.activeSectionId !== "review") { const has = rptHasValue(S.sectionDraft) && !((S.activeSectionId === "goals" || S.activeSectionId === "kpi") && goalsKpiMissing(S.activeSectionId, S.sectionDraft).length); status = has ? "completed" : "draft"; S.sectionCompleted = has; }
   persistSection(S.activeSectionId, S.sectionDraft, status);
   if (S.sectionSaveError) return false;
