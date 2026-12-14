@@ -1510,6 +1510,12 @@ function pushReportToDb(unitId, entry) {
 // الوظيفي" والأقسام والوحدات الحقيقية لا تتأثر إطلاقًا.
 function adminReportsReadOnly() { return !!(S.isAdmin && !S.__adminAllowWrite); }
 const ADMIN_READONLY_BLOCKED = ["open-or-create-report", "create-new-report", "delete-report", "confirm-delete-report", "ap-send", "ap-send-confirm", "ap-advance", "ap-return", "ap-open-edit"];
+/* b487: حالة الأرشفة (رابط Drive) تنحفظ في التقرير حتى لو الحساب مديرة النظام (اطلاع فقط) — تغيّر حقل archive بس */
+function arcSaveMeta(unitId, entry) {
+  const list = ensureUnitReportsLoaded(unitId).map((r) => (r.id === entry.id ? { ...r, archive: entry.archive } : r));
+  S.reports[unitId] = list; dataStore.saveReports(unitId, list);
+  const full = list.find((r) => r.id === entry.id); if (full) pushReportToDb(unitId, full);
+}
 function saveReportEntry(unitId, updatedEntry) {
   if (adminReportsReadOnly()) return;
   try { if (updatedEntry && updatedEntry.status === "approved" && rptFreezeOn() && !(updatedEntry.shared && updatedEntry.shared.designSnap)) updatedEntry = { ...updatedEntry, shared: { ...(updatedEntry.shared || {}), designSnap: rptDesignSnapNow() } }; } catch (e) {} // b461: تثبيت الشكل يوم الاعتماد
@@ -1656,7 +1662,7 @@ const AUTO_PERM_OPTS = [
   { k: "edit", label: "تعدّل", color: "#C0782E", t: "تفتح التقرير وتعدّل فيه بنفسها قبل ما ترسله." },
   { k: "note", label: "ملاحظة إلزامية", color: "#5b3a73", t: "ما ترسل ولا تعتمد إلا إذا كتبت ملاحظة." },
   { k: "curate", label: "تعتمد أبرز النتائج والتوصيات", color: "#24527a", t: "تختار من التقرير أهم الإنجازات والتوصيات — تطلع أولًا في الملخص والتقرير النهائي." },
-  { k: "final", label: "اعتماد نهائي", color: "#2E6B52", t: "لما تعتمد يصير التقرير «معتمد» وينتهي المسار عندها — ما يطلع للي فوقها." },
+  { k: "final", label: "اعتماد نهائي", color: "#2E6B52", t: "تقدر تعتمده نهائيًا عندها (يصير «معتمد» وينتهي المسار)، أو ترسله للي فوقها إذا فيه مرحلة بعدها — الاختيار وقت القرار." },
   { k: "skip", label: "تتخطّاها صاحبتها", color: "#4d5a66", t: "صاحبة المرحلة تقدر تتخطّاها لوحداتها من «الإعدادات»، واللي قبلها تقدر ترسل للي بعدها مباشرة." },
   { k: "info", label: "للعلم فقط", color: "#6f5f66", t: "توصلها نسخة تشوفها — والتقرير ما يوقف عندها." }];
 function apAutoPerm(pk) { return { ...AUTO_PERM_DEFAULT, ...((autoPathCfg().perms || {})[pk] || {}) }; }
@@ -1912,7 +1918,7 @@ function apAdvanceOrReturn(unitId, reportId, isReturn, notes, opts) {
   }
   if (cur.noteRequired && !notes) return "هذه المرحلة تلزم كتابة ملاحظة قبل الإرسال.";
   // «ترسل لـ»: الافتراضي اللي بعدها، وتقدر تتجاوز لأعلى لو كل اللي بينهم يُسمح بتخطّيها
-  let next = cur.finalApprove ? null : after[0];
+  let next = cur.finalApprove && !opts.forward ? null : after[0]; // b488: «إرسال» بدل الاعتماد النهائي
   if (next && opts.toKey && opts.toKey !== next.key) {
     const j = after.findIndex((x) => x.key === opts.toKey);
     if (j < 0 || after.slice(0, j).some((x) => !x.allowSkip)) return "ما يمديك ترسله لهذه المرحلة — اللي بينكم لازم يمر عليها.";
@@ -1953,8 +1959,9 @@ function apDecisionHtml(item) {
   const canRet = stage.canReturn || stage.canComplete || stage.canBack;
   // «ترسل لـ»: اللي بعدها، وما بعدها لو كل اللي بينهم يُسمح بتخطّيها
   const targets = [];
-  if (!stage.finalApprove) for (let j = 0; j < after.length; j++) { targets.push(after[j]); if (!after[j].allowSkip) break; }
-  const next = targets[0];
+  for (let j = 0; j < after.length; j++) { targets.push(after[j]); if (!after[j].allowSkip) break; }
+  const next = stage.finalApprove ? null : targets[0];
+  const fwd = stage.finalApprove ? targets[0] : null; // b488: اعتماد نهائي + إرسال للي فوق (الاثنين موجودين)
   const advLabel = stage.finalApprove ? "اعتماد نهائي" : stage.canApprove ? (next ? "اعتماد وإرسال" : "اعتماد نهائي") : (next ? "إرسال" : "إنهاء المرحلة");
   const cand = stage.canCurate ? collectCurationCandidatesForUnits([unit]) : null;
   const curated = ((report.shared || {}).curatedKeys) || [];
@@ -1970,10 +1977,12 @@ function apDecisionHtml(item) {
     <textarea id="cp-notes-${esc(key)}" class="input" style="width:100%;min-height:56px;margin-bottom:10px;" placeholder="ملاحظات عامة (${stage.noteRequired ? "إلزامية" : "اختياري"}${canRet ? "، وتلزم عند الإعادة إن لم تكتبي ملاحظة على قسم" : ""})...">${esc(apDraftGet(key, "__gen"))}</textarea>
     ${stage.canReturn || stage.canComplete ? `<details style="margin-bottom:10px;"><summary style="font-size:12px;font-weight:700;color:${ROSE};cursor:pointer;">ملاحظات على أقسام محددة (تظهر داخل القسم نفسه عند الإعادة)</summary>
       <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">${reportSections(report, unit.id).map((sc) => `<textarea id="cp-sec-${esc(key)}-${esc(sc.id)}" class="input" style="width:100%;min-height:40px;" placeholder="ملاحظة على: ${esc(sc.label)}">${esc(apDraftGet(key, sc.id))}</textarea>`).join("")}</div></details>` : ""}
-    ${targets.length > 1 ? `<div class="field" style="margin-bottom:10px;"><label class="field-label" for="cp-to-${esc(key)}">ترسل لـ</label><select class="input" id="cp-to-${esc(key)}">${targets.map((t, j) => `<option value="${esc(t.key)}">${esc(t.name)}${j ? " (تتجاوز " + esc(targets.slice(0, j).map((x) => x.name).join("، ")) + ")" : ""}</option>`).join("")}</select></div>`
-      : next ? `<div class="hint" style="margin-bottom:10px;">يروح بعدك إلى: <b>${esc(next.name)}</b></div>` : ""}
+    ${fwd ? `<div class="hint" style="margin-bottom:10px;line-height:1.9;">تقدرين <b>تعتمدينه نهائيًا</b> هنا (ينتهي المسار وينحفظ في الأرشيف)، أو <b>ترسلينه إلى «${esc(fwd.name)}»</b> وهي اللي تعتمد.</div>${targets.length > 1 ? `<div class="field" style="margin-bottom:10px;"><label class="field-label" for="cp-to-${esc(key)}">لو أرسلتيه، يروح لـ</label><select class="input" id="cp-to-${esc(key)}">${targets.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join("")}</select></div>` : ""}` : ""}
+    ${!fwd && targets.length > 1 ? `<div class="field" style="margin-bottom:10px;"><label class="field-label" for="cp-to-${esc(key)}">ترسل لـ</label><select class="input" id="cp-to-${esc(key)}">${targets.map((t, j) => `<option value="${esc(t.key)}">${esc(t.name)}${j ? " (تتجاوز " + esc(targets.slice(0, j).map((x) => x.name).join("، ")) + ")" : ""}</option>`).join("")}</select></div>`
+      : next && !fwd ? `<div class="hint" style="margin-bottom:10px;">يروح بعدك إلى: <b>${esc(next.name)}</b></div>` : ""}
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       ${pillBtn(advLabel, { icon: iconCheckCircle(14, "#fff"), action: "ap-advance", data: { unitId: unit.id, reportId: report.id } })}
+      ${fwd ? pillBtn("إرسال إلى «" + fwd.name + "»", { variant: "soft", action: "ap-advance", data: { unitId: unit.id, reportId: report.id, fwd: "1" } }) : ""}
       ${stage.canReturn ? pillBtn("إعادة للتعديل", { variant: "ghost", icon: iconX(14, INK), action: "ap-return", data: { unitId: unit.id, reportId: report.id, rtype: "returned" } }) : ""}
       ${stage.canComplete ? pillBtn("إعادة للاستكمال", { variant: "ghost", icon: iconX(14, INK), action: "ap-return", data: { unitId: unit.id, reportId: report.id, rtype: "needs_completion" } }) : ""}
       ${stage.canBack && prev ? pillBtn("إعادة إلى «" + prev.name + "»", { variant: "ghost", action: "ap-return", data: { unitId: unit.id, reportId: report.id, rtype: "prev" } }) : ""}
@@ -2322,8 +2331,9 @@ function render0() {
     html = shellWrap(renderApprovalPathTracking());
   } else if (S.view === "shapes-library") {
     html = shellWrap(renderShapesLibraryPage());
-  } else if (S.view === "rpx-library") {
-    html = shellWrap(renderRpxLibraryPage());
+  } else if (S.view === "rpx-library") { // b489: صارت داخل «تصميم اللوحات ← مكتبة الأشكال»
+    S.view = "shapes-library"; S.ui.dzTab = "lib";
+    html = shellWrap(renderShapesLibraryPage());
   } else if (S.view === "office-archive") {
     html = shellWrap(renderOfficeArchive());
   } else if (S.view === "office-summary") {
@@ -2431,13 +2441,13 @@ const SIDEBAR_PAGES = [
   { id: "site-settings", label: "إعدادات الموقع", group: "الرئيسية", icon: "gauge" },
   { id: "all-reports", label: "جميع التقارير", group: "standalone", icon: "document" },
   { id: "indicators-manage", label: "إدارة مؤشرات الأداء", group: "إدارة التقارير", icon: "gauge" },
-  { id: "shapes-library", label: "تصميم اللوحات", group: "إدارة التقارير", icon: "layers" },
-  { id: "rpx-library", label: "مكتبة رسوم التقارير", group: "إدارة التقارير", icon: "layers" },
+  { id: "shapes-library", label: "تصميم اللوحات", group: "standalone", icon: "layers" },
+  { id: "rpx-library", label: "مكتبة رسوم التقارير", group: "merged", icon: "layers" }, // b489: صارت تبويب «مكتبة الأشكال» داخل «تصميم اللوحات»
   { id: "goals-manage", label: "إدارة الأهداف والمستهدفات", group: "إدارة التقارير", icon: "target" },
   { id: "sections-manage", label: "إدارة أقسام التقرير", group: "إدارة التقارير", icon: "layers" },
   { id: "report-tabs-manage", label: "إدارة أزرار التقارير", group: "إدارة التقارير", icon: "layers" },
   { id: "field-schemas-manage", label: "إدارة حقول الأقسام", group: "إدارة التقارير", icon: "layers" },
-  { id: "reports-manage", label: "تصميم التقارير", group: "إدارة التقارير", icon: "printer" },
+  { id: "reports-manage", label: "تصميم التقارير", group: "standalone", icon: "printer" },
   { id: "units-manage", label: "المستخدمون", group: "standalone", icon: "building" },
   // صفحة مستقلة قائمة بذاتها (نفس نمط "office-curation" للمكتب) — بدل ما تكون
   // قسمًا مدمجًا داخل صفحة أخرى، حسب طلب نجود الصريح.
@@ -2463,7 +2473,7 @@ const SIDEBAR_PAGES = [
 // مجموعة واحدة قابلة للطي ("unit-home")، فأصبحت الآن أربعة روابط رئيسية
 // مستقلة بالشريط الجانبي — بلا طي وبلا اشتراط مسبق بوحدة/قسم محدّد، تمامًا
 // بنفس أسلوب "جميع التقارير" — حسب طلب نجود الصريح.
-const SIDEBAR_GROUPS = ["__standalone__dashboard", "__standalone__admin-reports", "__standalone__custom-path-inbox", "__standalone__department-curation", "__standalone__items-inbox", "__standalone__site-settings", "إدارة التقارير", "__standalone__all-reports", "__standalone__units-manage", "__standalone__browse-structure", "__standalone__office-archive", "__standalone__office-summary", "__standalone__executive-summary", "__standalone__executive-final-report", "__standalone__reports-content", "التقارير المجمّعة", "الإدارة العليا", "مكتب الإشراف", "الهيكل التنظيمي", "__standalone__unit-dashboard", "__standalone__unit-reports", "__standalone__unit-report", "__standalone__unit-settings", "__standalone__unit-notifications", "__standalone__unit-all-reports"];
+const SIDEBAR_GROUPS = ["__standalone__dashboard", "__standalone__admin-reports", "__standalone__custom-path-inbox", "__standalone__department-curation", "__standalone__items-inbox", "__standalone__site-settings", "__standalone__units-manage", "__standalone__shapes-library", "__standalone__reports-manage", "إدارة التقارير", "__standalone__all-reports", "__standalone__browse-structure", "__standalone__office-archive", "__standalone__office-summary", "__standalone__executive-summary", "__standalone__executive-final-report", "__standalone__reports-content", "التقارير المجمّعة", "الإدارة العليا", "مكتب الإشراف", "الهيكل التنظيمي", "__standalone__unit-dashboard", "__standalone__unit-reports", "__standalone__unit-report", "__standalone__unit-settings", "__standalone__unit-notifications", "__standalone__unit-all-reports"];
 const SIDEBAR_GROUP_LABELS = { "unit-home": "الرئيسية", "الإدارة العليا": "إدارة التعليم النسائي" };
 
 // كتالوج "إجراءات" التقرير — يُستخدم لصلاحيات الأزرار في الأدوار. كل id هنا
@@ -2573,7 +2583,7 @@ function inboxViaReportsHub(visibleIds) {
 function computeVisibleSidebarPages() {
   let out0 = computeVisibleSidebarPages0();
   // b455: «التنبيهات» تظهر في القائمة الجانبية تلقائيًا لكل حساب (بدون صلاحية)
-  if (S.currentUser && !out0.some((p) => p.id === "unit-notifications")) { const np = SIDEBAR_PAGES.find((p) => p.id === "unit-notifications"); if (np) out0 = out0.concat([np]); }
+  if (S.currentUser && !S.isAdmin && !out0.some((p) => p.id === "unit-notifications")) { const np = SIDEBAR_PAGES.find((p) => p.id === "unit-notifications"); if (np) out0 = out0.concat([np]); }
   if (S.isAdmin) out0 = out0.filter((p) => p.id !== "exec-decisions"); // مديرة النظام تمنح الصفحة للأدوار فقط
   if (!upReportsMode()) return out0;
   return out0.map((p) => p.id === "all-reports" ? { ...p, label: "تقارير الوحدات" } : p.id === "unit-reports" && (S.isDepartmentUser || S.isOfficeUser) ? { ...p, label: "تقاريري" } : p);
@@ -4752,7 +4762,7 @@ function rpxOldHtml(sid, its, oid) {
   } catch (e) { return ""; }
 }
 /* ---- صفحة «مكتبة رسوم التقارير» ---- */
-function renderRpxLibraryPage() {
+function renderRpxLibraryPage(embedded) {
   libCleanMig(); libCleanMig2();
   const ents = rpxLatest(rpxAllEnts()), hide = libHide();
   const withData = RPX_SEC_IDS.filter((x) => rpxItems(x, ents).length);
@@ -4770,8 +4780,8 @@ function renderRpxLibraryPage() {
   // b452: الظاهرة فوق، والمخفية في قسم مطوي لوحدها (بدون معاينة لتسريع الصفحة)
   const sect2 = (title, keys, list) => { const on = list.filter((x) => !hide[x[0]]), off = list.filter((x) => hide[x[0]]);
     return `<div class="card" style="margin-bottom:12px;padding:12px 14px;"><div style="font-weight:800;font-size:calc(var(--rpt-table-fs,12px)*1.167);">${title} (${on.length} ظاهرة) ${bulk(keys)}</div>${on.length ? grid(on.map(([k, l, f]) => { let pv = ""; try { pv = f(); } catch (e) {} return tog(k, l, pv); }).join("")) : '<div class="hint" style="margin-top:6px">لا توجد أشكال ظاهرة.</div>'}${off.length ? `<details style="margin-top:10px;border-top:1px dashed var(--rpt-line,#eadde2);padding-top:8px"><summary style="cursor:pointer;font-weight:800;color:#8a7279">الأشكال المخفية (${off.length}) — اضغطي على أي شكل لإظهاره</summary><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${off.map(([k, l]) => `<button type="button" class="pill-btn pill-ghost" data-action="lib-toggle" data-key="${esc(k)}" style="opacity:.75">↺ ${rpxH(l)}</button>`).join("")}</div></details>` : ""}</div>`; };
-  return `<div class="page-wrap"><div class="page-inner">
-    ${topBarHtml({ title: "مكتبة رسوم التقارير", subtitle: "مكتبة عامة لكل الأقسام: ما تخفينه يختفي من قوائم كل الأقسام، وما تُبقينه يأخذ بيانات القسم الذي تختارينه عند استخدامه.", right: "" })}
+  return `<div class="${embedded ? "" : "page-wrap"}"><div class="${embedded ? "" : "page-inner"}">
+    ${embedded ? "" : topBarHtml({ title: "مكتبة رسوم التقارير", subtitle: "مكتبة عامة لكل الأقسام: ما تخفينه يختفي من قوائم كل الأقسام، وما تُبقينه يأخذ بيانات القسم الذي تختارينه عند استخدامه.", right: "" })}
     <div class="card" style="margin-bottom:12px;padding:12px 14px;"><div style="font-weight:800;font-size:calc(var(--rpt-table-fs,12px)*1.083);">المعاينة ببيانات قسم:</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${secBtns || '<span class="hint">لا توجد بيانات في أي قسم بعد.</span>'}</div><div class="rm-hint" style="margin-top:6px;">يظهر هنا ما يناسب بيانات هذا القسم فقط.</div></div>
     ${its.length ? sect2("📊 الرسوم", keysC, cl.map(([id, l]) => ["rpx:" + id, l, () => rpxChartHtml(sec, its, id)])) + sect2("🧾 الجداول", keysT, tl.map(([id, l]) => ["rpx" + "t:" + id, l, () => rpxTableHtml(sec, its, id)])) + sect2("🎨 أشكالك القديمة", keysO, oldIds.map((id) => ["shape:" + id, SHAPES_LIB[id].name, () => rpxOldHtml(sec, its, id)])) : ""}
   </div></div>`;
@@ -4898,10 +4908,8 @@ const DASH_ADMIN_BLOCKS = [
   { key: "opsKpis", label: "بطاقات: متأخرة، عالقة، معادة، نسبة الالتزام" },
   { key: "opsDeptCompliance", label: "الالتزام لكل قسم" },
   { key: "opsHealth", label: "سلامة النظام" },
-  { key: "opsSections", label: "أقسام التقرير (تشغيل وإطفاء)" },
   { key: "opsAggReports", label: "إدارة التقارير المجمّعة" },
   { key: "opsRecent", label: "آخر التقارير (بحث وعرض وPDF)" },
-  { key: "opsRoles", label: "الأزرار والصفحات لكل دور (تشغيل وإطفاء)" },
   { key: "opsStuck", label: "تقارير واقفة في المسار" },
   { key: "opsMissing", label: "ما رفعت تقرير الفترة الحالية" },
   { key: "opsReturned", label: "تقارير معادة ما انعدّلت" },
@@ -6868,7 +6876,7 @@ function opsBlocksInner(kind, units) {
     healthH = dashCard("سلامة النظام", "كل بند يفتح صفحة إصلاحه — لا تُعرض أي أرقام سرية", row(noPin, "أشخاص بلا رقم سري", "units-manage", true) + row(off, "أشخاص موقوفون", "units-manage", false) + row(noPath, "وحدات بلا مسار اعتماد فعّال", "units-manage", true) + row(noDept, "وحدات غير مربوطة بقسم", "units-manage", false) + (() => { const a = archiveCfg(S.siteSettings && S.siteSettings.theme); const dBad = a.drive && (!String(a.scriptUrl || "").trim() || !String(a.rootFolder || "").trim()) ? 1 : 0; const shBad = a.sheet && !String(a.scriptUrl || "").trim() ? 1 : 0; return row(dBad, a.drive ? "Drive مفعّل ينقصه رابط السكربت أو المجلد" : "Drive غير مفعّل (القاعدة تحفظ دائمًا)", "site-settings", true) + row(shBad, a.sheet ? "الشيت مفعّل وينقصه رابط السكربت" : "الشيت غير مفعّل", "site-settings", true); })());
   }
   let secH = "", aggH = "";
-  if (!dashHidden(kind, "opsSections")) {
+  if (false) { // b489: حُذفت (نسخة من «إدارة أقسام التقرير»)
     const defs = sortedSectionDefs();
     const off = defs.filter((d) => d.enabled === false).length;
     secH = dashCard("أقسام التقرير", `المفعّل يظهر في كل التقارير، والمطفأ يختفي ويرجع بالتفعيل · ${defs.length - off} مفعّل · ${off} مطفأ`,
@@ -6890,7 +6898,7 @@ function opsBlocksInner(kind, units) {
       + (shown.length ? shown.map((x) => { const m = reportStatusMeta(x.report.status); return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-top:1px solid ${BORDER};"><div style="flex:1 1 160px;min-width:0;"><div style="font-size:13px;font-weight:800;">${esc(x.unit.name)}</div><div style="font-size:11.5px;color:${SUBTLE};">${esc(x.report.label || "تقرير")}</div></div>${badgeHtml(m.label, m.color, m.bg)}<button type="button" class="pill-btn pill-ghost" style="padding:5px 10px;" data-action="view-report-pdf" data-unit-id="${esc(x.unit.id)}" data-report-id="${esc(x.report.id)}">عرض</button></div>`; }).join("") : `<div class="hint">لا توجد نتائج.</div>`)
       + `<div style="margin-top:10px;"><button type="button" class="pill-btn pill-ghost" data-action="nav-to" data-view="all-reports">فتح جميع التقارير</button></div>`);
   }
-  if (!dashHidden(kind, "opsRoles")) {
+  if (false) { // b489: حُذفت (نسخة من «جدول صلاحيات كل الأدوار»)
     const cat = BUTTON_CATALOG.filter((b) => !CORE_REPORT_BUTTONS.includes(b.id) && !["ap-advance", "ap-return"].includes(b.id) && b.id.indexOf("chip:") !== 0);
     const sw = (on, role, kd, id) => `<button type="button" class="sw-tg ${on ? "on" : ""}" data-action="ops-perm-toggle" data-role-id="${esc(role.id)}" data-kind="${kd}" data-id="${esc(id)}" aria-pressed="${on}" style="flex:none;"><i></i></button>`;
     rolesH = dashCard("الأزرار والصفحات", "اضغطي المفتاح لتشغيل أو إطفاء الصفحة أو الزر للدور · الإطفاء يطلب تأكيدًا",
@@ -11771,11 +11779,11 @@ function renderSiteSettingsInner() {
           opts.forEach((f) => siteFontLoad(f.value));
           const optHtml = (sel) => opts.map((f) => `<option value="${esc(f.value)}" style="font-family:'${esc(f.value)}';" ${sel === f.value ? "selected" : ""}>${esc(f.label)}</option>`).join("");
           return `${fieldLabel("خط النصوص (يشمل الأزرار والجداول بكل الصفحات — عدا التقرير المطبوع نفسه)")}
-        <div class="st-tiles">${opts.map((f) => `<button type="button" class="st-tile${mainF === f.value ? " on" : ""}" data-action="font-pick" data-sel="site-font-family" data-v="${esc(f.value)}" style="font-family:'${esc(f.value)}';"><span style="display:block;font-size:11px;opacity:.7;font-family:inherit;">${esc(f.label.replace(" (خط مرفوع)", ""))}</span><span style="display:block;font-size:18px;margin-top:4px;">تقرير الأداء</span></button>`).join("")}</div>
-        <select class="input" id="site-font-family" style="display:none;">${optHtml(mainF)}</select>
+        <div class="st-tiles" style="display:none;">${opts.map((f) => `<button type="button" class="st-tile${mainF === f.value ? " on" : ""}" data-action="font-pick" data-sel="site-font-family" data-v="${esc(f.value)}" style="font-family:'${esc(f.value)}';"><span style="display:block;font-size:11px;opacity:.7;font-family:inherit;">${esc(f.label.replace(" (خط مرفوع)", ""))}</span><span style="display:block;font-size:18px;margin-top:4px;">تقرير الأداء</span></button>`).join("")}</div>
+        <select class="input" id="site-font-family" style="margin-bottom:14px;font-family:'${esc(mainF)}';font-size:15px;">${optHtml(mainF)}</select>
         ${fieldLabel("خط العناوين")}
-        <div class="st-tiles"><button type="button" class="st-tile${headF ? "" : " on"}" data-action="font-pick" data-sel="site-heading-font" data-v="">نفس خط النصوص</button>${opts.map((f) => `<button type="button" class="st-tile${headF === f.value ? " on" : ""}" data-action="font-pick" data-sel="site-heading-font" data-v="${esc(f.value)}" style="font-family:'${esc(f.value)}';">${esc(f.label.replace(" (خط مرفوع)", ""))}</button>`).join("")}</div>
-        <select class="input" id="site-heading-font" style="display:none;"><option value="" ${headF ? "" : "selected"}>نفس خط النصوص</option>${optHtml(headF)}</select>
+        <div class="st-tiles" style="display:none;"><button type="button" class="st-tile${headF ? "" : " on"}" data-action="font-pick" data-sel="site-heading-font" data-v="">نفس خط النصوص</button>${opts.map((f) => `<button type="button" class="st-tile${headF === f.value ? " on" : ""}" data-action="font-pick" data-sel="site-heading-font" data-v="${esc(f.value)}" style="font-family:'${esc(f.value)}';">${esc(f.label.replace(" (خط مرفوع)", ""))}</button>`).join("")}</div>
+        <select class="input" id="site-heading-font" style="margin-bottom:14px;font-family:'${esc(headF || mainF)}';font-size:15px;"><option value="" ${headF ? "" : "selected"}>نفس خط النصوص</option>${optHtml(headF)}</select>
         <div style="border:1px solid ${BORDER};border-radius:10px;padding:14px 16px;background:${GRAY_BG};font-family:'${esc(mainF)}';margin-bottom:12px;">
           <div style="font-size:18px;font-weight:800;margin-bottom:4px;font-family:'${esc(headF || mainF)}';">عنوان تجريبي — تقرير الأداء الدوري</div>
           <div style="font-size:13px;color:${SUBTLE};">هذا نص تجريبي بالخط المختار: وحدة الاختبارات — جمعية فرقان لتحفيظ القرآن الكريم ١٢٣٤٥٦٧٨٩٠</div>
@@ -20436,7 +20444,7 @@ function renderShapesLibraryPage() {
     ${tabs}
     ${S.isAdmin ? syncBannerHtml() : ""}
     <div data-dz="dash" style="${sh("dash")}">${S.isAdmin && cur === "dash" ? dashSettingsCardHtml() : ""}</div>
-    <div data-dz="lib" style="${sh("lib")}"><div class="card" style="padding:12px 14px;"><div style="font-weight:800;font-size:14px;">🗂️ مكتبة الأشكال</div><div class="rm-hint" style="margin:6px 0;">تختارين منها ما تبقينه وما تخفينه من الرسوم والجداول، وتشاهدينها ببيانات كل قسم.</div><button type="button" class="pill-btn" data-action="lib-open">فتح «مكتبة رسوم التقارير» ←</button></div></div>
+    <div data-dz="lib" style="${sh("lib")}">${S.isAdmin && cur === "lib" ? renderRpxLibraryPage(true) : ""}</div>
   </div></div>`;
 }
 function shapePickerHtml(target) {
@@ -22379,7 +22387,7 @@ async function archiveRun(unitId, reportId, only) {
   if (targets.includes("drive")) { try { blob = await reportPdfBlob(unit, report, true); } catch (e) { st.res.drive = { ok: false, error: e.message }; targets.splice(targets.indexOf("drive"), 1); } }
   for (const t of targets) { st.res[t] = await archiveRunTarget(t, unit, report, blob); if (S.ui.arOpen) render(); }
   st.busy = false;
-  try { const cur = ((S.reports || {})[unitId] || []).find((r) => r.id === reportId); if (cur) saveReportEntry(unitId, { ...cur, archive: { at: Date.now(), drive: st.res.drive ? { ok: !!st.res.drive.ok, url: st.res.drive.url || "" } : (cur.archive || {}).drive, sheet: st.res.sheet ? { ok: !!st.res.sheet.ok } : (cur.archive || {}).sheet } }); } catch (e) { /* تجاهل */ }
+  try { const cur = ((S.reports || {})[unitId] || []).find((r) => r.id === reportId); if (cur) arcSaveMeta(unitId, { ...cur, archive: { at: Date.now(), drive: st.res.drive ? { ok: !!st.res.drive.ok, url: st.res.drive.url || "" } : (cur.archive || {}).drive, sheet: st.res.sheet ? { ok: !!st.res.sheet.ok } : (cur.archive || {}).sheet } }); } catch (e) { /* تجاهل */ }
   if (S.ui.arOpen) render();
 }
 function archiveModalHtml(unit, report) {
@@ -23292,7 +23300,7 @@ function attachClickListener() {
       case "lib-toggle": { libToggle(ds.key); render(); break; }
       case "lib-bulk": { libSetMany(String(ds.keys || "").split(",").filter(Boolean), !!ds.hide); render(); break; }
       case "lib-sec": { S.ui.libSec = ds.sec; render(); break; }
-      case "lib-open": { S.view = "rpx-library"; render(); break; }
+      case "lib-open": { S.view = "shapes-library"; S.ui.dzTab = "lib"; render(); break; }
       case "rpx-card": { S.ui.rpxCard = !S.ui.rpxCard; break; }
       case "rpx-gal": { const k = ds.sec + "|" + ds.kind; S.ui.rpxGal = S.ui.rpxGal === k ? "" : k; break; }
       case "rpx-preset-save": { const inp = document.getElementById("rpxPresetName"); rpxPresetSave(ds.n || (inp && inp.value)); break; }
@@ -24156,7 +24164,7 @@ function attachClickListener() {
         const secNotes = {};
         SECTIONS.forEach((sc) => { const el = document.getElementById("cp-sec-" + key + "-" + sc.id); if (el && el.value.trim()) secNotes[sc.id] = el.value.trim(); });
         const toEl = document.getElementById("cp-to-" + key);
-        const err = apAdvanceOrReturn(ds.unitId, ds.reportId, isReturn, notes, { sectionNotes: secNotes, type: ds.rtype || "returned", toKey: toEl ? toEl.value : "" });
+        const err = apAdvanceOrReturn(ds.unitId, ds.reportId, isReturn, notes, { sectionNotes: secNotes, type: ds.rtype || "returned", toKey: toEl ? toEl.value : "", forward: ds.fwd === "1" });
         if (err) { alert(err); break; }
         if (S.ui.apDraft) delete S.ui.apDraft[key];
         if (S.view === "full-report") S.view = "custom-path-inbox";
