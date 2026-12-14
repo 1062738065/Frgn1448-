@@ -900,7 +900,7 @@ function renderSchemaRepeaterHtml(schema, d) {
     const isOpen = (items.length === 1 && schema.arrayKey !== "programs") || item.id === expandedId;
     const head = `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="${esc(schema.arrayKey)}" data-id="${esc(item.id)}"><span class="repeat-item-title">${esc(schema.itemLabel)} ${i + 1}${isOpen ? "" : ` — ${esc(item[schema.fields.find((f) => f.id)?.id] || "")}`}</span>${removeBtn(schema.arrayKey, item.id)}</div>`;
     if (!isOpen) return `<div class="repeat-item">${head}</div>`;
-    return `<div class="repeat-item">${head}${renderSchemaFieldsHtml(schema.fields, schema.arrayKey, item.id, item, d)}${schema.arrayKey === "tools" ? svToolBlockHtml(item) + sbBlockHtml(item) : ""}${schema.arrayKey === "evidenceItems" ? svEvdProgramHtml(item) : ""}${schema.arrayKey === "programs" ? pwBlockHtml(item) : ""}</div>`;
+    return `<div class="repeat-item">${head}${schema.arrayKey === "tools" ? toolFieldsOrderedHtml(schema, item, d) : renderSchemaFieldsHtml(schema.fields, schema.arrayKey, item.id, item, d)}${schema.arrayKey === "evidenceItems" ? svEvdProgramHtml(item) : ""}${schema.arrayKey === "programs" ? pwBlockHtml(item) : ""}</div>`;
   }).join("");
   // hint اختياري أعلى القسم (نفس أسلوب التنبيهات المكتوبة يدويًا بأقسام مثل "الشواهد"
   // و"خطة الفترة القادمة")، وحد أقصى/أدنى اختياري لعدد العناصر (maxItems/minItems).
@@ -2152,8 +2152,8 @@ function activeReportSections() { return reportSectionsNav(getReportEntry(S.curr
 function computeProgress(report, unitId) {
   const list = reportSections(report, unitId);
   const total = list.length;
-  const completed = list.filter((s) => report?.sections?.[s.id]?.status === "completed").length;
-  const drafted = list.filter((s) => report?.sections?.[s.id]?.status === "draft").length;
+  const completed = list.filter((s) => sectionStatus(report, s.id) === "completed").length;
+  const drafted = list.filter((s) => sectionStatus(report, s.id) === "draft").length;
   return { completed, drafted, total, percent: total ? Math.round((completed / total) * 100) : 0 };
 }
 function statusMeta(status) {
@@ -2161,7 +2161,11 @@ function statusMeta(status) {
   if (status === "draft") return { label: "ناقص", color: GOLD, bg: GOLD_BG };
   return { label: "لم يبدأ", color: SUBTLE, bg: GRAY_BG };
 }
-function sectionStatus(report, sectionId) { return report?.sections?.[sectionId]?.status || "not_started"; }
+function sectionStatus(report, sectionId) {
+  const st = report?.sections?.[sectionId]?.status || "not_started";
+  if (sectionId === "basic" && st === "draft") { try { if (!basicMissing(report.sections.basic.data || {}).length) return "completed"; } catch (e) {} }
+  return st;
+}
 function esc(v) {
   if (v == null) return "";
   return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -17288,6 +17292,7 @@ function loadSectionIntoDraft(sectionId) {
   const saved = entry.sections?.[sectionId] || { status: "not_started", data: {} };
   S.activeSectionId = sectionId;
   S.sectionDraft = JSON.parse(JSON.stringify(saved.data || {}));
+  if (sectionId === "basic" && S.sectionDraft.mainEntity === undefined) S.sectionDraft.mainEntity = "إدارة التعليم النسائي";
   if (sectionId === "basic") { const un = (S.units || []).find((u) => u.id === S.currentUnitId); const dp = un && (S.departments || []).find((x) => x.id === un.departmentId); S.sectionDraft.entityName = unitParentName(un) || (dp ? dp.name : ""); }
   S.sectionCompleted = saved.status === "completed";
   S.sectionSaveStatus = ""; S.sectionSaveError = "";
@@ -18520,6 +18525,16 @@ function svAr(x, d) { const v = Number(x); if (!isFinite(v)) return ""; return v
 function fieldWrapH(label, hint, a, b) {
   const w = b === undefined ? fieldWrap(label, a) : fieldWrap(label, a, b);
   return w.replace(/<\/div>$/, `<div class="hint" style="margin-top:3px;font-size:11.5px">${hint}</div></div>`);
+}
+// b493: ترتيب حقول أداة القياس فقط (بدون تغيير عملها): رابط النسخة بعد الربط، تاريخ التطبيق بعد الفئة،
+// والمستجيبات ونسبة الاستجابة والجودة بعد «إدخال نتائج الأداة». «رابط نتائجها» داخل خيار «رابط جدول».
+function toolFieldsOrderedHtml(schema, item, d) {
+  const POST = ["respondentsCount", "responseRate", "resultQuality"], all = (schema.fields || []).filter((f) => f && f.id !== "resultsLink");
+  let pre = all.filter((f) => POST.indexOf(f.id) === -1);
+  const mv = (id, afterId) => { const f = pre.find((x) => x.id === id), a = pre.findIndex((x) => x.id === afterId); if (!f || a < 0) return; pre = pre.filter((x) => x !== f); const i = pre.findIndex((x) => x.id === afterId); pre.splice(i + 1, 0, f); };
+  mv("toolLink", "relatedProgram"); mv("applicationDate", "targetGroup");
+  const post = POST.map((id) => all.find((f) => f.id === id)).filter(Boolean);
+  return renderSchemaFieldsHtml(pre, schema.arrayKey, item.id, item, d) + svToolBlockHtml(item) + renderSchemaFieldsHtml(post, schema.arrayKey, item.id, item, d) + sbBlockHtml(item);
 }
 function svRespFieldHtml(t) {
   const auto = !!(t.autoFields && t.autoFields.respondentsCount) && !t.respManual;
@@ -25305,6 +25320,7 @@ function trySaveSectionWithStatus(status) {
 // حالة القسم تلقائية: مكتمل = كل الحقول الإلزامية معبأة في كل عنصر (وفيه عنصر واحد على الأقل). null = قسم بلا حقول مولَّدة (تبقى يدوية)
 function basicMissing(draft) {
   const sc = SECTION_FIELD_SCHEMAS.basic; if (!sc || !draft) return [];
+  if (draft.mainEntity === undefined) draft = { ...draft, mainEntity: "إدارة التعليم النسائي" };
   const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
   return (sc.fields || []).filter((f) => f && f.required && f.type !== "computed").filter((f) => {
     if (filled(draft[f.id])) return false;
