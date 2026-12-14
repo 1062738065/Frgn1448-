@@ -18789,7 +18789,7 @@ function svToolBlockHtml(t) {
     </div>` : "";
   const tab = (S.ui.svTab && S.ui.svTab[t.id]) || "f", dis = busy ? "disabled" : "";
   const TB = [["f", "ملف", "Excel أو CSV"], ["p", "لصق جدول", "من Google Sheets"], ["l", "رابط جدول", "Google"], ["m", "يدويًا", "أرقام جاهزة"]];
-  const tabs = `<div class="svs-tabs">${TB.map(([k, l, s2]) => `<button type="button" class="svs-tab${tab === k ? " on" : ""}" data-action="sv-tab" data-id="${esc(t.id)}" data-tab="${k}">${l}<small>${s2}</small></button>`).join("")}</div>`;
+  const tabs = `<div class="svs-tabs">${TB.map(([k, l, s2]) => `<button type="button" class="svs-tab${tab === k ? " on" : ""}" data-action="svs-tab" data-id="${esc(t.id)}" data-tab="${k}">${l}<small>${s2}</small></button>`).join("")}</div>`;
   const panel = tab === "f" ? `<div class="field"><input type="file" class="input" accept=".xlsx,.xls,.csv,.tsv,.txt" data-sv-file="${esc(t.id)}" ${dis} /><div class="hint" style="margin-top:6px;">ملف الردود من Google Forms (صف لكل مستجيبة، وعمود لكل سؤال).</div></div>`
     : tab === "p" ? `<div class="field"><textarea class="input" rows="4" dir="auto" data-sv-paste="${esc(t.id)}" placeholder="انسخي كل الجدول من Google Sheets (مع صف العناوين) والصقيه هنا">${esc(paste)}</textarea></div><button type="button" class="pill-btn pill-primary" data-action="sv-read-paste" data-id="${esc(t.id)}" ${dis}>${busy === "paste" ? "جارٍ التحليل…" : "تحليل الجدول الملصق"}</button>`
     : tab === "l" ? `${fieldWrapH("رابط نتائجها", "رابط جدول الردود (يلزم أن يكون متاحًا للقراءة)", inp("tools", t.id, "resultsLink", t.resultsLink, "https://..."))}<button type="button" class="pill-btn pill-primary" data-action="sv-read-link" data-id="${esc(t.id)}" ${dis}>${busy === "link" ? "جارٍ القراءة…" : "قراءة وتحليل من الرابط"}</button>`
@@ -18882,7 +18882,7 @@ function svAction(action, ds) {
     });
     const scEl = document.getElementById("svr-scale-" + ds.id); pd.rules = { cols, scale: scEl ? Number(scEl.value) || 0 : 0 }; const an2 = svAnalyze(pd.rows, pd.rules); if (an2) pd.an = an2; render(); return true;
   }
-  if (action === "sv-tab") { S.ui.svTab = S.ui.svTab || {}; S.ui.svTab[ds.id] = ds.tab || "f"; render(); return true; }
+  if (action === "svs-tab") { S.ui.svTab = S.ui.svTab || {}; S.ui.svTab[ds.id] = ds.tab || "f"; render(); return true; }
   if (action === "sv-read-link") { svRunRead(ds.id, "link"); return true; }
   if (action === "sv-read-paste") { svRunRead(ds.id, "paste"); return true; }
   if (action === "sv-clear") { const t = svFindTool(ds.id); if (t) { t.analysis = null; t.autoFields = null; t.prevAnalysis = null; svSetMsg(ds.id, ""); autoSaveSchedule(); } render(); return true; }
@@ -18970,16 +18970,16 @@ function toolsSectionHtml(d) {
       ${fieldWrapH("اسم الأداة", "العنوان الذي يظهر في التقرير",  true, inp("tools", t.id, "name", t.name, "اسم أداة القياس"))}
       ${fieldWrapH("الهدف من استخدامها", "ماذا تقيس الأداة ولماذا استُخدمت",  txt("tools", t.id, "purpose", t.purpose, "لماذا استُخدمت هذه الأداة؟"))}
       ${fieldWrapH("الجهة أو البرنامج المرتبط بها", "يربط الأداة ببرنامج التقرير وتحليله",  (rptProgramNames().length ? sel("tools", t.id, "relatedProgram", t.relatedProgram, [...new Set([...rptProgramNames(), ...(t.relatedProgram ? [t.relatedProgram] : [])])], "بدون ربط") : inp("tools", t.id, "relatedProgram", t.relatedProgram, "مثال: دورة إدارة الوقت")))}
+      ${fieldWrapH("رابط نسخة الأداة", "رابط نموذج الأداة نفسه",  inp("tools", t.id, "toolLink", t.toolLink, "https://..."))}
       ${fieldWrapH("الفئة التي طبقت عليها", "من طُبقت عليهم الأداة",  inp("tools", t.id, "targetGroup", t.targetGroup, "مثال: الموظفات"))}
+      ${fieldWrapH("تاريخ التطبيق", "متى طُبقت الأداة",  inp("tools", t.id, "applicationDate", t.applicationDate, "", "date"))}
       <div class="row-flex">
         ${fieldWrapH("حجم المجتمع", "كل الفئة المعنية",  inp("tools", t.id, "populationSize", t.populationSize, "0", "number"))}
         ${fieldWrapH("حجم العينة", "من استُهدفوا بالأداة",  inp("tools", t.id, "sampleSize", t.sampleSize, "0", "number"))}
       </div>
+      ${svToolBlockHtml(t)}
       ${svRespFieldHtml(t)}
       ${fieldWrapH("نسبة الاستجابة", "تُحسب تلقائيًا: المستجيبات ÷ العينة",  readonlyBox(responseRate != null ? `${responseRate}٪` : "تُحسب تلقائيًا بعد إدخال حجم العينة وعدد المستجيبات"))}
-      ${fieldWrapH("تاريخ التطبيق", "متى طُبقت الأداة",  inp("tools", t.id, "applicationDate", t.applicationDate, "", "date"))}
-      ${fieldWrapH("رابط نسخة الأداة", "رابط نموذج الأداة نفسه",  inp("tools", t.id, "toolLink", t.toolLink, "https://..."))}
-      ${svToolBlockHtml(t)}
       ${svResultBlockHtml(t)}
       <div class="subhead">جودة نتائج الأداة</div>
       ${fieldWrap("", sel("tools", t.id, "resultQuality", t.resultQuality, TOOL_RESULT_QUALITY, "اختاري جودة النتائج"))}
@@ -25098,7 +25098,7 @@ function handleReportEditorAction(action, ds) {
     case "shp-open": S.ui.shpOpen = true; render(); return true;
     case "shp-close": S.ui.shpOpen = false; render(); return true;
     case "shp-cat": S.ui.shpCat = ds.cat || ""; render(); return true;
-    case "sv-read-link": case "sv-read-paste": case "sv-clear": case "sv-fill": case "sv-confirm": case "sv-cancel": case "sv-rules-apply": case "sv-tab": return svAction(action, ds);
+    case "sv-read-link": case "sv-read-paste": case "sv-clear": case "sv-fill": case "sv-confirm": case "sv-cancel": case "sv-rules-apply": case "svs-tab": return svAction(action, ds);
     case "shp-add": {
       const sh = SHAPES_LIB[ds.shape]; if (!sh) return true;
       const list = getItemList("shapeBlocks");
@@ -25303,7 +25303,17 @@ function trySaveSectionWithStatus(status) {
   return true;
 }
 // حالة القسم تلقائية: مكتمل = كل الحقول الإلزامية معبأة في كل عنصر (وفيه عنصر واحد على الأقل). null = قسم بلا حقول مولَّدة (تبقى يدوية)
+function basicMissing(draft) {
+  const sc = SECTION_FIELD_SCHEMAS.basic; if (!sc || !draft) return [];
+  const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
+  return (sc.fields || []).filter((f) => f && f.required && f.type !== "computed").filter((f) => {
+    if (filled(draft[f.id])) return false;
+    if ((f.id === "preparerName" || f.id === "preparerTitle") && Array.isArray(draft.preparers)) { const k = f.id === "preparerName" ? "name" : "title"; if (draft.preparers.some((x) => x && filled(x[k]))) return false; }
+    return true;
+  }).map((f) => f.label);
+}
 function autoSectionComplete(sectionId, draft) {
+  if (sectionId === "basic") return draft ? basicMissing(draft).length === 0 : null;
   const sc = SECTION_FIELD_SCHEMAS[sectionId];
   if (!sc || !sc.arrayKey || !Array.isArray(sc.fields) || !draft) return null;
   const items = Array.isArray(draft[sc.arrayKey]) ? draft[sc.arrayKey] : [];
@@ -25343,6 +25353,7 @@ function goalsKpiMissing(sectionId, draft) {
 }
 function autoSectionMissing(sectionId, draft) {
   if ((sectionId === "goals" || sectionId === "kpi") && draft) return goalsKpiMissing(sectionId, draft);
+  if (sectionId === "basic") return basicMissing(draft);
   const sc = SECTION_FIELD_SCHEMAS[sectionId]; if (!sc || !draft) return [];
   const items = Array.isArray(draft[sc.arrayKey]) ? draft[sc.arrayKey] : [];
   const out = new Map(); const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
