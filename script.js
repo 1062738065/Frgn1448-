@@ -3197,7 +3197,7 @@ async function refreshReportSectionsFromDb() {
 // وأيضًا عند تحميل تخصيصات محفوظة) ويسجّل أي حقل "قائمة قابلة للتوسعة" جديد في
 // CUSTOM_OPTION_FIELD_MAP عشان يشتغل زر "أخرى" فيه تلقائيًا بدون كود إضافي.
 function setSectionFieldsLive(sectionId, fields) {
-  if (sectionId === "goalsEvidence") fields = (fields || []).map((f) => ({ ...f, required: false, label: f.id === "evidenceType" ? "أدلة تحقق الهدف" : f.label }));
+  if (sectionId === "goalsEvidence") fields = (fields || []).map((f) => ({ ...f, label: f.id === "evidenceType" ? "أدلة تحقق الهدف" : f.label }));
   const existing = SECTION_FIELD_SCHEMAS[sectionId];
   const itemLabel = (existing && existing.itemLabel) || (SECTIONS.find((s) => s.id === sectionId) || {}).label || sectionId;
   // نحافظ على arrayKey الأصلي (اسم الحقل اللي تُخزَّن فيه البيانات فعليًا، مثال: قسم
@@ -3218,8 +3218,13 @@ function setSectionFieldsLive(sectionId, fields) {
 // يطبّق تخصيصات حقول محفوظة (من القاعدة أو من التخزين المحلي) فوق SECTION_FIELD_SCHEMAS
 // الافتراضي المكتوب بالكود — قسم بدون تخصيص محفوظ (أو بتخصيص فارغ لم يُحفظ فعليًا
 // بعد) يبقى بتعريفه الافتراضي كما هو تمامًا.
+// b490: «إلزامي» للحقول الأساسية للمؤشر (خط الأساس / المتحقق) — الحقول نفسها ثابتة لأن الحسابات مبنية عليها
+let KPI_CORE_REQ = { baseline: false, actual: false };
+const KPI_CORE_FIELDS = [{ id: "baseline", label: "خط الأساس" }, { id: "actual", label: "المتحقق" }];
 function applyFieldSchemaOverrides(map) {
+  try { const kc = (map || {}).__kpiCore, on = (id) => Array.isArray(kc) && kc.some((x) => x && x.id === id && x.required); KPI_CORE_REQ = { baseline: on("baseline"), actual: on("actual") }; } catch (e) {}
   Object.keys(map || {}).forEach((sectionId) => {
+    if (sectionId.indexOf("__") === 0) return;
     let fields = map[sectionId];
     if (!Array.isArray(fields) || !fields.length) return;
     if (sectionId === "analysisComparisons") {
@@ -16698,7 +16703,7 @@ const SCHEMA_FIELD_TYPES_WITH_OPTIONS = ["select", "radio", "expandableSelect", 
 function fieldSchemaManagedSections() {
   // الأقسام المضافة من «إدارة أقسام التقرير» تظهر هنا أيضًا لتُضاف لها حقولها
   const custom = SECTIONS.filter((sc) => !DEFAULT_SECTIONS.some((x) => x.id === sc.id) && !SECTION_FIELD_SCHEMAS[sc.id]).map((sc) => ({ id: sc.id, label: sc.label + " (قسم مضاف)" }));
-  return custom.concat(Object.keys(SECTION_FIELD_SCHEMAS).filter((id) => id !== "goalsEvidence").map((id) => {
+  return custom.concat(Object.keys(SECTION_FIELD_SCHEMAS).map((id) => {
     const schema = SECTION_FIELD_SCHEMAS[id] || {};
     const sectionDef = SECTIONS.find((s) => s.id === id);
     // sectionLabel تسمية صريحة اختيارية — تُستخدم لأي تعريف حقول مضمّن داخل قسم
@@ -16781,6 +16786,13 @@ function fieldIconTileHtml(key, size, colorIdx, custom) {
 function fieldSchemaRowHtml(field, index, total, sectionId) {
   const typeLabel = SCHEMA_FIELD_TYPE_LABELS[field.type] || field.type;
   const isComputed = field.type === "computed";
+  if (sectionId === "goalsEvidence" || field.__core) {
+    const act = field.__core ? `data-action="kpicore-req" data-id="${esc(field.id)}"` : `data-action="toggle-schema-required" data-section="${esc(sectionId)}" data-id="${esc(field.id)}"`;
+    return `<div class="card prs-card" style="display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:18px;">
+    <div style="display:flex;align-items:center;gap:12px;min-width:0;">${fieldIconTileHtml(fieldIconKeyOf(field), 34, undefined, field)}<div style="min-width:0;"><div style="font-size:13.5px;font-weight:800;">${esc(field.label)}${field.required ? ` <span style="color:${ROSE};">*</span>` : ""}</div><div style="margin-top:5px;"><span style="font-size:10.5px;font-weight:700;color:${BLUE};background:${BLUE_BG};padding:2px 9px;border-radius:999px;">حقل ثابت — يتعدل «إلزامي» فقط</span></div></div></div>
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:${SUBTLE};flex-shrink:0;">إلزامي <button type="button" class="sw-tg ${field.required ? "on" : ""}" ${act} aria-pressed="${!!field.required}"><i></i></button></label>
+  </div>`;
+  }
   const btn = "width:30px;height:30px;border:1px solid " + BORDER;
   return `<div class="card prs-card" style="display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:18px;${isComputed ? "opacity:.85;" : ""}">
     <div style="display:flex;align-items:center;gap:12px;min-width:0;">
@@ -16832,8 +16844,10 @@ function renderFieldSchemasManage() {
     <div>
       <div style="min-width:0;">
         ${editingId === "__new__" ? fieldEditFormHtml(draft, true) : ""}
-        <div style="font-size:15px;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${iconLayers(18, ROSE)} <span style="flex:1;">حقول «${esc((sections.find((s) => s.id === activeSectionId) || {}).label || activeSectionId)}»</span><span class="badge" style="background:${GRAY_BG};color:${ROSE};">${fields.length} حقل</span><span class="badge" style="background:${DANGER_BG};color:${DANGER};">${fields.filter((f) => f.required).length} إلزامي</span>${editingId === "__new__" ? "" : pillBtn("إضافة حقل", { icon: iconPlus(14, "#fff"), action: "start-add-field", data: { section: activeSectionId } })}</div>
+        <div style="font-size:15px;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${iconLayers(18, ROSE)} <span style="flex:1;">حقول «${esc((sections.find((s) => s.id === activeSectionId) || {}).label || activeSectionId)}»</span><span class="badge" style="background:${GRAY_BG};color:${ROSE};">${fields.length} حقل</span><span class="badge" style="background:${DANGER_BG};color:${DANGER};">${fields.filter((f) => f.required).length} إلزامي</span>${editingId === "__new__" || activeSectionId === "goalsEvidence" ? "" : pillBtn("إضافة حقل", { icon: iconPlus(14, "#fff"), action: "start-add-field", data: { section: activeSectionId } })}</div>
         <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+          ${activeSectionId === "goalsEvidence" ? `<div class="hint" style="margin:0 0 4px;">«الهدف التشغيلي» إلزامي دائمًا، و«مستوى التحقق» ونسبته تُحسب تلقائيًا. هنا تحددين إلزامية أدلة التحقق وتفسير المستوى لكل هدف.</div>` : ""}
+          ${activeSectionId === "kpiDeviation" ? `<div style="font-size:13px;font-weight:800;margin:2px 0 0;">الحقول الأساسية للمؤشر</div><div class="hint" style="margin:0;">«اسم المؤشر» إلزامي دائمًا. خط الأساس إذا جاء من تقرير سابق يُعدّ معبّأ.</div>${KPI_CORE_FIELDS.map((f, i) => fieldSchemaRowHtml({ ...f, type: "number", __core: true, required: !!KPI_CORE_REQ[f.id] }, i, 2, "kpiDeviation")).join("")}<div style="font-size:13px;font-weight:800;margin:8px 0 0;">حقول تحليل الانحراف <span style="font-weight:600;color:${SUBTLE};font-size:11.5px;">(تُطلب فقط للمؤشر اللي فيه انحراف)</span></div>` : ""}
           ${fields.map((f, i) => editingId === f.id ? fieldEditFormHtml(draft, false) : fieldSchemaRowHtml(f, i, fields.length, activeSectionId)).join("") || `<div class="card" style="color:${SUBTLE};font-size:12.5px;">لا توجد حقول بعد.</div>`}
         </div>
       </div>
@@ -17666,11 +17680,11 @@ function indicatorCardHtml(row, index, def, report, isOpen, d) {
     </div>
     ${isEditing ? `<div style="margin-top:14px;padding-top:14px;border-top:1px dashed ${BORDER}">
       ${nameSelector}${newForm}
-      ${row.name ? fieldWrap("خط الأساس", false, prevBase
+      ${row.name ? fieldWrap("خط الأساس", !!KPI_CORE_REQ.baseline, prevBase
         ? `<div class="readonly-box">${esc(prevBase.value)}</div><div class="hint">من المتحقق في تقرير «${esc(prevBase.report.label || "سابق")}» المعتمد للوحدة.</div>`
         : inp("indicators", row.id, "baseline", row.baseline, "اختياري — اتركيه فارغًا إذا ما فيه قيمة سابقة", "number")) : ""}
       ${indLinksFieldsHtml(row, report)}
-      ${indCalcInputsHtml(row, def)}${fieldWrap("المتحقق", true, inp("indicators", row.id, "actual", row.actual, "0", "number") + `<div style="font-size:10px;color:#c9863a;margin-top:4px;">🔧 لا يوجد مصدر بيانات مربوط — يحتاج إدخالًا يدويًا</div>`)}
+      ${indCalcInputsHtml(row, def)}${fieldWrap("المتحقق", !!KPI_CORE_REQ.actual, inp("indicators", row.id, "actual", row.actual, "0", "number") + `<div style="font-size:10px;color:#c9863a;margin-top:4px;">🔧 لا يوجد مصدر بيانات مربوط — يحتاج إدخالًا يدويًا</div>`)}
     </div>` : ""}
     ${showDetails ? `<div style="margin-top:14px;padding-top:14px;border-top:1px dashed ${BORDER}">
       <div style="background:${GRAY_BG};border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:#5c4a3f;">
@@ -24736,6 +24750,12 @@ function attachClickListener() {
         S.ui.editingFieldId = null; S.ui.fieldEditDraft = null;
         render(); break;
       }
+      case "kpicore-req": {
+        if (!S.isAdmin) break;
+        KPI_CORE_REQ = { ...KPI_CORE_REQ, [ds.id]: !KPI_CORE_REQ[ds.id] };
+        dataStore.saveSectionFieldSchemas({ ...dataStore.getSectionFieldSchemas(), __kpiCore: KPI_CORE_FIELDS.map((f) => ({ id: f.id, label: f.label, required: !!KPI_CORE_REQ[f.id] })) });
+        render(); break;
+      }
       case "toggle-schema-required": {
         const schema = SECTION_FIELD_SCHEMAS[ds.section]; if (!schema) break;
         const fields = schema.fields.map((f) => f.id === ds.id ? { ...f, required: !f.required } : f);
@@ -25277,7 +25297,7 @@ function trySaveSectionWithStatus(status) {
   S.sectionSaveError = "";
   const auto = autoSectionComplete(S.activeSectionId, S.sectionDraft);
   if (auto !== null) { status = auto ? "completed" : "draft"; S.sectionCompleted = auto; }
-  else if (S.activeSectionId !== "basic" && S.activeSectionId !== "review") { const has = rptHasValue(S.sectionDraft); status = has ? "completed" : "draft"; S.sectionCompleted = has; }
+  else if (S.activeSectionId !== "basic" && S.activeSectionId !== "review") { const has = rptHasValue(S.sectionDraft) && !((S.activeSectionId === "goals" || S.activeSectionId === "kpi") && goalsKpiMissing(S.activeSectionId, S.sectionDraft).length); status = has ? "completed" : "draft"; S.sectionCompleted = has; }
   persistSection(S.activeSectionId, S.sectionDraft, status);
   if (S.sectionSaveError) return false;
   return true;
@@ -25292,7 +25312,37 @@ function autoSectionComplete(sectionId, draft) {
   const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
   return items.every((it) => req.every((f) => filled(it && it[f.id])));
 }
+function goalsKpiMissing(sectionId, draft) {
+  const out = new Map(), add = (l, n) => { if (!out.has(l)) out.set(l, []); out.get(l).push(n); };
+  const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
+  let total = 0;
+  try {
+    if (sectionId === "goals") {
+      const ev = ((SECTION_FIELD_SCHEMAS.goalsEvidence || {}).fields || []).filter((f) => f.required);
+      if (!ev.length) return [];
+      const ogs = (draft.goals || []).flatMap((g) => g.operationalGoals || []); total = ogs.length;
+      ogs.forEach((og, i) => {
+        const hasEv = (og.evidenceLinks || []).length > 0 || filled(og.evidenceAnswer) || filled(og.evidenceType);
+        ev.forEach((f) => { const ok = f.id === "explanation" ? filled(og.explanation) : (f.id === "evidenceType" || f.id === "evidenceAnswer") ? hasEv : filled(og[f.id]); if (!ok) add(f.label, i + 1); });
+      });
+    } else if (sectionId === "kpi") {
+      const dev = ((SECTION_FIELD_SCHEMAS.kpiDeviation || {}).fields || []).filter((f) => f.required && f.type !== "computed");
+      if (!dev.length && !KPI_CORE_REQ.baseline && !KPI_CORE_REQ.actual) return [];
+      const rep0 = getCurrentReportEntry(), rows = (draft.indicators || []).filter((r) => r && r.name); total = rows.length;
+      rows.forEach((row, i) => {
+        const def = findIndicatorDef(row.name); if (!def) return;
+        const res = resolveIndicatorRow(row, def);
+        if (KPI_CORE_REQ.baseline && !filled(row.baseline) && !indicatorPrevBaseline(S.currentUnitId, rep0, row.name)) add("خط الأساس", i + 1);
+        if (KPI_CORE_REQ.actual && !filled(res && res.actual) && !filled(row.actual)) add("المتحقق", i + 1);
+        const st = computeIndicatorStatus(res);
+        if (st.key !== "achieved" && st.key !== "noData") dev.forEach((f) => { if (!filled(row[f.id])) add(f.label, i + 1); });
+      });
+    }
+  } catch (e) { return []; }
+  return [...out].map(([l, ns]) => (total > 1 ? l + " (رقم " + ns.join("، ") + ")" : l));
+}
 function autoSectionMissing(sectionId, draft) {
+  if ((sectionId === "goals" || sectionId === "kpi") && draft) return goalsKpiMissing(sectionId, draft);
   const sc = SECTION_FIELD_SCHEMAS[sectionId]; if (!sc || !draft) return [];
   const items = Array.isArray(draft[sc.arrayKey]) ? draft[sc.arrayKey] : [];
   const out = new Map(); const filled = (v) => v !== undefined && v !== null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
