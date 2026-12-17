@@ -18961,7 +18961,7 @@ function svFillSection() {
         cmp.forEach((c) => keep.push({ id: uid("cmp"), topic: c.topic, resultValue: c.resultValue, judgment: c.judgment, changeReason: "", __auto: 1 }));
         d.comparisons = keep;
         const live = svFindToolInReport(t.id); if (live) live.prevAnalysis = pa.analysis;
-        note += ` وأُضيفت ${cmp.length} مقارنات.`;
+        note += ` وأُضيفت ${cmp.length} مقارنات${cmpSecOn() ? " في قسم «المقارنة بالفترة السابقة»" : ""}.`;
       } else note += " ما وُجدت أسئلة مطابقة للمقارنة.";
     }
   }
