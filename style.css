@@ -2606,6 +2606,10 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 .rpt-wrap .rg-scope b,.rpt-wrap .rg-scope small{text-align:start}
 
 /* b503: جداول الأسماء والتقارير — حدود أوضح وإطار مقفول عند انقسام الصفحة */
-.rpt-wrap .prs-table{border-collapse:collapse!important;border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 30%,#fff)!important}
-.rpt-wrap .prs-table td,.rpt-wrap .prs-table th{border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 24%,#fff)!important}
+.rpt-wrap .prs-table{border-collapse:collapse!important;border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 45%,#fff)!important}
+.rpt-wrap .prs-table td{border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 38%,#fff)!important}
+.rpt-wrap .prs-table th{border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 55%,#fff)!important}
 .rpt-wrap .prs-table tr{break-inside:avoid}
+/* b503: حدود الجداول داخل التقارير أوضح (كانت بيج فاتح جدًا) */
+html body .rpt-wrap table.prs-table:not(#z):not(#y) td,html body .rpt-wrap table.rpt-gtable:not(#z):not(#y) td,html body .rpt-wrap table.rpt-tbl:not(#z):not(#y) td{border-color:color-mix(in srgb,var(--rpt-burgundy,#6b2337) 30%,#fff)!important}
+html body .rpt-wrap table.prs-table:not(#z):not(#y),html body .rpt-wrap table.rpt-gtable:not(#z):not(#y),html body .rpt-wrap table.rpt-tbl:not(#z):not(#y){border-color:color-mix(in srgb,var(--rpt-burgundy,#6b2337) 40%,#fff)!important}
