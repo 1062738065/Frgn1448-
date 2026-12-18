@@ -2595,3 +2595,12 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 /* تباعد الحروف يكسّر اتصال الحروف العربية في Safari (الآيباد) */
 .rpt-wrap,.rpt-wrap *{letter-spacing:0!important}
 .rpt-bgimg.rpt-v5 .rpt-cover-v4-prepared{padding-bottom:calc(var(--rpt-mb,18mm) + 3mm)!important}
+
+/* b502: شبكة الشواهد بدون أعمدة فاضية، ونص البطاقات يمين، وحدود أوضح */
+.rg-eg-g{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))!important}
+.rpt-pdf .rg-eg-g{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))!important}
+.rg-eg{border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 30%,#fff)!important}
+.rg-eg-h{border-bottom:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 22%,#fff)!important}
+.rg-wc{border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 24%,#fff)!important;background:#fff!important}
+.rg-scope .rg-wc,.rg-scope .rg-wc *,.rg-scope .rg-eg-t,.rg-scope .rg-eg-t *,.evu td,.evu th{text-align:start!important;text-align-last:auto}
+.rpt-wrap .rg-scope b,.rpt-wrap .rg-scope small{text-align:start}
