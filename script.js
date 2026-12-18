@@ -26237,10 +26237,12 @@ function dashFillGaps() {
 window.addEventListener("resize", () => { clearTimeout(window.__dfg); window.__dfg = setTimeout(dashFillGaps, 200); });
 /* b498: صفحات التقرير على الشاشة = نفس صفحات الطباعة وWord (مقاس واتجاه وهوامش)، مصغّرة لتناسب الشاشة */
 function rptScreenPaginate() {
-  if (S.view !== "full-report" && S.view !== "report-preview") return;
-  const wrap = document.querySelector(".page-inner.report .rpt-wrap"); if (!wrap || wrap.dataset.paged) return;
-  const unit = (S.units || []).find((u) => u.id === S.currentUnitId), report = getCurrentReportEntry(); if (!unit || !report) return;
-  let s; try { s = rptUnitSettingsFor(unit, report); } catch (e) { return; }
+  const v = String(S.view || ""), isUnitV = v === "full-report" || v === "report-preview";
+  if (!isUnitV && v !== "executive-final-report" && v !== "rm-full" && v.indexOf("crpt-") !== 0) return; /* b508: التقرير الإداري والمجمّع والمعاينة صفحات منفصلة بهوامشها أيضًا */
+  const wrap = document.querySelector(".page-inner.report .rpt-wrap") || (v === "rm-full" ? document.querySelector(".rpt-wrap") : null); if (!wrap || wrap.dataset.paged) return;
+  let s;
+  if (isUnitV) { const unit = (S.units || []).find((u) => u.id === S.currentUnitId), report = getCurrentReportEntry(); if (!unit || !report) return; try { s = rptUnitSettingsFor(unit, report); } catch (e) { return; } }
+  else { try { const id = v === "executive-final-report" ? "final" : v === "rm-full" ? (rmState().sel || "final") : v.slice(5); s = id === "unit" ? rptSettings("unit") : rptSettings(id); } catch (e) { return; } if (!s) return; }
   const pw = Math.round(rptPageDims(s)[0] * 96 / 25.4);
   wrap.dataset.paged = "1"; wrap.classList.add("rpt-screen-paged"); wrap.style.zoom = "1";
   try { rptPaginateHost(wrap, s); } catch (e) { console.warn("screen paginate", e); }
