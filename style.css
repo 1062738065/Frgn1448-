@@ -2578,3 +2578,20 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 .rpt-wrap :is(.rs-card,.rs-k,.rs-a,.rs-att,.rg-eg,.rg-wt,.rg-wc,.rpt-gl-b,.tr-box,.tr-c,.stat-card,.pc4){text-align:var(--rpt-card-align,inherit)}
 
 .rpt-screen-paged .a4-page.rpt-cover-v4{padding:0 20mm 0!important}
+
+/* b500: غلاف بدون شريط ملوّن — مربع «أعدّت التقرير» بلا خلفية، في أسفل الغلاف داخل التدفق (ما يغطي العنوان)، ويتكيّف مع العرضي */
+.rpt-v5 .rpt-cover-v4-prepared{position:relative!important;left:auto;right:auto;bottom:auto;align-self:stretch;margin:auto 0 0!important;padding:8mm 0 14mm!important;background:none!important;color:var(--rpt-burgundy)!important}
+.rpt-prep4 .pc4{background:#ffffffd9!important;border:1px solid #e6d3d9!important;border-top:3px solid #d8b56a!important}
+.rpt-prep4 .pl4{color:var(--rpt-burgundy)!important}
+.rpt-prep4 .pn4{color:var(--rpt-ink,#2b2b2b)}
+.rpt-prep4 .pt4{color:var(--rpt-gray,#666);opacity:1}
+.rpt-land.rpt-v5 .rpt-cover-v4{min-height:var(--rpt-page-h,210mm)!important}
+.rpt-land.rpt-v5 .rpt-cover-v4-logo{margin-top:22mm}
+.rpt-land.rpt-v5 .rpt-cover-v4-text{margin-top:8mm}
+.rpt-land.rpt-v5 .rpt-cover-v4-title{margin-bottom:10px}
+.rpt-land.rpt-v5 .rpt-cover-v4::before{top:10mm;width:110mm;height:110mm;right:-35mm}
+.rpt-land.rpt-v5 .rpt-cover-v4-prepared{padding:4mm 0 10mm!important}
+@media print{.rpt-land.rpt-v5 .rpt-cover-v4{min-height:200mm!important}}
+/* تباعد الحروف يكسّر اتصال الحروف العربية في Safari (الآيباد) */
+.rpt-wrap,.rpt-wrap *{letter-spacing:0!important}
+.rpt-bgimg.rpt-v5 .rpt-cover-v4-prepared{padding-bottom:calc(var(--rpt-mb,18mm) + 3mm)!important}

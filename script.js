@@ -853,18 +853,22 @@ function schemaExpandedItemId(arrKey, items) {
   return items[items.length - 1].id;
 }
 /* ===== b479: من داخل العمل — أداة القياس والتحليل والشواهد (تعبئة مباشرة، أو فتح القسم والرجوع) وكل شي ينحفظ في قسمه ===== */
+function evdOfProgram(nm) { const k = jrNorm(nm); if (!k) return []; let repo = []; try { repo = evdRepo().filter(evdCanSee).filter((it) => (!it.unit_id || it.unit_id === S.currentUnitId) && jrNorm(it.program) === k); } catch (e) { repo = []; } return repo; }
+function evdProgCount(nm) { const ids = new Set(); try { evdOfProgram(nm).forEach((x) => ids.add(String(x.id))); } catch (e) {} try { pwLists().evs.forEach((it) => { if (it.relatedProgram && jrNorm(it.relatedProgram) === jrNorm(nm) && !ids.has("evr-" + it.id)) ids.add("old-" + it.id); }); } catch (e) {} return ids.size; }
 function pwLists() { const e = getCurrentReportEntry() || {}, sec = e.sections || {}; return { tools: (sec.tools && sec.tools.data && sec.tools.data.tools) || [], evs: (sec.evidence && sec.evidence.data && sec.evidence.data.evidenceItems) || [] }; }
 function pwBlockHtml(p) {
   const nm = String((p && p.name) || "").trim(), id = p && p.id; if (!id) return "";
   const { tools, evs } = pwLists(), E = esc, A = arabicDigits;
   const mineT = nm ? tools.filter((t) => { let ok = false; try { ok = toolIsOf(t, p); } catch (e) {} return ok || (t.relatedProgram && jrNorm(t.relatedProgram) === jrNorm(nm)); }) : [];
-  const mineE = nm ? evs.filter((it) => it.relatedProgram && jrNorm(it.relatedProgram) === jrNorm(nm)) : [];
+  const mineE0 = nm ? evs.filter((it) => it.relatedProgram && jrNorm(it.relatedProgram) === jrNorm(nm)) : [];
+  const repoE = nm ? evdOfProgram(nm) : [], repoIds = new Set(repoE.map((x) => String(x.id)));
+  const mineE = repoE.map((x) => ({ name: x.name, evidenceType: x.type })).concat(mineE0.filter((it) => !repoIds.has("evr-" + it.id)));
   const freeT = tools.filter((t) => !String(t.relatedProgram || "").trim() && !(t.linkIds || []).length && (t.name || t.toolType));
   const S2 = S.ui.pwOpen || {}, lock = !nm;
   const inp = (k, ph, v, w) => `<input class="input" id="pw-${k}-${E(id)}" placeholder="${E(ph)}" value="${E(v || "")}" style="flex:1;min-width:${w || 150}px">`;
   const tSum = mineT.map((t) => { let v = null; try { v = pbResNum(t.resultMain); } catch (e) {} if (v == null) { try { v = t.analysis ? svMainPct(t.analysis, t.mainSource) : null; } catch (e) {} } return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #f1e9eb"><b style="flex:1;min-width:140px">${E(t.name || t.toolType || "أداة")}</b><span class="hint" style="margin:0">${E(t.toolType || "")}${t.sampleSize ? " · العينة " + A(t.sampleSize) : ""}${v != null ? " · النتيجة " + A(Math.round(v)) + "٪" : ""}${t.toolLink ? " · فيها رابط" : " · بدون رابط"}</span></div>`; }).join("");
   const eSum = mineE.map((it) => `<span style="display:inline-block;border:1px solid ${BORDER};border-radius:99px;padding:3px 10px;font-size:12px;margin:2px">${E(it.name || it.evidenceType || "شاهد")}</span>`).join("");
-  const nav = svMergeOn() ? (sec) => `<button type="button" class="pill-btn pill-ghost" data-action="sv-tab" data-section="${sec}" style="font-size:12.5px">فتح القسم لهذا العمل ↗</button>` : () => "";
+  const nav = (sec) => sec === "evidence" ? `<button type="button" class="pill-btn pill-ghost" data-action="pw-ev" data-pid="${E(id)}" style="font-size:12.5px">فتح الشواهد لهذا العمل ↗</button>` : svMergeOn() ? `<button type="button" class="pill-btn pill-ghost" data-action="sv-tab" data-section="${sec}" style="font-size:12.5px">فتح القسم لهذا العمل ↗</button>` : "";
   const toolForm = S2[id + ":t"] ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;background:#fbf8f9;border-radius:10px;padding:10px">
       <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="input" id="pw-tt-${E(id)}" style="flex:1;min-width:150px"><option value="">نوع الأداة</option>${MEASUREMENT_TOOL_TYPES.map((x) => `<option>${E(x)}</option>`).join("")}</select>${inp("tn", "اسم الأداة")}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${inp("ts", "حجم العينة", "", 110)}${inp("tr", "عدد المستجيبات", "", 110)}${inp("tm", "النتيجة الرئيسية ٪", "", 120)}</div>
@@ -899,7 +903,7 @@ function renderSchemaRepeaterHtml(schema, d) {
   const expandedId = schemaExpandedItemId(schema.arrayKey, items);
   const rows = items.map((item, i) => {
     const isOpen = (items.length === 1 && schema.arrayKey !== "programs") || item.id === expandedId;
-    const head = `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="${esc(schema.arrayKey)}" data-id="${esc(item.id)}"><span class="repeat-item-title">${esc(schema.itemLabel)} ${i + 1}${isOpen ? "" : ` — ${esc(item[schema.fields.find((f) => f.id)?.id] || "")}`}</span>${removeBtn(schema.arrayKey, item.id)}</div>`;
+    const head = `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="${esc(schema.arrayKey)}" data-id="${esc(item.id)}"><span class="repeat-item-title">${esc(schema.itemLabel)} ${i + 1}${isOpen ? "" : ` — ${esc(item[schema.fields.find((f) => f.id)?.id] || "")}`}</span>${schema.arrayKey === "programs" && String(item.name || "").trim() ? (() => { const n = evdProgCount(item.name); return `<button type="button" class="pill-btn pill-ghost pw-evchip" data-action="pw-ev" data-pid="${esc(item.id)}" style="font-size:12px;padding:3px 10px;min-height:30px">${n ? "الشواهد " + arabicDigits(n) + " ↗" : "＋ إضافة شاهد"}</button>`; })() : ""}${removeBtn(schema.arrayKey, item.id)}</div>`;
     if (!isOpen) return `<div class="repeat-item">${head}</div>`;
     return `<div class="repeat-item">${head}${schema.arrayKey === "tools" ? toolFieldsOrderedHtml(schema, item, d) : renderSchemaFieldsHtml(schema.fields, schema.arrayKey, item.id, item, d)}${schema.arrayKey === "evidenceItems" ? svEvdProgramHtml(item) : ""}${schema.arrayKey === "programs" ? pwBlockHtml(item) : ""}</div>`;
   }).join("");
@@ -1591,10 +1595,21 @@ function apPersonInUnit(p, unit) {
 // - «مديرة قسم الوحدة» والوحدة غير مربوطة بقسم
 // - صاحبة المرحلة فعّلت تخطّيها لهذه الوحدة من «الإعدادات» (والمرحلة تسمح بالتخطّي)
 // - كاتبة التقرير هي نفسها صاحبة المرحلة
+/* b501: أنواع التقارير اللي تمر على إدارة التعليم النسائي (فاضية = كل الأنواع) */
+function apExecPeriods() { const l = (((S.siteSettings || {}).theme || {}).execPeriods); return Array.isArray(l) ? l : []; }
+function apExecPeriodOk(period) { const l = apExecPeriods(); return !l.length || l.includes(period); }
+function apExecPeriodsCardHtml() {
+  if (!S.isAdmin) return ""; const l = apExecPeriods();
+  return `<div class="card" style="margin-bottom:14px;border:1px solid ${BORDER};"><div style="font-size:15px;font-weight:800;margin-bottom:4px;">التقارير اللي تمر على إدارة التعليم النسائي</div>
+    <div class="hint" style="margin-bottom:10px;">اختاري الأنواع اللي توصلهم في المسار. الباقي يتخطّى مرحلتهم لكل الوحدات، وآخر مرحلة قبلهم تصير الاعتماد النهائي. بدون اختيار = كل الأنواع تمر عليهم.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">${PERIOD_TYPES.map((t) => { const on = l.includes(t); return `<button type="button" class="rm-pill${on ? " on" : ""}" data-action="ap-exec-period" data-id="${esc(t)}" aria-pressed="${on}" style="margin:2px;">${esc(t)}</button>`; }).join("")}</div>
+    <div class="hint" style="margin:8px 0 0;">${l.length ? "يمر عليهم: " + l.join("، ") + " فقط." : "حاليًا: كل الأنواع تمر عليهم."}</div></div>`;
+}
 function apStageApplies(st, unit, ctx) {
   if (!st || !unit) return true;
   const a = String(st.approver || "");
   if (a.indexOf(AP_TREE_UP) === 0 && !apStageTreeLevel(st, unit, ctx && ctx.period)) return false;
+  if (a.indexOf(AP_TREE_UP) === 0 && ctx && ctx.period && !apExecPeriodOk(ctx.period)) { const lv = apStageTreeLevel(st, unit, ctx.period); if (lv && (olLevelIsExec(lv) || dashLevelIsExec(lv))) return false; }
   // المسار التلقائي: مرحلة داخل الوحدة أقل من أو بنفس رتبة كاتبة التقرير تُتخطّى (المساعدة لما تكتب ما تمر على المساعدة)
   if (st.unitRank && ctx && ctx.authorId && apAutoAuthorRank(ctx.authorId) >= st.unitRank) return false;
   if (st.secStage && !personsList().some((p) => p.status !== "disabled" && p.roleId === a.slice(5))) return false;
@@ -2126,7 +2141,7 @@ function reportSectionsRaw(report, unitId) {
   return off.length ? SECTIONS.filter((sc) => SECTIONS_ALWAYS.includes(sc.id) || !off.includes(sc.id)) : SECTIONS;
 }
 /* دمج «أدوات القياس» و«تحليل النتائج» و«الشواهد» داخل «الأعمال والبرامج والقياس»: 12 قسمًا بدل 15 */
-const SV_MERGED_IDS = ["tools", "analysis", "evidence"];
+const SV_MERGED_IDS = ["tools", "analysis"]; /* b501: الشواهد والمرفقات صفحة مستقلة */
 const SV_MERGED_LABEL = "الأعمال والبرامج وقياسها وتحليلها";
 const SV_TAB_LABELS = { programs: "الأعمال والبرامج", tools: "أدوات القياس", analysis: "تحليل النتائج", evidence: "الشواهد والمرفقات" };
 function svMergeOn() { try { const th = themeOf(S.siteSettings || {}); return !(th && th.mergeMeasure === false); } catch (e) { return true; } }
@@ -4712,7 +4727,12 @@ function rpxPresetDel(name) {
 }
 /* b461: كتلة «الرسم/الجدول» لقسم واحد — تُستعمل داخل «تصميم التقارير ← الأقسام والأشكال» */
 /* b461: «تثبيت شكل التقارير المعتمدة» — مطفأ: كل التقارير تتبع التصميم الحالي. مشغّل: المعتمد يحفظ شكله يوم اعتماده */
-function rptUnitSettingsFor(unit, report) { const sn = report && report.status === "approved" && report.shared && report.shared.designSnap && rptFreezeOn() ? report.shared.designSnap.unit : null; return sn && Object.keys(sn).length ? sn : rptUnitSettings(unit); }
+function rptUnitSettingsFor(unit, report) { const sn = report && report.status === "approved" && report.shared && report.shared.designSnap && rptFreezeOn() ? report.shared.designSnap.unit : null; return rptAssocMark(sn && Object.keys(sn).length ? sn : rptUnitSettings(unit), report); }
+/* b501: «كليشة الجمعية إلزامية» لأنواع فترات تختارها مديرة النظام — كليشة/خلفية/غلاف الوحدة ما تنطبق على هذه الأنواع */
+function rptAssocLhPeriods() { const l = (((S.siteSettings || {}).theme || {}).assocLhPeriods); return Array.isArray(l) ? l : []; }
+function rptAssocLhOn(report) { try { const l = rptAssocLhPeriods(); return !!(report && l.length && l.includes(reportPeriodType(report))); } catch (e) { return false; } }
+function rptAssocMark(s, report) { if (!s || !rptAssocLhOn(report)) return s; let bg = ""; try { bg = (rptSettings("unit") || {}).bgImage || ""; } catch (e) { bg = ""; } return { ...s, __assocLh: true, bgImage: bg }; }
+function rptUL(uid, s) { const ul = (uid && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[uid]) || {}; if (!(s && s.__assocLh)) return ul; const o = { ...ul }; ["head", "foot", "bg", "bgL", "coverBg", "coverBgL"].forEach((k) => { delete o[k]; }); return o; }
 function rptFreezeOn() { try { return !!((dashConfig() || {})._rptFreeze || {}).on; } catch (e) { return false; } }
 function rptDesignSnapNow() { return { rpx: JSON.parse(JSON.stringify(rpxCfg() || {})), unit: JSON.parse(JSON.stringify(rptSettings("unit") || {})), at: Date.now() }; }
 var RPT_SNAP = null;
@@ -8946,6 +8966,7 @@ function pageTplCardHtml(lite) {
         ${lite ? "" : fld("اتجاه الصفحة", pills("orient", [["portrait", "طولي"], ["landscape", "عرضي"]]))}
         ${fld("الهوامش — الطولي (المسافة بين الكلام وحدود الصفحة)", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="90" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">اختاري «بالمليمتر» ثم كبّري الهامش الأعلى والأسفل حتى لا يغطي الكلام الكليشة (للكليشة ذات الترويسة الكبيرة جرّبي أعلى ٦٠ وأسفل ٢٥).</div>` : ""))}
         ${fld("الهوامش — العرضي", pills("marginL", [["same", "نفس الطولي"], ["custom", "بالمليمتر"]]) + (d.marginL === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mtL", "أعلى"], ["mbL", "أسفل"], ["mrL", "يمين"], ["mlL", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" min="0" max="90" class="input" data-pg="${k}" value="${esc(String(d[k] ?? ""))}" style="width:70px;" /></label>`).join("")}</div>` : ""))}
+        ${lite ? "" : fld("كليشة الجمعية إلزامية في", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${PERIOD_TYPES.map((t) => { const on = rptAssocLhPeriods().includes(t); return `<button type="button" class="rm-pill${on ? " on" : ""}" data-action="pg-assoc-lh" data-id="${esc(t)}" aria-pressed="${on}" style="margin:2px;">${esc(t)}</button>`; }).join("")}</div><div class="hint" style="margin:6px 0 0">${rptAssocLhPeriods().length ? "تقارير «" + rptAssocLhPeriods().join("، ") + "» تطلع دائمًا بكليشة الجمعية وخلفيتها وغلافها، حتى لو الوحدة رافعة كليشتها. الباقي يطلع بكليشة الوحدة إن وُجدت." : "ما اخترتي شيء: كل وحدة رافعة كليشتها تطلع تقاريرها كلها بكليشتها."}</div>`)}
         ${fld("ضبط الهوامش تلقائيًا", `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${pillBtn(S.ui.pgAutoBusy ? "جارٍ القراءة…" : "ضبط تلقائي من الخلفية", { variant: "ghost", action: "pg-auto-margins" })}${S.ui.pgAutoMsg ? `<span class="hint">${esc(S.ui.pgAutoMsg)}</span>` : ""}</div>${pgUnitMarginsNote()}`, "يقرأ الخلفية الطولية والعرضية ويحدد وين تنتهي الترويسة ووين يبدأ الشريط السفلي، ويضبط الهوامش عشان الكلام ما يطلع عليها.")}
         ${fld("الخلفية", `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><span style="font-size:12.5px;">لون</span><input type="color" data-pg="paper" value="${/^#[0-9a-fA-F]{6}$/.test(d.paper) ? esc(d.paper) : "#ffffff"}" style="width:56px;height:40px;border:1px solid ${BORDER};border-radius:10px;padding:2px;background:#fff;" /></div>${pgImgRow("pg-img-bg", d.bgImage, "pg-img-clear", "bgImage")}`, "اللون وحده، أو صورة تغطي الصفحة كاملة (وتتقدم على اللون). منفصلة عن الكليشة: استخدمي أحدهما أو الاثنين.")}
         ${fld("حجم صورة الخلفية", pills("bgFit", [["stretch", "تملأ الصفحة كاملة (الصورة كلها تظهر)"], ["cover", "تغطية بدون تمديد (قد يُقص جزء منها)"]]), "الصور المصمَّمة بمقاس A4 تناسب الخيار الأول.")}
@@ -9921,7 +9942,7 @@ function rptWrap(s, inner, isPreview) {
     `--rpt-th-align:${["right", "center", "left"].includes(s.thAlign) ? s.thAlign : "center"};--rpt-td-align:${["right", "center", "left"].includes(s.tdAlign) ? s.tdAlign : "center"};` +
     `--rpt-th-bg:${rptCssSafe(s.thBg)};--rpt-th-color:${rptCssSafe(s.thColor || main)};--rpt-zm:${rptZ(s.sizeMain)};--rpt-zs:${rptZ(s.sizeSub)};--rpt-zb:${rptZ(s.sizeBody)};--rpt-table-fs:${s.sizeUnify ? Math.round(12 * Number(rptZ(s.sizeBody)) * 10) / 10 : Math.max(9, Math.min(16, Number(s.tableFs) || 12))}px;--rpt-zc:${s.sizeUnify ? rptZ(s.sizeBody) : rptZ(s.sizeCard)};--rpt-body-align:${({ justify: "justify", center: "center" })[s.bodyAlign] || "start"};${s.cardAlign === "center" ? "--rpt-card-align:center;" : ""}--rpt-fs:${Math.max(0.8, Math.min(1.3, Number(s.fontScale) || 1))};`;
   { const bgu = s.artMode !== "head" && s.artMode !== "none" ? rptPageBgUrl(s, null) : ""; if (bgu) vars += `--rpt-bg-img:url("${bgu}");`; }
-  const cls = ["rpt-wrap", s.oldLook ? "" : "rpt-v5", (s.oldLook || s.look !== "v6") ? "" : "rpt-v6", s.zebra ? "rpt-zebra" : "", s.tableBorders === "grid" ? "rpt-tgrid" : s.tableBorders === "none" ? "rpt-tnone" : "", s.frame ? "rpt-frame" : "", vars.indexOf("--rpt-bg-img") !== -1 ? "rpt-bgimg" : ""].filter(Boolean).join(" ");
+  const cls = ["rpt-wrap", (function(){ try { const D = rptPageDims(s); return D[0] > D[1] ? "rpt-land" : ""; } catch (e) { return ""; } })(), s.oldLook ? "" : "rpt-v5", (s.oldLook || s.look !== "v6") ? "" : "rpt-v6", s.zebra ? "rpt-zebra" : "", s.tableBorders === "grid" ? "rpt-tgrid" : s.tableBorders === "none" ? "rpt-tnone" : "", s.frame ? "rpt-frame" : "", vars.indexOf("--rpt-bg-img") !== -1 ? "rpt-bgimg" : ""].filter(Boolean).join(" ");
   ensureReportFontsLoaded();
   const pageCss = (isPreview ? "" : `<style>@page{size:${w}mm ${h}mm;margin:0}</style>`) + `<style>.a4-page.rpt-hasbg{min-height:${h}mm}.rpt-bgimg .a4-page{min-height:${h}mm}@media print{.a4-page.rpt-hasbg{min-height:268mm}.rpt-bgimg .a4-page{min-height:${Math.max(100, h - 3)}mm}}</style>`;
   const _hx = /^#[0-9a-fA-F]{6}$/;
@@ -9973,7 +9994,7 @@ function rptPageBgUrl(s, ul) {
   return rptOkImg(ul.bg) || rptOkImg(s.bgImage);
 }
 function rptCoverPick(s, unitId) {
-  const ul = (unitId && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[unitId]) || {};
+  const ul = rptUL(unitId, s);
   const noBg = s.artMode === "head" || s.artMode === "none", land = s.orient === "landscape";
   if (land) { const cL = rptOkImg(ul.coverBgL) || rptOkImg(s.coverBgL); if (cL) return { url: cL, cover: true, hasText: !!s.coverTextL }; const bL = noBg ? "" : (rptOkImg(ul.bgL) || rptOkImg(s.bgImageL)); if (bL) return { url: bL, cover: false, hasText: false }; }
   const c = rptOkImg(ul.coverBg) || rptOkImg(s.coverBg); if (c) return { url: c, cover: true, hasText: !!s.coverText };
@@ -9987,7 +10008,7 @@ function rptCoverStyle(s, unitId) {
 }
 function rptLetterhead(s) {
   const uid = RPT_CTX && RPT_CTX.unitId;
-  const ul = (uid && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[uid]) || {};
+  const ul = rptUL(uid, s);
   const ok = (v) => (v && RPT_DATA_IMG_RE.test(v) ? v : "");
   const am = s.artMode; // b125: الرسم ترويسة أو خلفية أو بدون
   return { head: am === "bg" || am === "none" ? "" : (ok(ul.head) || ok(s.headImage)), foot: ok(ul.foot) || ok(s.footImage), bg: am === "head" || am === "none" ? "" : rptPageBgUrl(s, ul) };
@@ -10096,7 +10117,7 @@ function aggReportData(s, opt) {
   const finalUnits = units.filter((u) => u.role !== "admin" && u.role !== "executive" && u.role !== "self_report");
   const lim = Math.max(1, Number(s.limit) || 10);
   const secStrict = !pv && upIsSec();
-  const curated = (x, kind, id) => ((upPicksOn() && !pv) || secStrict) ? upPicked(curationKey(kind, x.report.id, id)) : isItemCurated(x.unit, curationKey(kind, x.report.id, id));
+  const curated = (x, kind, id) => exDr ? true : ((upPicksOn() && !pv) || secStrict) ? upPicked(curationKey(kind, x.report.id, id)) : isItemCurated(x.unit, curationKey(kind, x.report.id, id)); /* b501: وضع التجربة (المسودات لإدارة التعليم النسائي) يعرض كل العناصر */
   const sortCurated = (arr) => [...arr].sort((a, b) => (b.curated ? 1 : 0) - (a.curated ? 1 : 0));
   const total = flat.length;
   const completed = flat.filter((x) => x.report.status === "completed").length;
@@ -12120,6 +12141,7 @@ function isOfficeCurated(office, key) { return !!(office.curation && office.cura
 // أو مكتب الإشراف (أيهما اعتمده) — طبقتا إشراف مستقلتان، كل وحدة يمر اعتمادها
 // عبر الاثنتين إن وُجدتا.
 function isItemCurated(unit, key) {
+  try { if (execDraftsOn()) return true; } catch (e) { /* b501: وضع التجربة يعرض كل العناصر */ }
   const rid = String(key).split(":")[1];
   const rep = rid && ensureUnitReportsLoaded(unit.id).find((r) => r.id === rid);
   if (rep && ((rep.shared || {}).curatedKeys || []).includes(key)) return true;
@@ -12799,6 +12821,7 @@ function yearCompareCardHtml(units) {
 // كل الأعمال والبرامج في تقارير الوحدات — بدون تكرار نفس العمل لو تكرر في
 // أكثر من تقرير (يُعتمد آخر إصدار له: نفس الوحدة + الاسم + النوع + تاريخ البداية).
 function collectProgramsForUnits(units, yearFilter, onlyDone) {
+  try { if (onlyDone && execDraftsOn()) onlyDone = false; } catch (e) {}
   const map = new Map();
   units.forEach((u) => {
     const dept = unitDeptView(u);
@@ -13998,7 +14021,7 @@ function upExpectedKeys() {
   return out;
 }
 function upPicksOn() { return Array.isArray(upRoot().picks) && upRoot().picks.length > 0; }
-function upPicked(key) { return (upRoot().picks || []).indexOf(key) !== -1; }
+function upPicked(key) { try { if (execDraftsOn()) return true; } catch (e) {} return (upRoot().picks || []).indexOf(key) !== -1; }
 function upTogglePick(key) { upSave((cur) => { const p = (cur.picks || []).slice(); const i = p.indexOf(key); if (i >= 0) p.splice(i, 1); else p.push(key); return { ...cur, picks: p }; }); }
 function upCandidateKeys(units) {
   const out = [];
@@ -15437,7 +15460,7 @@ function apAutoCardHtml() {
   </div>`;
 }
 function renderApprovalPathsSetup() {
-  return apAutoCardHtml();
+  return apAutoCardHtml() + apExecPeriodsCardHtml();
 }
 // بطاقة «دور كل نوع» في «الأدوار والصلاحيات»
 function typeRoleAccounts(k) {
@@ -17355,7 +17378,7 @@ function renderUnitReport() {
     </div>
     ${S.mobilePhaseOpen ? `<div class="mobile-backdrop" data-action="close-mobile-phase-sidebar"></div>` : ""}
     ${phaseSidebarHtml(entry)}
-    ${(() => { if (window.innerWidth < 1500 || lockReason) return ""; try { return `<aside class="rep-live no-print"><div class="rep-live-h">معاينة مباشرة — تتحدّث عند الحفظ والانتقال بين الأقسام</div><div class="rep-live-body">${rptWrap(rptUnitSettings(unit), fullReportOrPreviewBody(unit, entry))}</div></aside>`; } catch (e) { return ""; } })()}
+    ${(() => { if (window.innerWidth < 1500 || lockReason) return ""; try { return `<aside class="rep-live no-print"><div class="rep-live-h">معاينة مباشرة — تتحدّث عند الحفظ والانتقال بين الأقسام</div><div class="rep-live-body">${rptWrap(rptUnitSettingsFor(unit, entry), fullReportOrPreviewBody(unit, entry))}</div></aside>`; } catch (e) { return ""; } })()}
   </div>`;
 }
 
@@ -17381,7 +17404,7 @@ function loadSectionIntoDraft(sectionId) {
     S.reports[S.currentUnitId] = list;
   }
 }
-function openSection(sectionId) {
+function openSection(sectionId) { if (sectionId !== "evidence" && S.ui) S.ui.evdProg = "";
   loadSectionIntoDraft(sectionId);
   render();
 }
@@ -18113,7 +18136,8 @@ function evdLinkedCount(id) {
 }
 function evdRepoPageHtml() {
   evdLoad();
-  const f = S.ui.evdForm, items = evdRepo().filter(evdCanSee);
+  const f = S.ui.evdForm, pfN = S.activeSectionId === "evidence" && S.ui.evdProg ? S.ui.evdProg : "", items = evdRepo().filter(evdCanSee).filter((it) => !pfN || jrNorm(it.program) === jrNorm(pfN));
+  const pfBar = pfN ? `<div class="no-print pf-banner" style="margin-bottom:10px"><div><small>شواهد العمل / البرنامج</small><b>${esc(pfN)}</b></div><button type="button" class="pill-btn pill-primary" data-action="pw-ev-back">↩ رجوع للعمل</button><button type="button" class="pill-btn" data-action="pw-ev-all">عرض كل الشواهد</button></div>` : "";
   const retGoal = f && f.ret ? (() => { const gg = findById(((getCurrentReportEntry() || {}).sections || {}).goals ? (getCurrentReportEntry().sections.goals.data.goals || []) : [], f.ret.gid), oo = gg && (gg.operationalGoals || []).find((x) => x.id === f.ret.ogid); return oo ? `<div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:8px 12px;margin-bottom:8px;">سيُربط الشاهد بالهدف: <b>${esc(oo.name)}</b> ويُحفظ في المستودع، ثم تعودين لصفحة الأهداف.</div>` : ""; })() : "";
   const form = f ? retGoal + evdFormHtml() : "";
   const rows = items.map((it) => {
@@ -18125,7 +18149,7 @@ function evdRepoPageHtml() {
       <div class="hint" style="margin:4px 0 0;">${esc(kind)}${sub ? " · " + esc(sub) : ""}${it.description ? " — " + esc(it.description) : ""}${n ? ` · مرتبط بـ ${n} ${n === 1 ? "هدف" : "أهداف"} في هذا التقرير` : ""}</div>
       ${S.ui.evdShow === it.id && it.kind === "text" ? `<div style="margin-top:6px;white-space:pre-wrap;font-size:12.5px;background:${GRAY_BG};border-radius:8px;padding:8px 10px;">${esc(it.body || "")}</div>` : ""}</div>`;
   }).join("");
-  return `<div style="margin-bottom:14px;">
+  return `<div style="margin-bottom:14px;">${pfBar}
     <div class="hint" style="background:${GRAY_BG};border-radius:10px;padding:9px 12px;margin-bottom:10px;">مستودع الشواهد: يُحفظ كل شاهد مرة واحدة ثم يُربط بالأهداف من صفحة الهدف دون إعادة إدخاله. الشواهد السرية لا تظهر إلا للمخولين.</div>
     ${form || (f ? "" : pillBtn("إضافة شاهد", { variant: "primary", icon: iconPlus(15, "#fff"), action: "evr-new" }))}
     ${S.__evdErr ? `<div class="hint" style="color:${DANGER};">${esc(S.__evdErr)}</div>` : ""}
@@ -22204,7 +22228,7 @@ function fullReportOrPreviewBody(unit, report, afterPage, opts) {
 }
 function fullReportOrPreviewBody0(unit, report, afterPage, opts) {
   opts = opts || {};
-  const s = opts.settings || rptUnitSettings(unit);
+  const s = rptAssocMark(opts.settings || rptUnitSettings(unit), report);
   const review = !!afterPage;
   const dept = unitDeptView(unit);
   const chapters = rptOrdered(unitChapterDefs(opts.capture ? null : report, unit.id), s).filter((c) => review || (!s.hidden[c.key] && !rptLevelHides(s, c.key) &&
@@ -24000,7 +24024,9 @@ function attachClickListener() {
         S.ui.siteSettingsSaved = false; render();
         break;
       }
-      case "pg-auto-margins": { if (S.ui.pgAutoBusy) break; S.ui.pgAutoBusy = true; render(); pgAutoMargins().finally(() => { S.ui.pgAutoBusy = false; pgAutoApply(); render(); }); break; }
+      case "ap-exec-period": { const t = ds.id; saveSiteTheme((th) => { const cur = Array.isArray(th && th.execPeriods) ? th.execPeriods.slice() : []; const k = cur.indexOf(t); if (k >= 0) cur.splice(k, 1); else cur.push(t); return { execPeriods: cur }; }); render(); return true; }
+    case "pg-assoc-lh": { const t = ds.id; saveSiteTheme((th) => { const cur = Array.isArray(th && th.assocLhPeriods) ? th.assocLhPeriods.slice() : []; const k = cur.indexOf(t); if (k >= 0) cur.splice(k, 1); else cur.push(t); return { assocLhPeriods: cur }; }); render(); return true; }
+    case "pg-auto-margins": { if (S.ui.pgAutoBusy) break; S.ui.pgAutoBusy = true; render(); pgAutoMargins().finally(() => { S.ui.pgAutoBusy = false; pgAutoApply(); render(); }); break; }
       case "pg-unit-margins-reset": {
         if (!S.isAdmin) break;
         saveSiteTheme((th) => { const all = { ...((th || {}).unitLetterheads || {}) }; Object.keys(all).forEach((k) => { if (all[k] && all[k].margin) { const c = { ...all[k] }; ["margin", "mt", "mb", "mr", "ml"].forEach((x) => delete c[x]); all[k] = c; } }); return { unitLetterheads: all }; });
@@ -24071,7 +24097,7 @@ function attachClickListener() {
       }
       case "restore-five-colors": {
         const th0 = ((S.siteSettings || dataStore.getSiteSettings()).theme) || {};
-        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
+        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads", "assocLhPeriods", "execPeriods"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
         S.siteSettings = { ...(S.siteSettings || dataStore.getSiteSettings()), ...DEFAULT_SITE_COLORS, theme: keep };
         applySiteColors(S.siteSettings);
         S.ui.siteSettingsSaved = false;
@@ -24118,7 +24144,7 @@ function attachClickListener() {
         // نرجّع الألوان فقط — ونحفظ إعدادات غير الألوان المخزّنة بنفس المكان (الفترات، أنواع المستويات،
         // أيقونات الجهات وروابطها، بوابة الدخول، شكل التقرير النهائي)
         const th0 = ((S.siteSettings || dataStore.getSiteSettings()).theme) || {};
-        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
+        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads", "assocLhPeriods", "execPeriods"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
         S.siteSettings = { ...(S.siteSettings || dataStore.getSiteSettings()), theme: keep };
         applySiteColors(S.siteSettings);
         dataStore.saveSiteSettings(S.siteSettings);
@@ -25657,7 +25683,23 @@ function handleReportEditorAction(action, ds) {
       const row = findById(getItemList("indicators"), ds.id); if (!row) return true;
       indLinkToggle(row, ds.kind, ds.v, rptProgramList(getCurrentReportEntry())); render(); return true;
     }
-    case "evr-new": S.ui.evdForm = evdNewForm(null); render(); return true;
+    case "evr-new": S.ui.evdForm = evdNewForm(null); if (S.activeSectionId === "evidence" && S.ui.evdProg) S.ui.evdForm.program = S.ui.evdProg; render(); return true;
+    case "pw-ev": {
+      clearTimeout(__autoSaveTimer); __autoSaveTimer = null;
+      const pl = (S.activeSectionId === "programs" && S.sectionDraft && S.sectionDraft.programs) || pfProgramsList(), pp = pl.find((x) => x.id === ds.pid);
+      if (S.activeSectionId && !trySaveSectionWithStatus(S.sectionCompleted ? "completed" : "draft")) { render(); return true; }
+      S.ui.evdProg = pp ? String(pp.name || "").trim() : ""; S.ui.evdBackPid = ds.pid || null; S.ui.evdForm = null;
+      if (S.ui.evdProg && !evdProgCount(S.ui.evdProg)) { S.ui.evdForm = evdNewForm(null); S.ui.evdForm.program = S.ui.evdProg; }
+      openSection("evidence"); window.scrollTo(0, 0); return true;
+    }
+    case "pw-ev-all": S.ui.evdProg = ""; S.ui.evdForm = null; render(); return true;
+    case "pw-ev-back": {
+      clearTimeout(__autoSaveTimer); __autoSaveTimer = null;
+      if (!trySaveSectionWithStatus(S.sectionCompleted ? "completed" : "draft")) { render(); return true; }
+      const pid = S.ui.evdBackPid; S.ui.evdProg = ""; S.ui.evdForm = null; openSection("programs");
+      if (pid) { S.ui.expandedRepeatItem = S.ui.expandedRepeatItem || {}; S.ui.expandedRepeatItem.programs = pid; render(); }
+      window.scrollTo(0, 0); return true;
+    }
     case "evr-edit": { const it = evdFind(ds.id); if (it) { S.ui.evdForm = { ...evdNewForm(null), ...it, file_data: "", ret: null, msg: "" }; render(); } return true; }
     case "evr-cancel": { const rt = S.ui.evdForm && S.ui.evdForm.ret; S.ui.evdForm = null; if (rt) { loadSectionIntoDraft("goals"); (S.ui.expandedRepeatItem || (S.ui.expandedRepeatItem = {})).goals = rt.gid; } render(); return true; }
     case "evr-kind": if (S.ui.evdForm) { S.ui.evdForm.kind = ds.v; S.ui.evdForm.file_data = ""; S.ui.evdForm.file_name = ""; } render(); return true;
