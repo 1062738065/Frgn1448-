@@ -2604,3 +2604,8 @@ html body .rpt-wrap.rpt-smart table:not(#z) td.rpt-long{text-align:right!importa
 .rg-wc{border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 24%,#fff)!important;background:#fff!important}
 .rg-scope .rg-wc,.rg-scope .rg-wc *,.rg-scope .rg-eg-t,.rg-scope .rg-eg-t *,.evu td,.evu th{text-align:start!important;text-align-last:auto}
 .rpt-wrap .rg-scope b,.rpt-wrap .rg-scope small{text-align:start}
+
+/* b503: جداول الأسماء والتقارير — حدود أوضح وإطار مقفول عند انقسام الصفحة */
+.rpt-wrap .prs-table{border-collapse:collapse!important;border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 30%,#fff)!important}
+.rpt-wrap .prs-table td,.rpt-wrap .prs-table th{border:1px solid color-mix(in srgb,var(--rpt-burgundy,#6b2337) 24%,#fff)!important}
+.rpt-wrap .prs-table tr{break-inside:avoid}
