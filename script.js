@@ -7389,10 +7389,10 @@ function usPageCardHtml(unit) {
   const row = (label, key, opts) => `<div style="margin-bottom:12px;"><div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">${label}</div><div style="display:flex;gap:6px;flex-wrap:wrap;">${[["", "حسب القالب"]].concat(opts).map(([v, l]) => { const on = (cur[key] || "") === v; return `<button type="button" data-action="us-page-set" data-key="${key}" data-val="${v}" style="font-family:inherit;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:${on ? "#fff" : INK};">${l}</button>`; }).join("")}</div></div>`;
   return `<div class="card" style="margin-bottom:14px;">
     <div style="font-size:14px;font-weight:800;margin-bottom:4px;">شكل صفحات تقارير الوحدة</div>
-    <div class="hint" style="margin-bottom:12px;">اتجاه الصفحة والهوامش والترقيم لتقارير «${esc(unit.name)}». «حسب القالب» يعني تأخذ من قالب الجمعية. تُحفظ فورًا.</div>
+    <div class="hint" style="margin-bottom:12px;">اتجاه الصفحة والترقيم لتقارير «${esc(unit.name)}». «حسب القالب» يعني تأخذ من قالب الجمعية. تُحفظ فورًا.</div>
     ${row("اتجاه الصفحة", "orient", [["portrait", "طولي"], ["landscape", "عرضي"]])}
-    ${row("الهوامش", "margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]])}
-    ${cur.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-us-m="${k}" min="0" max="50" inputmode="numeric" value="${Number(cur[k]) || 0}" style="width:78px;" /></label>`).join("")}</div>` : ""}
+    ${false ? row("الهوامش", "margin", []) : ""}
+    ${false && cur.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-us-m="${k}" min="0" max="50" inputmode="numeric" value="${Number(cur[k]) || 0}" style="width:78px;" /></label>`).join("")}</div>` : ""}
     ${row("ترقيم الصفحات", "pageNum", [["none", "بدون"], ["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]])}
     ${row("مقارنة التقرير (مؤشرات · أهداف · برامج · أدوات)", "indCmp", [["cur", "العام الحالي فقط"], ["terms", "فصول العام"], ["years", "الأعوام (٣ أعوام)"]])}
   </div>`;
@@ -8806,7 +8806,7 @@ function portalPreload() {
 
 /* =============================== Site settings (admin) ======================= */
 /* ===== قالب الصفحة العام: ترويسة وتذييل وترقيم وعلامة مائية وهوامش — يُطبَّق على كل التقارير بزر ===== */
-const PG_KEYS = ["mt", "mb", "mr", "ml", "bgFit", "coverBg", "bgImage", "headImage", "footImage", "artMode", "orient", "margin", "paper", "watermark", "frame", "showHead", "headRight", "headCenter", "headLeft", "headLogo", "showFoot", "footText", "pageNum"];
+const PG_KEYS = ["mt", "mb", "mr", "ml", "bgFit", "coverBg", "bgImage", "bgImageL", "coverBgL", "coverText", "coverTextL", "marginL", "mtL", "mbL", "mrL", "mlL", "headImage", "footImage", "artMode", "orient", "margin", "paper", "watermark", "frame", "showHead", "headRight", "headCenter", "headLeft", "headLogo", "showFoot", "footText", "pageNum"];
 /* b463: الكليشة والخلفية تُحفظ تلقائيًا على كل التقارير */
 function pgApplyAll() {
   const oldPg = { ...rptSettings("final") };
@@ -8815,6 +8815,7 @@ function pgApplyAll() {
   const patch = {}; PG_KEYS.forEach((k) => { patch[k] = d[k]; }); delete patch.orient; delete patch.pageNum; // يُضبطان من «الصفحة» و«الإعدادات العامة»
   if (m) { patch.mt = m[0]; patch.mb = m[1]; patch.mr = m[2]; patch.ml = m[3]; }
   else ["mt", "mb", "mr", "ml"].forEach((k) => { patch[k] = Math.max(0, Math.min(90, Number(d[k]) || 0)); });
+  ["mtL", "mbL", "mrL", "mlL"].forEach((k) => { patch[k] = Math.max(0, Math.min(90, Number(d[k]) || 0)); }); patch.marginL = d.marginL === "custom" ? "custom" : "same";
   const ids = ["final", "unit"].concat(rptStore().custom.map((c) => c.id));
   let n = 0;
   ids.forEach((id) => { const cur = rptSettings(id); if (cur) { rptSave(id, { ...cur, ...patch }); n++; } });
@@ -8831,11 +8832,11 @@ function pgPreviewHtml() {
   const d = pgDraft();
   const land = d.orient === "landscape";
   const w = land ? 300 : 212, h = land ? 212 : 300;
-  const m = RPT_MARGINS[d.margin] || (d.margin === "custom" ? [Number(d.mt) || 0, Number(d.mb) || 0, Number(d.mr) || 0, Number(d.ml) || 0] : RPT_MARGINS.normal);
-  const sc = w / (land ? 297 : 210);
+  const m = land && d.marginL === "custom" ? [Number(d.mtL) || 0, Number(d.mbL) || 0, Number(d.mrL) || 0, Number(d.mlL) || 0] : RPT_MARGINS[d.margin] || (d.margin === "custom" ? [Number(d.mt) || 0, Number(d.mb) || 0, Number(d.mr) || 0, Number(d.ml) || 0] : RPT_MARGINS.normal);
+  const sc = w / (land ? 297 : 210), pbg = d.artMode !== "head" && d.artMode !== "none" ? rptPageBgUrl(d, null) : "";
   const num = rptPageNumText(d, 2, 8);
   return `<div style="position:relative;width:${w}px;height:${h}px;background:${/^#[0-9a-fA-F]{6}$/.test(d.paper) ? d.paper : "#fff"};border:1px solid ${BORDER};box-shadow:0 4px 14px rgba(0,0,0,.08);margin:0 auto;overflow:hidden;${d.frame ? `outline:2px solid ${ROSE};outline-offset:-8px;` : ""}">
-    ${d.bgImage && d.artMode !== "head" && d.artMode !== "none" && RPT_DATA_IMG_RE.test(d.bgImage) ? `<div style="position:absolute;inset:0;background:url('${d.bgImage}') center/${d.bgFit === "cover" ? "cover" : "100% 100%"} no-repeat;"></div>` : ""}
+    ${pbg ? `<div style="position:absolute;inset:0;background:url('${pbg}') center/${d.bgFit === "cover" ? "cover" : "100% 100%"} no-repeat;"></div>` : ""}
     ${d.watermark ? `<div style="position:absolute;inset:0;background:url('${ASSOCIATION_LOGO}') center/45% no-repeat;opacity:.08;"></div>` : ""}
     <div style="position:absolute;top:${Math.round(m[0] * sc)}px;bottom:${Math.round(m[1] * sc)}px;right:${Math.round(m[2] * sc)}px;left:${Math.round(m[3] * sc)}px;display:flex;flex-direction:column;border:1px dashed #d8c9c1;">
       ${d.headImage && d.artMode !== "bg" && d.artMode !== "none" && RPT_DATA_IMG_RE.test(d.headImage) ? `<img src="${d.headImage}" alt="" style="width:100%;max-height:28px;object-fit:contain;border-bottom:1px solid ${BORDER};" />` : d.showHead ? `<div style="display:flex;justify-content:space-between;align-items:center;font-size:7px;padding:3px 4px;border-bottom:1px solid ${BORDER};color:${INK};"><span>${esc(d.headRight)}</span><span style="display:flex;gap:3px;align-items:center;">${d.headLogo ? `<img src="${ASSOCIATION_LOGO}" alt="" style="height:12px;" />` : ""}<b>${esc(d.headCenter)}</b></span><span>${esc(d.headLeft)}</span></div>` : ""}
@@ -8843,6 +8844,48 @@ function pgPreviewHtml() {
       ${d.footImage && RPT_DATA_IMG_RE.test(d.footImage) ? `<img src="${d.footImage}" alt="" style="width:100%;max-height:22px;object-fit:contain;" />` : ""}
       ${(d.showFoot && d.footText) || num ? `<div style="display:flex;justify-content:space-between;font-size:7px;padding:3px 4px;border-top:1px solid ${BORDER};color:${SUBTLE};"><span>${d.showFoot ? esc(d.footText) : ""}</span><span>${num}</span><span></span></div>` : ""}
     </div></div>`;
+}
+/* b498: يقرأ صورة الخلفية ويحدد منطقة الكتابة الآمنة (تحت الترويسة وفوق الشريط السفلي) بالمليمتر */
+function bgSafeMargins(url, pageW, pageH) {
+  return new Promise((res) => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const W = 300, H = Math.max(40, Math.round(W * im.naturalHeight / Math.max(1, im.naturalWidth)));
+        const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx = cv.getContext("2d", { willReadFrequently: true });
+        cx.fillStyle = "#fff"; cx.fillRect(0, 0, W, H); cx.drawImage(im, 0, 0, W, H);
+        const px = cx.getImageData(0, 0, W, H).data;
+        const dark = (x, y) => { const i = (y * W + x) * 4; return 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < 175; };
+        const rowInk = (y, x0, x1) => { let n = 0; for (let x = x0; x < x1; x++) if (dark(x, y)) n++; return n / Math.max(1, x1 - x0); };
+        let top = 0; for (let y = 0; y < Math.round(H * 0.45); y++) if (rowInk(y, 0, W) > 0.004) top = y;
+        let bot = H; for (let y = H - 1; y > Math.round(H * 0.6); y--) if (rowInk(y, 0, W) > 0.004) bot = y;
+        const y0 = top + 1, y1 = bot - 1; let right = W, left = 0;
+        for (let x = W - 1; x > Math.round(W * 0.75); x--) { let n = 0; for (let y = y0; y < y1; y++) if (dark(x, y)) n++; if (n / Math.max(1, y1 - y0) > 0.01) { right = x; } }
+        for (let x = 0; x < Math.round(W * 0.25); x++) { let n = 0; for (let y = y0; y < y1; y++) if (dark(x, y)) n++; if (n / Math.max(1, y1 - y0) > 0.01) { left = x; } }
+        const mmY = pageH / H, mmX = pageW / W, pad = 6;
+        const r = (v, lo) => Math.max(lo, Math.min(90, Math.round(v)));
+        res({ mt: r((top + 1) * mmY + pad, 12), mb: r((H - bot) * mmY + pad, 12), mr: r(right < W ? (W - right) * mmX + pad : 15, 12), ml: r(left > 0 ? (left + 1) * mmX + pad : 15, 12) });
+      } catch (e) { res(null); }
+    };
+    im.onerror = () => res(null); im.src = url;
+  });
+}
+async function pgAutoMargins() {
+  const d = pgDraft(); const out = [];
+  const pBg = rptOkImg(d.bgImage), lBg = rptOkImg(d.bgImageL);
+  if (!pBg && !lBg) { S.ui.pgAutoMsg = "ارفعي الخلفية أولًا"; return; }
+  if (pBg) { const m = await bgSafeMargins(pBg, 210, 297); if (m) { d.margin = "custom"; d.mt = m.mt; d.mb = m.mb; d.mr = m.mr; d.ml = m.ml; out.push(`الطولي: أعلى ${m.mt}، أسفل ${m.mb}، يمين ${m.mr}، يسار ${m.ml} مم`); } }
+  if (lBg) { const m = await bgSafeMargins(lBg, 297, 210); if (m) { d.marginL = "custom"; d.mtL = m.mt; d.mbL = m.mb; d.mrL = m.mr; d.mlL = m.ml; out.push(`العرضي: أعلى ${m.mt}، أسفل ${m.mb}، يمين ${m.mr}، يسار ${m.ml} مم`); } }
+  S.ui.pgAutoMsg = out.length ? "✓ " + out.join(" — ") : "تعذّرت قراءة الخلفية";
+}
+function pgUnitsWithMargins() {
+  const all = (((S.siteSettings || {}).theme || {}).unitLetterheads) || {};
+  return (S.units || []).filter((u) => all[u.id] && all[u.id].margin);
+}
+function pgUnitMarginsNote() {
+  return ""; // b498: هوامش الوحدات ما عادت تغطي على العامة
+  const us = pgUnitsWithMargins(); if (!us.length) return "";
+  return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fdf6e9;border:1px solid #f0dcb4;font-size:12.5px;">هذي الوحدات لها هوامش خاصة تغطي على الهوامش هنا: <b>${esc(us.slice(0, 6).map((u) => u.name).join("، "))}${us.length > 6 ? " …" : ""}</b> ${pillBtn("رجّعها للعامة", { variant: "ghost", action: "pg-unit-margins-reset" })}</div>`;
 }
 function pgImgRow(inputId, val, clearAction, key) {
   return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -8901,10 +8944,14 @@ function pageTplCardHtml(lite) {
       <div style="flex:1 1 360px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:2px 16px;align-items:start;">
         ${fld("رسم الصفحة (اختيار واحد)", pills("artMode", [["none", "بدون رسم"], ["head", "ترويسة (أعلى الصفحة)"], ["bg", "خلفية (خلف الكتابة)"]]) + `<div class="hint" style="margin-top:6px;">اختاري هل الرسم المرفوع ترويسة أو خلفية. الصورتان تبقيان محفوظتين، والمختار فقط يظهر في التقارير. إذا ما اخترتِ شيئًا يبقى الوضع كما كان.</div>`)}
         ${lite ? "" : fld("اتجاه الصفحة", pills("orient", [["portrait", "طولي"], ["landscape", "عرضي"]]))}
-        ${fld("المسافة بين المحتوى والكليشة (الهوامش)", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="90" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">اختاري «بالمليمتر» ثم كبّري الهامش الأعلى والأسفل حتى لا يغطي الكلام الكليشة (للكليشة ذات الترويسة الكبيرة جرّبي أعلى ٦٠ وأسفل ٢٥).</div>` : ""))}
+        ${fld("الهوامش — الطولي (المسافة بين الكلام وحدود الصفحة)", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="90" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">اختاري «بالمليمتر» ثم كبّري الهامش الأعلى والأسفل حتى لا يغطي الكلام الكليشة (للكليشة ذات الترويسة الكبيرة جرّبي أعلى ٦٠ وأسفل ٢٥).</div>` : ""))}
+        ${fld("الهوامش — العرضي", pills("marginL", [["same", "نفس الطولي"], ["custom", "بالمليمتر"]]) + (d.marginL === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mtL", "أعلى"], ["mbL", "أسفل"], ["mrL", "يمين"], ["mlL", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" min="0" max="90" class="input" data-pg="${k}" value="${esc(String(d[k] ?? ""))}" style="width:70px;" /></label>`).join("")}</div>` : ""))}
+        ${fld("ضبط الهوامش تلقائيًا", `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${pillBtn(S.ui.pgAutoBusy ? "جارٍ القراءة…" : "ضبط تلقائي من الخلفية", { variant: "ghost", action: "pg-auto-margins" })}${S.ui.pgAutoMsg ? `<span class="hint">${esc(S.ui.pgAutoMsg)}</span>` : ""}</div>${pgUnitMarginsNote()}`, "يقرأ الخلفية الطولية والعرضية ويحدد وين تنتهي الترويسة ووين يبدأ الشريط السفلي، ويضبط الهوامش عشان الكلام ما يطلع عليها.")}
         ${fld("الخلفية", `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><span style="font-size:12.5px;">لون</span><input type="color" data-pg="paper" value="${/^#[0-9a-fA-F]{6}$/.test(d.paper) ? esc(d.paper) : "#ffffff"}" style="width:56px;height:40px;border:1px solid ${BORDER};border-radius:10px;padding:2px;background:#fff;" /></div>${pgImgRow("pg-img-bg", d.bgImage, "pg-img-clear", "bgImage")}`, "اللون وحده، أو صورة تغطي الصفحة كاملة (وتتقدم على اللون). منفصلة عن الكليشة: استخدمي أحدهما أو الاثنين.")}
         ${fld("حجم صورة الخلفية", pills("bgFit", [["stretch", "تملأ الصفحة كاملة (الصورة كلها تظهر)"], ["cover", "تغطية بدون تمديد (قد يُقص جزء منها)"]]), "الصور المصمَّمة بمقاس A4 تناسب الخيار الأول.")}
-        ${fld("خلفية الصفحة الأولى (الغلاف) — اختيارية", pgImgRow("pg-img-cover", d.coverBg, "pg-img-clear", "coverBg"), "إذا ما رفعتي شيئًا يأخذ الغلاف الخلفية العامة.")}
+        ${fld("الخلفية العرضية (للتقارير العرضية)", pgImgRow("pg-img-bgL", d.bgImageL, "pg-img-clear", "bgImageL"), "التقرير العرضي يأخذها بدل الطولية فلا تتمدد. إذا ما رفعتي شيئًا يأخذ الخلفية الطولية.")}
+        ${fld("غلاف التقارير الطولية — اختياري", pgImgRow("pg-img-cover", d.coverBg, "pg-img-clear", "coverBg") + (d.coverBg ? `<div style="margin-top:8px;">${tog("coverText", "الغلاف فيه كتابة جاهزة")}</div>` : ""), "إذا ما رفعتي شيئًا يأخذ الغلاف الخلفية. «فيه كتابة جاهزة» = الموقع ما يكتب شيء فوقه (الشعار والعنوان)، ويبقى «أعدّت التقرير».")}
+        ${fld("غلاف التقارير العرضية — اختياري", pgImgRow("pg-img-coverL", d.coverBgL, "pg-img-clear", "coverBgL") + (d.coverBgL ? `<div style="margin-top:8px;">${tog("coverTextL", "الغلاف فيه كتابة جاهزة")}</div>` : ""))}
         ${lite && lite !== "rm" ? "" : fld("زخارف", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${tog("watermark", "علامة مائية (الشعار)")}${tog("frame", "إطار حول الصفحة")}</div>`)}
         ${lite && lite !== "rm" ? "" : fld("الترويسة (أعلى الصفحة)", `<div style="margin-bottom:8px;">${tog("showHead", d.showHead ? "ظاهرة" : "مخفية")}</div>${d.showHead ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">${txt("headRight", "يمين: اسم الجمعية")}${txt("headCenter", "وسط: نص اختياري")}${txt("headLeft", "يسار: اسم الإدارة")}</div><div style="margin-top:8px;">${tog("headLogo", "الشعار في الوسط")}</div>` : ""}`)}
         ${fld("صورة الكليشة (ترويسة جاهزة بعرض الصفحة)", pgImgRow("pg-img-head", d.headImage, "pg-img-clear", "headImage"), "إذا رفعتي صورة تحل محل نص الترويسة. الأفضل عرضها ٢١٠ مم تقريبًا وارتفاعها أقل من ٣٠ مم.")}
@@ -9064,7 +9111,7 @@ async function arcReRun() {
   }
   S.ui.arcRe = { msg: `انتهى: رُفع ${list.length - S.ui.arcRe.fail} من ${list.length}${S.ui.arcRe.fail ? ` وفشل ${S.ui.arcRe.fail} — السبب: ${S.ui.arcRe.err || "غير معروف"}` : ""}.`, fail: S.ui.arcRe.fail }; render();
 }
-function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, entityFolders: {}, ...((theme && theme.archive) || {}) }; }
+function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, wordCopy: true, pdfFromWord: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, entityFolders: {}, ...((theme && theme.archive) || {}) }; }
 
 /* ===== نقل «دليل التحقق» القديم إلى «أدلة تحقق الهدف» (معاينة ثم تأكيد؛ لا يحذف القديم) ===== */
 function evMigScan() {
@@ -9214,6 +9261,8 @@ function archiveCardHtml(theme) {
     ${a.drive ? `${fld("رابط سكربت Drive الوسيط (Apps Script)", inp("scriptUrl", "https://script.google.com/macros/s/…/exec", "ltr"), bad(a.scriptUrl) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "الموقع الحقيقي والتجريبي يحتاجان سكربتًا وسيطًا يُنشر مرة واحدة.")}
     ${fld("رابط المجلد المركزي للسكرتاريات", inp("rootFolder", "https://drive.google.com/drive/folders/…", "ltr"), bad(a.rootFolder) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "تُحفظ النسخ داخله: القسم ← الوحدة ← الفترة.")}
     ${fld("مجلد خاص لكل وحدة", `<div>${tog("unitFolders", a.unitFolders ? "مفعّل" : "متوقف")}</div>`, "داخل المجلد المركزي. يُشارَك المجلد كـ«محرر» مع حساب الإرسال.")}
+    ${fld("نسخة Word مع PDF", `<div>${tog("wordCopy", a.wordCopy ? "مفعّل" : "متوقف")}</div>`, "يُحفظ مع كل تقرير معتمد ملف Word قابل للتعديل بجانب الـ PDF، في نفس المجلدات.")}
+    ${a.wordCopy ? fld("مصدر ملف PDF في الأرشيف", `<div>${tog("pdfFromWord", a.pdfFromWord ? "من ملف Word" : "من صفحات الموقع")}</div>`, a.pdfFromWord ? "السكربت يحوّل ملف Word إلى PDF (نص حقيقي يُبحث فيه). يحتاج تفعيل خدمة «Drive API» في السكربت مرة واحدة، وإذا تعذّر التحويل يُحفظ PDF الموقع تلقائيًا." : "PDF مصوَّر من صفحات الموقع كما تظهر تمامًا (الطريقة الحالية).") : ""}
     ${(S.departments || []).length ? fld("مجلد كل قسم في Drive (اختياري)", (S.departments || []).map((dp) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(dp.name)}</div><input type="text" class="input" data-ar-dept="${esc(dp.id)}" value="${esc(((a.deptFolders || {})[dp.id]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join("") + treeParentBoxesNoDept().map((b) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(b.name)}</div><input type="text" class="input" data-ar-dept="${esc(b.key)}" value="${esc(((a.deptFolders || {})[b.key]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join(""), "تُحفظ فيه نسخة من تقارير وحدات القسم المعتمدة. شاركيه «محرر» مع حساب الإرسال. أما مجلد الوحدة فيُضبط من «إعدادات الوحدة ← الأرشفة».") : ""}
     ${a.unitFolders ? fld("بريد حساب الإرسال (محرر)", inp("senderEmail", "name@gmail.com", "ltr")) : ""}` : ""}
     ${arcPerCardHtml(a)}
@@ -9458,6 +9507,7 @@ const RPT_MARGINS = { narrow: [10, 12, 10, 10], normal: [18, 18, 15, 15], wide: 
 const RPT_COMMON_DEFAULTS = {
   size: "A4", orient: "portrait", margin: "normal", mt: 18, mb: 18, mr: 15, ml: 15,
   paper: "#FFFDF9", bgImage: "", watermark: false, frame: false, spine: false,
+  bgImageL: "", coverBgL: "", coverText: false, coverTextL: false, marginL: "same", mtL: 44, mbL: 24, mrL: 16, mlL: 16,
   showHead: false, headRight: "", headLogo: true, headCenter: "", headLeft: "", showFoot: false, footText: "", pageNum: "none",
   order: [], hidden: {}, titles: {}, hiddenCols: {}, limit: 10, perPage: 0, showEmpty: false, worksView: "table", chartMin: "4", namesPerChart: "10",
   charts: {}, thAlign: "center", tdAlign: "center", numCenter: false,
@@ -9469,7 +9519,7 @@ const RPT_FINAL_DEFAULTS = { ...RPT_COMMON_DEFAULTS, coverTitle: "التقرير
 const RPT_UNIT_DEFAULTS = { ...RPT_COMMON_DEFAULTS, fontTitle: "Cairo", pageNum: "paren", spine: true, perPage: 2 };
 const RPT_CUSTOM_DEFAULTS = { ...RPT_COMMON_DEFAULTS, name: "", scopeLevelId: "", periodKind: "all", year: "", coverSub: "", preparedBy: "" };
 // تنسيق مشترك بين كل التقارير (الباقي: الكليشة والخلفية والغلاف… لكل تقرير حسابه)
-const RPT_SHARED_KEYS = ["palette", "tintBase", "sizeMain", "sizeSub", "sizeBody", "fontSub", "fontBody", "fontTitle", "fontHeading", "mainColor", "chapterBg", "thBg", "thColor", "chAlign", "cvAlign", "gThBg", "gThColor", "gTdBg", "gTgColor", "gAcColor", "gOk", "gWr", "gBad", "thAlign", "tdAlign", "numCenter", "tableBorders", "zebra", "tableFs", "fontScale", "size", "margin", "mt", "mb", "mr", "ml", "inkColor", "mutedColor", "palMode", "pal1", "pal2", "pal3", "pal4", "chartFs", "alignMode", "zebraBg", "tableLine", "showPrevCmp", "showUnitsGrid", "namesMax"];
+const RPT_SHARED_KEYS = ["palette", "tintBase", "sizeMain", "sizeSub", "sizeBody", "fontSub", "fontBody", "fontTitle", "fontHeading", "mainColor", "chapterBg", "thBg", "thColor", "chAlign", "cvAlign", "gThBg", "gThColor", "gTdBg", "gTgColor", "gAcColor", "gOk", "gWr", "gBad", "thAlign", "tdAlign", "numCenter", "tableBorders", "zebra", "tableFs", "fontScale", "size", "margin", "mt", "mb", "mr", "ml", "inkColor", "mutedColor", "palMode", "pal1", "pal2", "pal3", "pal4", "chartFs", "alignMode", "zebraBg", "tableLine", "showPrevCmp", "showUnitsGrid", "namesMax", "marginL", "mtL", "mbL", "mrL", "mlL", "sizeUnify", "sizeCard", "bodyAlign", "cardAlign", "coverText", "coverTextL", "docxFont"];
 const RPT_DESIGN_KEYS = ["chartMain", "kpiPal", "orient", "paper", "bgImage", "artMode", "watermark", "frame", "spine", "showHead", "headRight", "headLogo", "headCenter", "headLeft", "showFoot", "footText", "pageNum"];
 const RPT_NUM_KEYS = ["mt", "mb", "mr", "ml", "limit", "tableFs", "year", "perPage"];
 // خانات الاعتماد (المسمى + الاسم). {المعدة} و{الرئيسة} تُستبدل من بيانات التقرير، و{الإعداد} من حقل «إعداد» بالغلاف
@@ -9705,6 +9755,7 @@ function rptOrdered(defs, s) {
 function rptChapterTitle(def, s) { return ((s.titles || {})[def.key] || "").trim() || def.title; }
 function rptPageDims(s) { const z = rptSizeOf(s.size) || rptSizeOf("A4"); const d = [Number(z.w), Number(z.h)]; return s.orient === "landscape" ? [d[1], d[0]] : d; }
 function rptMargins(s) {
+  if (s && s.orient === "landscape" && s.marginL === "custom" && !s.__unitMargin) return [s.mtL, s.mbL, s.mrL, s.mlL].map((n) => Math.max(0, Math.min(90, Number(n) || 0)));
   if (s.margin === "custom") return [s.mt, s.mb, s.mr, s.ml].map((n) => Math.max(0, Math.min(90, Number(n) || 0)));
   return RPT_MARGINS[s.margin] || RPT_MARGINS.normal;
 }
@@ -9803,7 +9854,8 @@ function rptAutoApplyColors(url) {
     } catch (e) { console.error(e); }
   });
 }
-function rptZ(v) { return ["0.9", "1", "1.12"].indexOf(String(v)) >= 0 ? String(v) : "1"; }
+const RPT_Z_OPTS = [["0.85", "٨٥٪"], ["0.9", "٩٠٪ (صغير)"], ["0.95", "٩٥٪"], ["1", "١٠٠٪ (وسط)"], ["1.06", "١٠٦٪"], ["1.12", "١١٢٪ (كبير)"], ["1.2", "١٢٠٪"], ["1.3", "١٣٠٪"]];
+function rptZ(v) { return RPT_Z_OPTS.some((o) => o[0] === String(v)) ? String(v) : "1"; }
 function rptThead(html) {
   try {
     if (typeof html !== "string" || html.indexOf("<table") < 0) return html;
@@ -9841,7 +9893,7 @@ function rptNormHtml(inner, s) {
     "#c0392b": T.bad, "#a32d2d": mx(T.bad, "#000000", 0.15), "#d65b57": mx(T.bad, "#ffffff", 0.15), "#fcebe9": mx(T.bad, "#ffffff", 0.9),
     "#1f8a5b": T.ok, "#e08a3c": T.wr, "#c9a24a": T.wr, "#c9831a": T.wr, "#d89a57": mx(T.wr, "#ffffff", 0.15), "#fbf0e1": mx(T.wr, "#ffffff", 0.88),
     "#6b2337": T.main, "#c4577a": T.c3, "#c9708f": T.c2, "#f3edef": T.t0, "#f0e6e9": T.t0, "#f5eef0": T.t0, "#ecdfe3": T.line, "#f7f0e9": T.t1, "#f4ece4": T.t1 };
-  const cf = Math.max(0.85, Math.min(1.25, Number(s && s.chartFs) || 1));
+  const cf = Math.max(0.8, Math.min(1.35, Number(s && s.sizeUnify ? rptZ(s.sizeBody) : s && s.chartFs) || 1));
   const fz = (m, x) => { x = Number(x); if (x <= 9.5) return "font-size:calc(10px * var(--rpt-zb,1))"; if (x <= 11.5) return "font-size:calc(11px * var(--rpt-zb,1))"; if (x <= 13) return "font-size:calc(12.5px * var(--rpt-zs,1))"; return m; };
   let out = String(inner).replace(/<[a-zA-Z][^>]*>/g, (t) => {
     if (t.indexOf("#") !== -1) t = t.replace(/#[0-9a-fA-F]{6}\b/g, (h) => M[h.toLowerCase()] || h);
@@ -9867,11 +9919,11 @@ function rptWrap(s, inner, isPreview) {
     `--rpt-font-body:'${rptCssSafe(s.fontBody)}';${s.fontSub ? `--rpt-font-sub:'${rptCssSafe(s.fontSub)}';` : ""}--rpt-font-title:'${rptCssSafe(s.fontTitle)}';--rpt-font-heading:'${rptCssSafe(s.fontHeading)}';` +
     `--rpt-page-w:${w}mm;--rpt-page-h:${h}mm;--rpt-mt:${t}mm;--rpt-mb:${b}mm;--rpt-mr:${r}mm;--rpt-ml:${l}mm;` +
     `--rpt-th-align:${["right", "center", "left"].includes(s.thAlign) ? s.thAlign : "center"};--rpt-td-align:${["right", "center", "left"].includes(s.tdAlign) ? s.tdAlign : "center"};` +
-    `--rpt-th-bg:${rptCssSafe(s.thBg)};--rpt-th-color:${rptCssSafe(s.thColor || main)};--rpt-zm:${rptZ(s.sizeMain)};--rpt-zs:${rptZ(s.sizeSub)};--rpt-zb:${rptZ(s.sizeBody)};--rpt-table-fs:${Math.max(9, Math.min(16, Number(s.tableFs) || 12))}px;--rpt-fs:${Math.max(0.8, Math.min(1.3, Number(s.fontScale) || 1))};`;
-  if (s.bgImage && s.artMode !== "head" && s.artMode !== "none" && RPT_DATA_IMG_RE.test(s.bgImage)) vars += `--rpt-bg-img:url("${s.bgImage}");`;
+    `--rpt-th-bg:${rptCssSafe(s.thBg)};--rpt-th-color:${rptCssSafe(s.thColor || main)};--rpt-zm:${rptZ(s.sizeMain)};--rpt-zs:${rptZ(s.sizeSub)};--rpt-zb:${rptZ(s.sizeBody)};--rpt-table-fs:${s.sizeUnify ? Math.round(12 * Number(rptZ(s.sizeBody)) * 10) / 10 : Math.max(9, Math.min(16, Number(s.tableFs) || 12))}px;--rpt-zc:${s.sizeUnify ? rptZ(s.sizeBody) : rptZ(s.sizeCard)};--rpt-body-align:${({ justify: "justify", center: "center" })[s.bodyAlign] || "start"};${s.cardAlign === "center" ? "--rpt-card-align:center;" : ""}--rpt-fs:${Math.max(0.8, Math.min(1.3, Number(s.fontScale) || 1))};`;
+  { const bgu = s.artMode !== "head" && s.artMode !== "none" ? rptPageBgUrl(s, null) : ""; if (bgu) vars += `--rpt-bg-img:url("${bgu}");`; }
   const cls = ["rpt-wrap", s.oldLook ? "" : "rpt-v5", (s.oldLook || s.look !== "v6") ? "" : "rpt-v6", s.zebra ? "rpt-zebra" : "", s.tableBorders === "grid" ? "rpt-tgrid" : s.tableBorders === "none" ? "rpt-tnone" : "", s.frame ? "rpt-frame" : "", vars.indexOf("--rpt-bg-img") !== -1 ? "rpt-bgimg" : ""].filter(Boolean).join(" ");
   ensureReportFontsLoaded();
-  const pageCss = (isPreview ? "" : `<style>@page{size:${w}mm ${h}mm;margin:0}</style>`) + `<style>.a4-page.rpt-hasbg{min-height:${h}mm}@media print{.a4-page.rpt-hasbg{min-height:268mm}}</style>`;
+  const pageCss = (isPreview ? "" : `<style>@page{size:${w}mm ${h}mm;margin:0}</style>`) + `<style>.a4-page.rpt-hasbg{min-height:${h}mm}.rpt-bgimg .a4-page{min-height:${h}mm}@media print{.a4-page.rpt-hasbg{min-height:268mm}.rpt-bgimg .a4-page{min-height:${Math.max(100, h - 3)}mm}}</style>`;
   const _hx = /^#[0-9a-fA-F]{6}$/;
   if (_hx.test(s.tintBase)) vars += `--rpt-t0:${mixHex(s.tintBase, "#ffffff", 0.7)};--rpt-t1:${mixHex(s.tintBase, "#ffffff", 0.35)};--rpt-line:${mixHex(s.tintBase, "#ffffff", 0.1)};`;
   if (Array.isArray(s.palette) && s.palette.length >= 3 && s.palette.every((x) => _hx.test(x))) {
@@ -9909,16 +9961,28 @@ function rptUnitSettings(unit) {
   const ul = ((((S.siteSettings || {}).theme || {}).unitLetterheads) || {})[unit && unit.id] || {};
   const out = ul.bg && RPT_DATA_IMG_RE.test(ul.bg) ? { ...s, bgImage: ul.bg } : { ...s };
   if (ul.orient === "portrait" || ul.orient === "landscape") out.orient = ul.orient;
-  if (ul.margin && (RPT_MARGINS[ul.margin] || ul.margin === "custom")) { out.margin = ul.margin; if (ul.margin === "custom") ["mt", "mb", "mr", "ml"].forEach((k) => { out[k] = Number(ul[k]) || 0; }); }
+  if (false && ul.margin && (RPT_MARGINS[ul.margin] || ul.margin === "custom")) { out.margin = ul.margin; out.__unitMargin = true; /* b498: الهوامش من مكان واحد فقط */ if (ul.margin === "custom") ["mt", "mb", "mr", "ml"].forEach((k) => { out[k] = Number(ul[k]) || 0; }); }
   if (["paren", "num", "of"].includes(ul.pageNum)) out.pageNum = ul.pageNum;
   return out;
+}
+/* b498: خلفية وغلاف لكل اتجاه — العرضي يأخذ الخلفية العرضية إن وُجدت */
+const rptOkImg = (x) => (x && RPT_DATA_IMG_RE.test(x) ? x : "");
+function rptPageBgUrl(s, ul) {
+  ul = ul || {}; const land = s && s.orient === "landscape";
+  if (land) { const L = rptOkImg(ul.bgL) || rptOkImg(s.bgImageL); if (L) return L; }
+  return rptOkImg(ul.bg) || rptOkImg(s.bgImage);
+}
+function rptCoverPick(s, unitId) {
+  const ul = (unitId && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[unitId]) || {};
+  const noBg = s.artMode === "head" || s.artMode === "none", land = s.orient === "landscape";
+  if (land) { const cL = rptOkImg(ul.coverBgL) || rptOkImg(s.coverBgL); if (cL) return { url: cL, cover: true, hasText: !!s.coverTextL }; const bL = noBg ? "" : (rptOkImg(ul.bgL) || rptOkImg(s.bgImageL)); if (bL) return { url: bL, cover: false, hasText: false }; }
+  const c = rptOkImg(ul.coverBg) || rptOkImg(s.coverBg); if (c) return { url: c, cover: true, hasText: !!s.coverText };
+  const b = noBg ? "" : (rptOkImg(ul.bg) || rptOkImg(s.bgImage)); return { url: b, cover: false, hasText: false };
 }
 function rptBgSize(s) { return s && s.bgFit === "cover" ? "cover" : "100% 100%"; }
 function rptCoverStyle(s, unitId) {
   const ul = (unitId && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[unitId]) || {};
-  const okb = (x) => (x && RPT_DATA_IMG_RE.test(x) ? x : "");
-  const noBg = s.artMode === "head" || s.artMode === "none";
-  const v = okb(ul.coverBg) || okb(s.coverBg) || (noBg ? "" : (okb(ul.bg) || okb(s.bgImage)));
+  void ul; const v = rptCoverPick(s, unitId).url;
   return v ? ` class-hasbg style="background-color:#fff;background-image:url('${v}');background-size:${rptBgSize(s)};background-position:center;background-repeat:no-repeat;"` : "";
 }
 function rptLetterhead(s) {
@@ -9926,7 +9990,7 @@ function rptLetterhead(s) {
   const ul = (uid && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[uid]) || {};
   const ok = (v) => (v && RPT_DATA_IMG_RE.test(v) ? v : "");
   const am = s.artMode; // b125: الرسم ترويسة أو خلفية أو بدون
-  return { head: am === "bg" || am === "none" ? "" : (ok(ul.head) || ok(s.headImage)), foot: ok(ul.foot) || ok(s.footImage), bg: am === "head" || am === "none" ? "" : (ok(ul.bg) || ok(s.bgImage)) };
+  return { head: am === "bg" || am === "none" ? "" : (ok(ul.head) || ok(s.headImage)), foot: ok(ul.foot) || ok(s.footImage), bg: am === "head" || am === "none" ? "" : rptPageBgUrl(s, ul) };
 }
 function rptPageHtml(s, inner, n, total) {
   const lh = rptLetterhead(s);
@@ -11017,7 +11081,7 @@ function rmPanelHtml0(st) {
         "الأحجام المضافة متاحة لكل التقارير.") +
       rmFieldHtml("الاتجاه", rmPills("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]])) +
       rmFieldHtml("الهوامش", rmPills("margin", d.margin, [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) +
-        (d.margin === "custom" ? `<div class="rm-row">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label class="rm-mini">${l}${rmNum(k, d[k], 0, 50)}</label>`).join("")}</div>` : "")) +
+        (d.margin === "custom" ? `<div class="rm-row">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label class="rm-mini">${l}${rmNum(k, d[k], 0, 90)}</label>`).join("")}</div>` : "")) +
       rmFieldHtml("الخلفية", `<div class="rm-row" style="margin-bottom:8px;"><span style="font-size:12.5px;">لون</span>${rmColor("paper", d.paper)}</div><div class="rm-row">
         <label class="pill-btn pill-ghost" style="margin:0;">${iconPlus(14, INK)} اختيار صورة<input type="file" accept="image/*" id="rm-bg-file" style="display:none;" /></label>
         ${d.bgImage ? `<img src="${esc(d.bgImage)}" alt="الخلفية" style="width:44px;height:58px;object-fit:cover;border-radius:6px;border:1px solid ${BORDER};" />${pillBtn("إزالة", { variant: "ghost", icon: iconX(14, INK), action: "rm-bg-remove" })}` : ""}
@@ -11172,13 +11236,18 @@ function rmTplHtml() {
   const sizes = rptSizeList();
   const fonts = rmFieldHtml("خط العناوين (الفصول والأقسام والجداول والرسوم)", rmFont("fontMain", d.fontHeading)) +
     rmFieldHtml("خط النص (داخل الجداول والرسوم وشرح الأقسام)", rmFont("fontBody", d.fontBody)) +
-    rmFieldHtml("حجم العناوين الرئيسية", rmSelect("sizeMain", rptZ(d.sizeMain), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "عناوين الفصول وعناوين الجداول والرسوم") +
-    rmFieldHtml("حجم العناوين الفرعية", rmSelect("sizeSub", rptZ(d.sizeSub), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "عناوين الأقسام والوحدات داخل الفصل") +
-    rmFieldHtml("حجم الشرح والتفاصيل", rmSelect("sizeBody", rptZ(d.sizeBody), [["0.9", "صغير"], ["1", "وسط"], ["1.12", "كبير"]]), "الجمل الشارحة والنصوص تحت العناوين وبطاقات التفاصيل") +
+    rmFieldHtml("حجم العناوين الرئيسية", rmSelect("sizeMain", rptZ(d.sizeMain), RPT_Z_OPTS), "عناوين الفصول وعناوين الجداول والرسوم") +
+    rmFieldHtml("حجم العناوين الفرعية", rmSelect("sizeSub", rptZ(d.sizeSub), RPT_Z_OPTS), "عناوين الأقسام والوحدات داخل الفصل") +
+    rmFieldHtml("حجم الكلام (النص)", rmSelect("sizeBody", rptZ(d.sizeBody), RPT_Z_OPTS), "الجمل الشارحة والنصوص تحت العناوين وبطاقات التفاصيل") +
+    rmFieldHtml("", rmToggle("sizeUnify", "حجم موحد: الجداول والرسوم والبطاقات بنفس حجم الكلام", d.sizeUnify), "العناوين تبقى أكبر. إذا طفيتيه تضبطين كل جزء لحاله.") +
+    (d.sizeUnify ? "" : rmFieldHtml("حجم الكلام داخل البطاقات والأشكال", rmSelect("sizeCard", rptZ(d.sizeCard), RPT_Z_OPTS), "البطاقات الملونة وصناديق الملخص والأهداف")) +
+    rmFieldHtml("محاذاة النص العادي (بدون جدول)", rmPills("bodyAlign", d.bodyAlign || "right", [["right", "يمين"], ["justify", "ضبط"], ["center", "وسط"]])) +
+    rmFieldHtml("خط ملف Word", rmSelect("docxFont", d.docxFont || "", [["", "نفس خط الموقع"], ["Arial", "Arial"], ["Sakkal Majalla", "Sakkal Majalla"], ["Simplified Arabic", "Simplified Arabic"], ["Traditional Arabic", "Traditional Arabic"], ["Dubai", "Dubai"], ["Calibri", "Calibri"]]), "خطوط الموقع (مثل Almarai) ما تكون منزّلة في كل جهاز، فيطلع Word بخط بديل. اختاري خط موجود في Word عشان يطلع ثابت.") +
+    rmFieldHtml("محاذاة الكلام داخل البطاقات", rmPills("cardAlign", d.cardAlign || "right", [["right", "حسب التصميم"], ["center", "وسط"]])) +
     `<details style="margin-top:6px;grid-column:1/-1"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--rose,#6b2337)">إضافة خط من Google Fonts</summary><div class="rm-row" style="margin-top:8px"><input type="text" class="input" id="rm-font-new" placeholder="اسم الخط بالإنجليزي، مثل: Lalezar" style="width:230px;" dir="ltr" />${pillBtn("إضافة خط", { variant: "ghost", icon: iconPlus(14, INK), action: "rm-font-add" })}</div></details>`;
   const page = rmFieldHtml("حجم الصفحة", rmSelect("size", d.size, sizes.map((z) => [z.id, z.base ? z.name : `${z.name} (${z.w}×${z.h})`]))) + rmFieldHtml("الاتجاه", rmSelect("orient", d.orient, [["portrait", "طولي"], ["landscape", "عرضي"]]));
   const T = rptTone(d), pal = T.pal || [T.c3, T.c2, mixHex(T.main, "#ffffff", 0.7), T.main];
-  const sizes2 = fonts.replace('<details', rmFieldHtml("حجم الكلام داخل الرسوم", rmSelect("chartFs", String(Number(d.chartFs) || 1), [["0.9", "صغير"], ["1", "وسط"], ["1.15", "كبير"]]), "الأرقام والأسماء على الأعمدة والدوائر") + '<details');
+  const sizes2 = fonts.replace('<details', (d.sizeUnify ? "" : rmFieldHtml("حجم الكلام داخل الرسوم", rmSelect("chartFs", rptZ(d.chartFs), RPT_Z_OPTS), "الأرقام والأسماء على الأعمدة والدوائر")) + '<details');
   const colors = tplColorRow("اللون الرئيسي", "mainColor", T.main, "العناوين والأشرطة والرسوم الأساسية", d) + tplColorRow("لون الكلام", "inkColor", T.ink, "", d) + tplColorRow("لون الشرح والملاحظات", "mutedColor", T.gray, "", d) +
     tplColorRow("الحالة: تم / مرتفع", "gOk", T.ok, "", d) + tplColorRow("الحالة: جاري / متوسط", "gWr", T.wr, "", d) + tplColorRow("الحالة: متأخر / منخفض", "gBad", T.bad, "", d) +
     rmFieldHtml("ألوان الرسوم", rmSelect("palMode", d.palMode === "custom" ? "custom" : "auto", [["auto", "تلقائي من الكليشة"], ["custom", "أختارها بنفسي"]])) +
@@ -13992,10 +14061,10 @@ function pdfRowBest(cv, y0, y1) {
 // b268: القياس يتم على نسخة الصفحة التي يرسمها html2canvas نفسها (تختلف عن العنصر الأصلي بعدة بكسلات)
 // b269: ترقيم حقيقي — كل صفحة أطول من A4 تُقسَّم إلى صفحات A4 كاملة (عنوان الفصل ورأس الجدول يتكرران) بدل قصّ الصورة
 function rptPaginateHost(host, s) {
-  const LIM = 1123, FIX = /(^|\s)(rpt-runfoot|rpt-runfoot-img|rpt-wm|rpt-spine|rpt-runhead|rpt-runhead-img)(\s|$)/;
+  const LIM = (() => { try { const d = rptPageDims(s || {}); return Math.round(d[1] * 96 / 25.4); } catch (e) { return 1123; } })(), FIX = /(^|\s)(rpt-runfoot|rpt-runfoot-img|rpt-wm|rpt-spine|rpt-runhead|rpt-runhead-img)(\s|$)/;
   const KEEP = ".rpt-jc, .prs-avoid-break, .rpt-pc, figure, .rpt-stats, .stat-card, svg, img, .pc-achg > *, .rpt-an-block, .rpt-evx-w";
   const HEAD = ".rpt-subheading, .rpt-pc-s, .rpt-chapter-head, h3, h4";
-  const fixed = (el) => FIX.test(el.getAttribute("class") || "");
+  const fixed = (el) => !!el && el.nodeType === 1 && FIX.test(el.getAttribute("class") || "");
   const findSplit = (el, limitY) => {
     for (const c of Array.from(el.children)) {
       if (fixed(c) || /^(SCRIPT|STYLE)$/.test(c.tagName)) continue;
@@ -14028,6 +14097,7 @@ function rptPaginateHost(host, s) {
   };
   let guard = 0;
   Array.from(host.querySelectorAll(".a4-page")).forEach((P0) => {
+    if (P0.classList.contains("rpt-cover-v4")) return; // b498: الغلاف صفحة وحدة ما تنقسم
     let P = P0, loops = 0;
     while (P && loops++ < 40 && guard++ < 400) {
       const pr = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0;
@@ -14042,7 +14112,7 @@ function rptPaginateHost(host, s) {
 }
 function pdfGeomOf(page) {
   try {
-    const pr = page.getBoundingClientRect(), pageH = pr.width * 297 / 210;
+    const pr = page.getBoundingClientRect(), pageH = pr.width * PDF_PAGE.h / PDF_PAGE.w;
     const rc = (el) => { const r = el.getBoundingClientRect(); return [r.top - pr.top, r.bottom - pr.top]; };
     const keep = Array.from(page.querySelectorAll(".rpt-jc, .prs-avoid-break, .rpt-pc, figure, .rpt-stats, .rg-scope > .rg-tw, .rpt-evx tr, .pc-achg > *")).map(rc).filter((r) => r[1] - r[0] < pageH * 0.95);
     const cand = [];
@@ -14058,9 +14128,11 @@ function pdfGeomOf(page) {
     return { w: pr.width, h: pr.height, br, links, ids };
   } catch (e) { return null; }
 }
+let PDF_PAGE = { w: 210, h: 297 }; // b498: يتغير مع الاتجاه (العرضي ٢٩٧×٢١٠)
 function pdfPutCanvas(pdf, canvas, quality, first, brk) {
-  const W = canvas.width, pageH = Math.round(W * 297 / 210);
-  if (canvas.height <= Math.round(pageH * 1.02)) { if (!first) pdf.addPage(); pdf.addImage(canvas.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, Math.min(297, 210 * canvas.height / W)); return [{ pg: pdf.getNumberOfPages(), y0: 0, y1: canvas.height }]; }
+  const PW = PDF_PAGE.w, PH = PDF_PAGE.h;
+  const W = canvas.width, pageH = Math.round(W * PH / PW);
+  if (canvas.height <= Math.round(pageH * 1.08)) { if (!first) pdf.addPage([PW, PH], PW > PH ? "l" : "p"); const over = canvas.height > pageH, iw = over ? PW * pageH / canvas.height : PW, ih = over ? PH : PW * canvas.height / W; pdf.addImage(canvas.toDataURL("image/jpeg", quality), "JPEG", (PW - iw) / 2, 0, iw, ih); /* b498: زيادة بسيطة تُصغَّر بدل صفحة شبه فاضية */ return [{ pg: pdf.getNumberOfPages(), y0: 0, y1: canvas.height }]; }
   let y = 0, fp = first; const out = [];
   while (y < canvas.height - 3) {
     let end = Math.min(canvas.height, y + pageH);
@@ -14071,8 +14143,8 @@ function pdfPutCanvas(pdf, canvas, quality, first, brk) {
     }
     const h = end - y, sl = document.createElement("canvas"); sl.width = W; sl.height = h;
     const sc = sl.getContext("2d"); sc.fillStyle = "#fff"; sc.fillRect(0, 0, W, h); sc.drawImage(canvas, 0, y, W, h, 0, 0, W, h);
-    if (!fp) pdf.addPage(); fp = false;
-    pdf.addImage(sl.toDataURL("image/jpeg", quality), "JPEG", 0, 0, 210, 210 * h / W); sl.width = sl.height = 0; out.push({ pg: pdf.getNumberOfPages(), y0: y, y1: end }); y = end;
+    if (!fp) pdf.addPage([PW, PH], PW > PH ? "l" : "p"); fp = false;
+    pdf.addImage(sl.toDataURL("image/jpeg", quality), "JPEG", 0, 0, PW, PW * h / W); sl.width = sl.height = 0; out.push({ pg: pdf.getNumberOfPages(), y0: y, y1: end }); y = end;
   }
   return out;
 }
@@ -14080,12 +14152,12 @@ function pdfPutCanvas(pdf, canvas, quality, first, brk) {
 function pdfCollectLinks(g, canvas, slices, q) {
   try {
     if (!g) return;
-    const k = canvas.width / (g.w || 794), mm = 210 / canvas.width;
+    const k = canvas.width / (g.w || 794), mm = PDF_PAGE.w / canvas.width;
     const locate = (top) => { const cy = top * k; return slices.find((s) => cy >= s.y0 && cy < s.y1) || slices[slices.length - 1]; };
     Object.keys(g.ids).forEach((id) => { if (q.ids[id] == null) q.ids[id] = locate(g.ids[id]).pg; });
     g.links.forEach((l) => {
       const sl = locate(l.t + l.h / 2), x = l.l * k * mm, y = (l.t * k - sl.y0) * mm, w = l.w * k * mm, hh = l.h * k * mm;
-      if (y < 0 || y > 297) return;
+      if (y < 0 || y > PDF_PAGE.h) return;
       const o = { pg: sl.pg, x, y, w, h: hh }; if (l.url) o.url = l.url; else o.tid = l.tid; q.list.push(o);
     });
   } catch (e) { /* الروابط لا تمنع إنشاء الملف */ }
@@ -20652,30 +20724,37 @@ function sbBlockHtml(t) {
       <input class="input" data-sb-k="q" data-id="${esc(t.id)}" data-qid="${esc(q.id)}" value="${esc(q.q)}" placeholder="نص السؤال" />
       ${q.t === "single" || q.t === "multi" ? `<textarea class="input" rows="3" data-sb-k="opts" data-id="${esc(t.id)}" data-qid="${esc(q.id)}" placeholder="خيار في كل سطر">${esc((q.opts || []).join("\n"))}</textarea>` : ""}
       <label class="sb-req"><input type="checkbox" data-sb-k="req" data-id="${esc(t.id)}" data-qid="${esc(q.id)}" ${q.req ? "checked" : ""} /> إجابة إلزامية</label></div>`).join("");
-  const resp = st.resp;
-  return `<div class="sb-box"><div class="subhead" style="margin:0 0 6px;">الاستبانة التفاعلية${st.dirty ? ` <span style="color:${DANGER};font-size:11px;">— غير محفوظة</span>` : ""}</div>
-    <div class="field"><label class="field-label">عنوان الاستبانة</label><input class="input" data-sb-f="title" data-id="${esc(t.id)}" value="${esc(f.title)}" /></div>
-    <div class="field"><label class="field-label">تعريف قصير للمستفيدة (اختياري)</label><textarea class="input" rows="2" data-sb-f="intro" data-id="${esc(t.id)}">${esc(f.intro)}</textarea></div>
-    <div class="subhead" style="margin:10px 0 6px;">الأسئلة (${f.questions.length})</div>${qh}
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">${SB_TYPES.map(([v, l]) => `<button type="button" class="pill-btn pill-ghost" style="font-size:12px;" data-action="sb-q-add" data-id="${esc(t.id)}" data-v="${v}">+ ${l}</button>`).join("")}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;"><button type="button" class="pill-btn pill-primary" data-action="sb-save" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "save" ? "جارٍ الحفظ…" : "حفظ الاستبانة"}</button>
+  const resp = st.resp, open = st.open === true || (st.open !== false && !!st.dirty);
+  const stChip = `<span class="sb-chip ${f.status === "open" ? "on" : ""}">${f.status === "open" ? "مفتوحة" : "مغلقة"}</span>`;
+  const head = `<button type="button" class="sb-head" data-action="sb-toggle" data-id="${esc(t.id)}" aria-expanded="${open}">
+    <span class="sb-head-t">الاستبانة التفاعلية${f.title ? ` — ${esc(f.title)}` : ""}</span>
+    <span class="sb-head-m">${stChip}<span>${svAr(f.questions.length)} سؤال</span>${resp ? `<span>${svAr(resp.length)} إجابة</span>` : ""}${st.dirty ? `<span style="color:${DANGER};font-weight:700;">غير محفوظة</span>` : ""}<span class="sb-chev">${open ? "▴" : "▾"}</span></span></button>`;
+  if (!open) return `<div class="sb-box sb-closed">${head}${msg}</div>`;
+  const grp = (n, title, body) => `<div class="sb-grp"><div class="sb-grp-h"><span class="sb-gn">${n}</span>${title}</div>${body}</div>`;
+  return `<div class="sb-box">${head}
+    ${grp(1, "العنوان والتعريف", `<div class="field"><label class="field-label">عنوان الاستبانة</label><input class="input" data-sb-f="title" data-id="${esc(t.id)}" value="${esc(f.title)}" /></div>
+      <div class="field" style="margin-bottom:0;"><label class="field-label">تعريف قصير للمستفيدة (اختياري)</label><textarea class="input" rows="2" data-sb-f="intro" data-id="${esc(t.id)}">${esc(f.intro)}</textarea></div>`)}
+    ${grp(2, `الأسئلة (${svAr(f.questions.length)})`, `${qh}<div class="sb-add">${SB_TYPES.map(([v, l]) => `<button type="button" class="pill-btn pill-ghost" data-action="sb-q-add" data-id="${esc(t.id)}" data-v="${v}">+ ${l}</button>`).join("")}</div>`)}
+    ${grp(3, "الحفظ والاستقبال", `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button type="button" class="pill-btn pill-primary" data-action="sb-save" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "save" ? "جارٍ الحفظ…" : "حفظ الاستبانة"}</button>
       <button type="button" class="pill-btn ${f.status === "open" ? "pill-ghost" : "pill-primary"}" data-action="sb-status" data-id="${esc(t.id)}">${f.status === "open" ? "إغلاق استقبال الإجابات" : "فتح استقبال الإجابات"}</button>
-      <span class="hint">الحالة: <b>${f.status === "open" ? "مفتوحة" : "مغلقة"}</b></span></div>
-    <div class="sb-links"><div><b>رابط نسخة الأداة (للمستفيدات)</b><div class="sb-url">${esc(sbLinkTool(f))}</div><button type="button" class="pill-btn pill-ghost" data-action="sb-copy" data-v="${esc(sbLinkTool(f))}">نسخ الرابط</button> <a class="pill-btn pill-ghost" href="${esc(sbLinkTool(f))}" target="_blank" rel="noopener">عرض النسخة</a></div>
-      <div style="margin-top:8px;"><b>رابط النتائج والتحليل</b><div class="sb-url">${esc(sbLinkResults(f))}</div><button type="button" class="pill-btn pill-ghost" data-action="sb-copy" data-v="${esc(sbLinkResults(f))}">نسخ الرابط</button> <a class="pill-btn pill-ghost" href="${esc(sbLinkResults(f))}" target="_blank" rel="noopener">عرض النتائج</a></div></div>
-    <div style="margin-top:10px;"><button type="button" class="pill-btn pill-ghost" data-action="sb-refresh" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "refresh" ? "جارٍ التحديث…" : "تحديث النتائج في الأداة"}</button> <span class="hint">${resp ? svAr(resp.length) + " إجابة" : ""}</span></div>
-    ${msg}${resp && resp.length ? `<div style="margin-top:10px;">${sbStatsHtml(f, resp)}</div>` : ""}
+      <span class="hint">الحالة: <b>${f.status === "open" ? "مفتوحة" : "مغلقة"}</b></span></div>`)}
+    ${grp(4, "الروابط", `<div class="sb-links"><div><b>رابط نسخة الأداة (للمستفيدات)</b><div class="sb-url">${esc(sbLinkTool(f))}</div><button type="button" class="pill-btn pill-ghost" data-action="sb-copy" data-v="${esc(sbLinkTool(f))}">نسخ الرابط</button> <a class="pill-btn pill-ghost" href="${esc(sbLinkTool(f))}" target="_blank" rel="noopener">عرض النسخة</a></div>
+      <div style="margin-top:8px;"><b>رابط النتائج والتحليل</b><div class="sb-url">${esc(sbLinkResults(f))}</div><button type="button" class="pill-btn pill-ghost" data-action="sb-copy" data-v="${esc(sbLinkResults(f))}">نسخ الرابط</button> <a class="pill-btn pill-ghost" href="${esc(sbLinkResults(f))}" target="_blank" rel="noopener">عرض النتائج</a></div></div>`)}
+    ${grp(5, "النتائج", `<div><button type="button" class="pill-btn pill-ghost" data-action="sb-refresh" data-id="${esc(t.id)}" ${busy ? "disabled" : ""}>${busy === "refresh" ? "جارٍ التحديث…" : "تحديث النتائج في الأداة"}</button> <span class="hint">${resp ? svAr(resp.length) + " إجابة" : ""}</span></div>
+      ${resp && resp.length ? `<div style="margin-top:10px;">${sbStatsHtml(f, resp)}</div>` : ""}`)}
+    ${msg}
     ${S.isAdmin ? `<div style="margin-top:8px;"><button type="button" class="pill-btn pill-ghost" data-action="sb-feature" data-v="0" style="font-size:11px;">إيقاف ميزة الاستبانات التفاعلية</button></div>` : ""}</div>`;
 }
 function sbAction(action, ds) {
   const st = ds.id ? sbSt(ds.id) : null, f = st && st.form;
   if (action === "sb-feature") { saveSiteTheme(() => ({ surveyBuilder: ds.v === "1" })); render(); return true; }
   if (action === "sb-copy") { try { navigator.clipboard.writeText(ds.v); if (st) { } S.ui.sbCopied = ds.v; } catch (e) { window.prompt("انسخي الرابط:", ds.v); } return true; }
+  if (action === "sb-toggle") { if (st) { const wasOpen = st.open === true || (st.open !== false && !!st.dirty); st.open = !wasOpen; } render(); return true; }
   if (action === "sb-create") {
     const tool = findById(getItemList("tools"), ds.id); if (!tool) return true;
     const prog = toolLinkState(tool).kind === "work" ? toolLinkState(tool).ids[0] || "" : "";
     st.form = { id: uid("sf"), unit_id: S.currentUnitId || "", tool_id: tool.id, report_id: S.currentReportId || "", program_id: prog, title: tool.name || "استبانة", intro: "", questions: [{ ...sbNewQ("rating"), q: "ما مستوى رضاك العام؟", req: true }, { ...sbNewQ("long"), q: "ما مقترحاتك للتحسين؟" }], status: "open", results_token: sbRand(16), created_at: Date.now(), updated_at: Date.now() };
-    st.dirty = true; st.loaded = true; render(); return true;
+    st.dirty = true; st.loaded = true; st.open = true; render(); return true;
   }
   if (!f) return false;
   if (action === "sb-q-add") { f.questions.push(sbNewQ(ds.v)); st.dirty = true; render(); return true; }
@@ -21974,12 +22053,12 @@ const RPT_COVER_BADGE_LOGO = "";
 
 function rptUnifiedCoverHtml(s, c) {
   const num = rptPageNumText(s, 1, c.total);
-  const bg = rptCoverStyle(s, c.unitId || "");
+  const bg = rptCoverStyle(s, c.unitId || ""), ready = rptCoverPick(s, c.unitId || "").hasText;
   return `
-  <section class="a4-page rpt-cover-v4${bg ? " rpt-hasbg" : ""}"${bg.replace(" class-hasbg", "")}>
-    ${s.watermark ? `<div class="rpt-wm" style="background-image:url('${ASSOCIATION_LOGO}')"></div>` : ""}
-    <img src="${ASSOCIATION_LOGO}" class="rpt-cover-v4-logo" alt="شعار الجمعية" />
-    <div class="rpt-cover-v4-text">
+  <section class="a4-page rpt-cover-v4${bg ? " rpt-hasbg" : ""}${ready ? " rpt-cover-ready" : ""}"${bg.replace(" class-hasbg", "")}>
+    ${s.watermark && !ready ? `<div class="rpt-wm" style="background-image:url('${ASSOCIATION_LOGO}')"></div>` : ""}
+    ${ready ? "" : `<img src="${ASSOCIATION_LOGO}" class="rpt-cover-v4-logo" alt="شعار الجمعية" />`}
+    <div class="rpt-cover-v4-text"${ready ? ' style="visibility:hidden"' : ""}>
       <h1 class="rpt-cover-v4-title">${esc(c.title)}</h1>
       ${c.sub ? `<div class="rpt-cover-v4-sub">${esc(c.sub)}</div>` : ""}
       ${c.line ? `<div class="rpt-cover-v4-unit" style="font-size:.8em;opacity:.85;">${esc(c.line)}</div>` : ""}
@@ -22300,6 +22379,7 @@ function shareReportModalHtml(unit, report) {
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><div style="font-size:16px;font-weight:800;">مشاركة التقرير</div><button type="button" data-action="share-report-close" class="icon-btn" aria-label="إغلاق">${iconX(16, INK)}</button></div>
       <div class="hint" style="margin-bottom:12px;">${esc(txt)}</div>
       ${row(iconDownload(16, ROSE), "تنزيل PDF", "print-page", "يفتح الطباعة — اختاري «حفظ كـ PDF»")}
+      ${row(iconDocument(16, ROSE), "تنزيل Word", "docx-download", "ملف Word قابل للتعديل بنفس الكليشة والجداول والرسوم")}
       ${row(iconDocument(16, ROSE), "نسخ الرابط", "share-copy-link", "رابط المنصة — يحتاج صاحب الرابط حسابًا للدخول")}
       ${row(iconArrowRight(16, ROSE), "واتساب", "share-whatsapp", "برسالة جاهزة")}
       ${row(iconArrowRight(16, ROSE), "مشاركة من الجهاز", "share-native", "آيباد أو جوال أو حاسب")}
@@ -22336,15 +22416,413 @@ function reportFileBase(unit, report) {
   return clean(unit.name + " - " + (report.label || "تقرير") + (yr ? " " + yr : "") + (per ? " - " + per : "") + (sid ? " - " + sid : ""));
 }
 // PDF بدقة عالية من نفس صفحات A4 المعروضة (يُبنى خارج الشاشة فلا يتأثر بالعرض الحالي)
+/* ===== b497: تصدير التقرير Word (DOCX) قابل للتعديل =====
+   يُبنى من صفحات التقرير نفسها (نفس مصدر PDF والعرض): الكليشة/الخلفية في الترويسة خلف النص،
+   والتذييل وترقيم الصفحات في تذييل Word، والجداول جداول حقيقية تتكرر رؤوسها، والرسوم صور. */
+const JSZIP_URL = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+function loadJSZip() {
+  if (window.JSZip) return Promise.resolve();
+  return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = JSZIP_URL; sc.onload = () => (window.JSZip ? res() : rej(new Error("تعذّر تحميل مكتبة Word"))); sc.onerror = () => rej(new Error("تعذّر تحميل مكتبة Word — تأكدي من الاتصال")); document.head.appendChild(sc); });
+}
+const DX = {
+  esc: (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ""),
+  hex(c) {
+    if (!c) return null; c = String(c).trim();
+    let m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(c);
+    let r, g, b, a = 1;
+    if (m) { r = +m[1]; g = +m[2]; b = +m[3]; if (m[4] != null) a = /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]; }
+    else if ((m = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\)$/.exec(c))) { r = +m[1] * 255; g = +m[2] * 255; b = +m[3] * 255; if (m[4] != null) a = /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4]; }
+    else if ((m = /^#([0-9a-f]{6})$/i.exec(c))) return m[1].toUpperCase();
+    else return null;
+    if (a < 0.08) return null;
+    if (a < 1) { r = r * a + 255 * (1 - a); g = g * a + 255 * (1 - a); b = b * a + 255 * (1 - a); }
+    return [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+  },
+  isWhite: (h) => !h || /^(FFFFFF|FEFEFE|FDFDFD|FCFCFC)$/.test(h),
+  font: (ff) => String(ff || "").split(",")[0].replace(/["']/g, "").trim() || "Arial",
+  arabic: (t) => /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t),
+};
+const DX_BLOCK = /^(block|flex|grid|list-item|table|flow-root|table-row-group|table-header-group|table-footer-group|table-row|table-cell)$/;
+function dxVisible(el, cs) {
+  if (!cs) return true;
+  if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false;
+  if (cs.position === "absolute" || cs.position === "fixed") return false;
+  const c = typeof el.className === "string" ? el.className : "";
+  if (/(^|\s)(no-print|no-pdf|rpt-runhead|rpt-runhead-img|rpt-runfoot|rpt-runfoot-img|rpt-spine|rpt-pbar)(\s|$)/.test(c)) return false;
+  return true;
+}
+function dxIsBlock(el, cs) {
+  if (el.tagName === "TABLE" || el.tagName === "BR") return el.tagName === "TABLE";
+  return DX_BLOCK.test(cs.display);
+}
+function dxHasBlockChild(el) {
+  for (const ch of el.children) {
+    const cs = getComputedStyle(ch); if (!dxVisible(ch, cs)) continue;
+    if (ch.tagName === "TABLE" || DX_BLOCK.test(cs.display)) return true;
+    if ((ch.tagName === "svg" || ch.tagName === "SVG" || ch.tagName === "CANVAS" || ch.tagName === "IMG") && (ch.getBoundingClientRect().width > 160)) return true;
+    if (/^inline-(block|flex|grid)$/.test(cs.display) && dxHasBlockChild(ch) && ch.getBoundingClientRect().width > 300) return true;
+  }
+  return false;
+}
+/* صورة → PNG/JPEG للوورد */
+async function dxRaster(el, maxW) {
+  const r = el.getBoundingClientRect(); let w = Math.max(1, r.width), h = Math.max(1, r.height);
+  const k = w > maxW ? maxW / w : 1; const outW = w * k, outH = h * k;
+  const scale = 2;
+  const canvasOf = (W, H) => { const cv = document.createElement("canvas"); cv.width = Math.round(W * scale); cv.height = Math.round(H * scale); const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); return [cv, cx]; };
+  const loadImg = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("img")); im.src = src; });
+  try {
+    if (el.tagName === "CANVAS") { const [cv, cx] = canvasOf(w, h); cx.drawImage(el, 0, 0, cv.width, cv.height); return { data: cv.toDataURL("image/png"), w: outW, h: outH }; }
+    if (el.tagName === "IMG") {
+      const src = el.currentSrc || el.src; if (!/^data:image\/(png|jpe?g)/i.test(src)) { const im = await loadImg(src); const [cv, cx] = canvasOf(w, h); cx.drawImage(im, 0, 0, cv.width, cv.height); return { data: cv.toDataURL("image/png"), w: outW, h: outH }; }
+      return { data: src, w: outW, h: outH };
+    }
+    // SVG: ننسخ الأنماط المحسوبة داخل النسخة (المتغيرات والكلاسات ما تشتغل داخل صورة مستقلة)
+    const clone = el.cloneNode(true); const src = [el, ...el.querySelectorAll("*")], dst = [clone, ...clone.querySelectorAll("*")];
+    const P = ["fill", "stroke", "stroke-width", "stroke-dasharray", "opacity", "fill-opacity", "stroke-opacity", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline", "display", "visibility", "stop-color", "stop-opacity"];
+    src.forEach((s, i) => { const d = dst[i]; if (!d || !d.setAttribute) return; const cs = getComputedStyle(s); let st = ""; P.forEach((p) => { const v = cs.getPropertyValue(p); if (v) st += p + ":" + v + ";"; }); d.setAttribute("style", st + (d.getAttribute("style") || "").replace(/var\([^)]*\)/g, "")); });
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg"); clone.setAttribute("width", w); clone.setAttribute("height", h);
+    if (!clone.getAttribute("viewBox")) clone.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    const xml = new XMLSerializer().serializeToString(clone);
+    const im = await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml));
+    const [cv, cx] = canvasOf(w, h); cx.drawImage(im, 0, 0, cv.width, cv.height);
+    return { data: cv.toDataURL("image/png"), w: outW, h: outH };
+  } catch (e) { return null; }
+}
+async function dxNormImg(src) {
+  if (/^data:image\/(png|jpe?g);/i.test(src)) return src;
+  return await new Promise((res) => { const im = new Image(); im.onload = () => { try { const cv = document.createElement("canvas"); cv.width = im.naturalWidth || 1000; cv.height = im.naturalHeight || 1400; const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL("image/png")); } catch (e) { res(src); } }; im.onerror = () => res(src); im.src = src; });
+}
+function dxB64ToBytes(dataUrl) { const b = atob(dataUrl.split(",")[1]); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+
+/* b498: العناصر الشكلية (بطاقات ملونة، دوائر، أعمدة وأشرطة مرسومة) تدخل Word صورًا مطابقة للموقع؛
+   النصوص العادية والعناوين والجداول تبقى نصًا يتعدل */
+function dxHasColorBg(cs) { const h = DX.hex(cs.backgroundColor); return !!h && !DX.isWhite(h); }
+function dxIsVisual(el, cs) {
+  if (!window.html2canvas) return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag === "TABLE" || el.querySelector("table")) return false;
+  if (/^H[1-4]$/.test(tag) || el.querySelector("h1,h2,h3,h4,.rpt-chapter-title")) return false;
+  const r = el.getBoundingClientRect(); if (r.height < 10 || r.height > 620) return false;
+  if (dxHasColorBg(cs) || parseFloat(cs.borderTopLeftRadius) >= 6 && (parseFloat(cs.borderTopWidth) > 0 || dxHasColorBg(cs))) return true;
+  const rowLay = (/flex/.test(cs.display) && /row/.test(cs.flexDirection)) || /grid/.test(cs.display);
+  if (rowLay) { const vis = Array.from(el.children).filter((c) => { const k = getComputedStyle(c); return dxVisible(c, k) && c.getBoundingClientRect().height > 0; }); if (vis.length >= 2 && vis.some((c) => c.textContent.trim())) return true; }
+  for (const d of el.querySelectorAll("*")) { const k = getComputedStyle(d); if (dxHasColorBg(k) && !d.textContent.trim() && d.getBoundingClientRect().width >= 3) return true; }
+  return false;
+}
+function dxConicPng(el) {
+  try {
+    const cs = getComputedStyle(el), bi = cs.backgroundImage; const i0 = bi.indexOf("conic-gradient("); if (i0 < 0) return "";
+    let depth = 0, j = i0 + 15, inner = "";
+    for (; j < bi.length; j++) { const ch = bi[j]; if (ch === "(") depth++; else if (ch === ")") { if (!depth) break; depth--; } inner += ch; }
+    const parts = []; depth = 0; let cur = "";
+    for (const ch of inner) { if (ch === "(") depth++; if (ch === ")") depth--; if (ch === "," && !depth) { parts.push(cur.trim()); cur = ""; } else cur += ch; }
+    if (cur.trim()) parts.push(cur.trim());
+    let from = 0; if (/^from\s/.test(parts[0])) { const m = /from\s+([\d.]+)deg/.exec(parts.shift()); if (m) from = +m[1]; }
+    const stops = []; let last = 0;
+    parts.forEach((pt) => {
+      const m = /^(.*?\))\s*(.*)$/.exec(pt) || /^(\S+)\s*(.*)$/.exec(pt); if (!m) return;
+      const col = m[1]; const pos = (m[2] || "").split(/\s+/).filter(Boolean).map((v) => /deg$/.test(v) ? parseFloat(v) / 360 : /%$/.test(v) ? parseFloat(v) / 100 : NaN).filter((v) => !isNaN(v));
+      if (!pos.length) pos.push(stops.length ? null : 0);
+      pos.forEach((v) => { let f = v == null ? last : Math.max(last, Math.min(1, v)); stops.push([f, col]); last = f; });
+    });
+    if (stops.length && stops[stops.length - 1][0] < 1) stops.push([1, stops[stops.length - 1][1]]);
+    const r = el.getBoundingClientRect(), W = Math.max(2, Math.round(r.width * 2)), H = Math.max(2, Math.round(r.height * 2));
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx = cv.getContext("2d");
+    if (!cx.createConicGradient) return "";
+    const g = cx.createConicGradient((from - 90) * Math.PI / 180, W / 2, H / 2);
+    stops.forEach(([f, c]) => { try { g.addColorStop(Math.min(1, f), c); } catch (e) { /* تجاهل */ } });
+    if (parseFloat(cs.borderTopLeftRadius) >= Math.min(r.width, r.height) / 2 - 1 || /%/.test(cs.borderTopLeftRadius)) { cx.beginPath(); cx.ellipse(W / 2, H / 2, W / 2, H / 2, 0, 0, Math.PI * 2); cx.clip(); }
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+    return cv.toDataURL("image/png");
+  } catch (e) { return ""; }
+}
+async function dxShot(el, maxW) {
+  try {
+    const r = el.getBoundingClientRect(); const k = r.width > maxW ? maxW / r.width : 1;
+    const conics = [el, ...el.querySelectorAll("*")].filter((x) => /conic-gradient/.test(getComputedStyle(x).backgroundImage));
+    conics.forEach((x, i) => { x.setAttribute("data-dxc", String(i)); x.__dxPng = dxConicPng(x); });
+    const cv = await window.html2canvas(el, { scale: 2, useCORS: true, backgroundColor: null, logging: false, onclone: (doc) => { conics.forEach((x, i) => { const c = doc.querySelector(`[data-dxc="${i}"]`); if (c && x.__dxPng) { c.style.backgroundImage = `url("${x.__dxPng}")`; c.style.backgroundSize = "100% 100%"; c.style.backgroundColor = "transparent"; } }); } });
+    conics.forEach((x) => { x.removeAttribute("data-dxc"); delete x.__dxPng; });
+    return { data: cv.toDataURL("image/png"), w: r.width * k, h: r.height * k };
+  } catch (e) { return null; }
+}
+class DocxBuilder {
+  constructor(s) { this.s = s; this.media = []; this.rels = []; this.hdrRels = []; this.relSeq = 10; this.picSeq = 1; this.font = DX.font(s.docxFont || s.fontBody); this.forceFont = s.docxFont ? DX.font(s.docxFont) : ""; }
+  addMedia(dataUrl, where) {
+    if (where === "hdr1") { const ext = /^data:image\/jpe?g/i.test(dataUrl) ? "jpeg" : "png"; const name = `image${this.media.length + 1}.${ext}`; this.media.push({ name, bytes: dxB64ToBytes(dataUrl), ext }); const rid = "rId" + (this.relSeq++); (this.hdr1Rels = this.hdr1Rels || []).push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${name}"/>`); return rid; }
+    const ext = /^data:image\/jpe?g/i.test(dataUrl) ? "jpeg" : "png"; const name = `image${this.media.length + 1}.${ext}`;
+    this.media.push({ name, bytes: dxB64ToBytes(dataUrl), ext }); const rid = "rId" + (this.relSeq++);
+    (where === "hdr" ? this.hdrRels : where === "ftr" ? (this.ftrRels = this.ftrRels || []) : this.rels).push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${name}"/>`);
+    return rid;
+  }
+  inlinePic(rid, wPx, hPx) {
+    const cx = Math.round(wPx * 9525), cy = Math.round(hPx * 9525), id = this.picSeq++;
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="صورة ${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="img${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  }
+  bgAnchor(rid, wMm, hMm) {
+    const cx = Math.round(wMm * 36000), cy = Math.round(hMm * 36000), id = this.picSeq++;
+    return `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="خلفية الصفحة"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="bg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+  }
+  rPr(cs, extra) {
+    const b = parseInt(cs.fontWeight, 10) >= 600, it = cs.fontStyle === "italic";
+    const sz = Math.max(12, Math.min(96, Math.round(parseFloat(cs.fontSize) * 0.75 * 2)));
+    const col = DX.hex(cs.color); const f = DX.esc(this.forceFont || DX.font(cs.fontFamily) || this.font);
+    return `<w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>${b ? "<w:b/><w:bCs/>" : ""}${it ? "<w:i/><w:iCs/>" : ""}${col && col !== "000000" ? `<w:color w:val="${col}"/>` : ""}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>${extra || ""}</w:rPr>`;
+  }
+  textRun(text, cs) {
+    if (!text) return "";
+    return `<w:r>${this.rPr(cs, DX.arabic(text) ? "<w:rtl/>" : "")}<w:t xml:space="preserve">${DX.esc(text)}</w:t></w:r>`;
+  }
+  jc(cs) { const a = cs.textAlign; if (a === "center") return "center"; if (a === "justify") return "both"; if (a === "left" || a === "end") return "end"; return "start"; }
+  pPr(cs, o) {
+    o = o || {}; const bg = DX.hex(cs.backgroundColor);
+    const big = parseFloat(cs.fontSize) >= 15 || o.keep;
+    const before = Math.max(0, Math.min(360, Math.round((parseFloat(cs.marginTop) || 0) * 15))), after = Math.max(0, Math.min(360, Math.round((parseFloat(cs.marginBottom) || 0) * 15) + 40));
+    return `<w:pPr>${big ? "<w:keepNext/>" : ""}${o.pb ? "<w:pageBreakBefore/>" : ""}${!DX.isWhite(bg) && o.shade !== false ? `<w:shd w:val="clear" w:color="auto" w:fill="${bg}"/>` : ""}<w:bidi/><w:spacing w:before="${before}" w:after="${after}"/><w:jc w:val="${o.jc || this.jc(cs)}"/></w:pPr>`;
+  }
+  async runs(node, maxW) {
+    let out = "";
+    for (const ch of node.childNodes) {
+      if (ch.nodeType === 3) {
+        const pcs = getComputedStyle(ch.parentElement); let t = ch.nodeValue;
+        if (!/pre/.test(pcs.whiteSpace)) t = t.replace(/\s+/g, " ");
+        if (pcs.textTransform === "uppercase") t = t.toUpperCase();
+        out += this.textRun(t, pcs);
+      } else if (ch.nodeType === 1) {
+        const cs = getComputedStyle(ch); if (!dxVisible(ch, cs)) continue;
+        if (ch.tagName === "BR") { out += "<w:r><w:br/></w:r>"; continue; }
+        if (ch.tagName === "IMG" || ch.tagName === "CANVAS" || ch.tagName.toLowerCase() === "svg") {
+          const im = await dxRaster(ch, maxW); if (im) out += this.inlinePic(this.addMedia(im.data), im.w, im.h); continue;
+        }
+        const before = out.length; out += await this.runs(ch, maxW);
+        if (/^inline-(block|flex)$/.test(cs.display) && out.length > before) out += this.textRun(" ", cs);
+      }
+    }
+    return out;
+  }
+  async para(el, cs, maxW, o) {
+    const r = (await this.runs(el, maxW)).replace(/(<w:t xml:space="preserve">)\s+/, "$1");
+    if (!r || !/<w:t[^>]*>[^<]*\S|<w:drawing>/.test(r)) return "";
+    return `<w:p>${this.pPr(cs, o)}${r}</w:p>`;
+  }
+  async table(el, maxW) {
+    const rows = Array.from(el.rows || []).filter((tr) => dxVisible(tr, getComputedStyle(tr)));
+    if (!rows.length) return "";
+    // خريطة الشبكة: نحسب مكان كل خلية مع الدمج الأفقي (colspan) والعمودي (rowspan)
+    const grid = [], place = [];
+    rows.forEach((tr, ri) => {
+      grid[ri] = grid[ri] || []; let c = 0;
+      Array.from(tr.cells).forEach((cell) => {
+        while (grid[ri][c]) c++;
+        const cs = Math.max(1, cell.colSpan || 1), rs = Math.max(1, Math.min(rows.length - ri, cell.rowSpan || 1));
+        place.push({ cell, ri, c, cs, rs });
+        for (let r = 0; r < rs; r++) { grid[ri + r] = grid[ri + r] || []; for (let k = 0; k < cs; k++) grid[ri + r][c + k] = r === 0 ? { start: true } : { cont: true, cs, top: cell }; }
+        c += cs;
+      });
+    });
+    const cols = Math.max(1, ...grid.map((g) => g.length));
+    const tw = el.getBoundingClientRect().width || maxW, scale = Math.min(1, maxW / tw);
+    const widths = new Array(cols).fill(0);
+    place.filter((p) => p.cs === 1).forEach((p) => { widths[p.c] = Math.max(widths[p.c], p.cell.getBoundingClientRect().width); });
+    place.filter((p) => p.cs > 1).forEach((p) => { const w = p.cell.getBoundingClientRect().width, cur = widths.slice(p.c, p.c + p.cs).reduce((a, b) => a + b, 0); if (cur < w) { const miss = p.c + p.cs; const zeros = widths.slice(p.c, miss).filter((x) => !x).length; for (let k = p.c; k < miss; k++) if (!widths[k]) widths[k] = (w - cur) / Math.max(1, zeros); } });
+    const tw2 = widths.map((w) => Math.max(300, Math.round((w || tw / cols) * scale * 15)));
+    const line = DX.hex(getComputedStyle(rows[0].cells[0] || el).borderBottomColor) || "BFBFBF";
+    const bd = (n) => `<w:${n} w:val="single" w:sz="4" w:space="0" w:color="${DX.isWhite(line) ? "BFBFBF" : line}"/>`;
+    let x = `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${tw2.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(bd).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0"/></w:tblPr><w:tblGrid>${tw2.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`;
+    const headRows = rows.map((tr) => (tr.parentElement && tr.parentElement.tagName === "THEAD") || Array.from(tr.cells).every((c) => c.tagName === "TH"));
+    let lead = true;
+    for (let ri = 0; ri < rows.length; ri++) {
+      const isHead = lead && headRows[ri]; if (!headRows[ri]) lead = false;
+      x += `<w:tr><w:trPr><w:cantSplit/>${isHead ? "<w:tblHeader/>" : ""}</w:trPr>`;
+      const starts = place.filter((p) => p.ri === ri);
+      for (let c = 0; c < cols;) {
+        const p = starts.find((q) => q.c === c);
+        if (p) {
+          const ccs = getComputedStyle(p.cell), bg = DX.hex(ccs.backgroundColor), w = tw2.slice(c, c + p.cs).reduce((a, b) => a + b, 0);
+          let inner = "";
+          const cellBar = window.html2canvas && Array.from(p.cell.querySelectorAll("*")).some((d) => { const k = getComputedStyle(d); return dxHasColorBg(k) && !d.textContent.trim() && d.getBoundingClientRect().width >= 3; });
+          if (cellBar) { const kids = Array.from(p.cell.children); const tgt = kids.length === 1 ? kids[0] : p.cell; const im = await dxShot(tgt, Math.max(40, p.cell.getBoundingClientRect().width - 8)); if (im) inner = `<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr>${this.inlinePic(this.addMedia(im.data), im.w, im.h)}</w:p>`; }
+          if (!inner) inner = await this.blocks(p.cell, Math.max(60, (p.cell.getBoundingClientRect().width || 100) - 10), { inCell: true });
+          if (!inner) inner = `<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>`;
+          x += `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${p.cs > 1 ? `<w:gridSpan w:val="${p.cs}"/>` : ""}${p.rs > 1 ? `<w:vMerge w:val="restart"/>` : ""}${!DX.isWhite(bg) ? `<w:shd w:val="clear" w:color="auto" w:fill="${bg}"/>` : ""}<w:vAlign w:val="center"/></w:tcPr>${inner}</w:tc>`;
+          c += p.cs; continue;
+        }
+        const g = (grid[ri] || [])[c];
+        if (g && g.cont) {
+          const tbg = DX.hex(getComputedStyle(g.top).backgroundColor), w = tw2.slice(c, c + g.cs).reduce((a, b) => a + b, 0);
+          x += `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${g.cs > 1 ? `<w:gridSpan w:val="${g.cs}"/>` : ""}<w:vMerge/>${!DX.isWhite(tbg) ? `<w:shd w:val="clear" w:color="auto" w:fill="${tbg}"/>` : ""}</w:tcPr><w:p/></w:tc>`;
+          c += g.cs; continue;
+        }
+        x += `<w:tc><w:tcPr><w:tcW w:w="${tw2[c]}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`; c++;
+      }
+      x += "</w:tr>";
+    }
+    return x + "</w:tbl><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"80\"/></w:pPr></w:p>";
+  }
+  /* صف بطاقات جنب بعض (flex/grid) → جدول بدون حدود يحافظ على ترتيبها */
+  async layoutRow(items, maxW) {
+    const total = items.reduce((a, it) => a + it.getBoundingClientRect().width, 0) || maxW, scale = Math.min(1, maxW / total);
+    let x = `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map((n) => `<w:${n} w:val="nil"/>`).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`;
+    const ws = items.map((it) => Math.max(400, Math.round(it.getBoundingClientRect().width * scale * 15)));
+    const tall = items.some((it) => it.getBoundingClientRect().height > 280);
+    x += ws.map((w) => `<w:gridCol w:w="${w}"/>`).join("") + `</w:tblGrid><w:tr>${tall ? "" : "<w:trPr><w:cantSplit/></w:trPr>"}`;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], cs = getComputedStyle(it), bg = DX.hex(cs.backgroundColor);
+      let inner = await this.blocks(it, it.getBoundingClientRect().width * scale, { inCell: true, self: true });
+      if (!inner) inner = "<w:p/>";
+      const bc = DX.hex(cs.borderTopColor), hasB = parseFloat(cs.borderTopWidth) > 0 && bc && !DX.isWhite(bc);
+      x += `<w:tc><w:tcPr><w:tcW w:w="${ws[i]}" w:type="dxa"/>${hasB ? `<w:tcBorders>${["top", "left", "bottom", "right"].map((n) => `<w:${n} w:val="single" w:sz="4" w:color="${bc}"/>`).join("")}</w:tcBorders>` : ""}${!DX.isWhite(bg) ? `<w:shd w:val="clear" w:color="auto" w:fill="${bg}"/>` : ""}</w:tcPr>${inner}</w:tc>`;
+    }
+    return x + "</w:tr></w:tbl><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"60\"/></w:pPr></w:p>";
+  }
+  async blocks(el, maxW, o) {
+    o = o || {}; let out = "";
+    const ecs = getComputedStyle(el);
+    if (o.self || o.inCell) { if (!dxHasBlockChild(el)) return await this.para(el, ecs, maxW, { shade: !o.inCell }); }
+    let inl = [];
+    const flush = async () => {
+      if (!inl.length) return; const wrap = document.createElement("span"); // تجميع النص المتداخل مع الكتل
+      const r = []; for (const n of inl) r.push(n); inl = [];
+      let runs = ""; for (const n of r) { if (n.nodeType === 3) { let t = n.nodeValue.replace(/\s+/g, " "); runs += this.textRun(t, ecs); } else runs += await this.runs({ childNodes: [n] }, maxW); }
+      if (/<w:t[^>]*>[^<]*\S|<w:drawing>/.test(runs)) out += `<w:p>${this.pPr(ecs, { shade: false })}${runs}</w:p>`;
+      void wrap;
+    };
+    const kids = Array.from(el.childNodes);
+    const isRowLayout = (/^(flex|inline-flex)$/.test(ecs.display) && /row/.test(ecs.flexDirection)) || /grid/.test(ecs.display);
+    if (isRowLayout && !o.noLayout) {
+      const vis = Array.from(el.children).filter((c) => { const cs = getComputedStyle(c); if (!dxVisible(c, cs) || c.getBoundingClientRect().height <= 0) return false; const r = c.getBoundingClientRect(); return !(r.width < 56 && !c.textContent.trim()); });
+      if (vis.length === 1) return await this.blocks(vis[0], maxW, { self: true });
+      if (vis.length >= 2) {
+        const groups = []; vis.forEach((c) => { const t = Math.round(c.getBoundingClientRect().top); let g = groups.find((G) => Math.abs(G.t - t) < 6); if (!g) { g = { t, items: [] }; groups.push(g); } g.items.push(c); });
+        if (groups.some((g) => g.items.length >= 2)) {
+          groups.sort((a, b) => a.t - b.t);
+          for (const g of groups) {
+            g.items.sort((a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left);
+            out += g.items.length >= 2 ? await this.layoutRow(g.items, maxW) : await this.blocks(g.items[0], maxW, { self: true });
+          }
+          return out;
+        }
+      }
+    }
+    for (const ch of kids) {
+      if (ch.nodeType === 3) { if (ch.nodeValue.trim()) inl.push(ch); continue; }
+      if (ch.nodeType !== 1) continue;
+      const cs = getComputedStyle(ch); if (!dxVisible(ch, cs)) continue;
+      const tag = ch.tagName.toUpperCase();
+      if (tag === "STYLE" || tag === "SCRIPT") continue;
+      if (tag === "TABLE") { await flush(); out += await this.table(ch, maxW); continue; }
+      if (dxIsBlock(ch, cs) && dxIsVisual(ch, cs)) { await flush(); const im = await dxShot(ch, maxW); if (im) { const jc = Math.abs(ch.getBoundingClientRect().width - maxW) < 40 ? "center" : "start"; out += `<w:p><w:pPr><w:keepNext/><w:bidi/><w:spacing w:before="40" w:after="100"/><w:jc w:val="${jc}"/></w:pPr>${this.inlinePic(this.addMedia(im.data), im.w, im.h)}</w:p>`; continue; } }
+      if ((tag === "SVG" || tag === "CANVAS" || tag === "IMG") && !dxIsBlock(ch, cs) && ch.getBoundingClientRect().width <= 160) { inl.push(ch); continue; }
+      if (tag === "SVG" || tag === "CANVAS" || tag === "IMG") { await flush(); const im = await dxRaster(ch, maxW); if (im) out += `<w:p><w:pPr><w:bidi/><w:spacing w:before="60" w:after="120"/><w:jc w:val="center"/></w:pPr>${this.inlinePic(this.addMedia(im.data), im.w, im.h)}</w:p>`; continue; }
+      if (!dxIsBlock(ch, cs) && !(/^inline-(block|flex|grid)$/.test(cs.display) && dxHasBlockChild(ch))) { inl.push(ch); continue; }
+      await flush();
+      if (dxHasBlockChild(ch) || (/^(flex|grid)$/.test(cs.display) && ch.children.length > 1)) out += await this.blocks(ch, maxW);
+      else { const li = cs.display === "list-item" || tag === "LI"; if (li) { out += (await this.para(ch, cs, maxW)).replace(/(<\/w:pPr>)/, `$1${this.textRun("• ", cs)}`); } else out += await this.para(ch, cs, maxW); }
+    }
+    await flush();
+    return out;
+  }
+}
+
+async function reportDocxBlob(unit, report) {
+  await loadJSZip();
+  const s = rptUnitSettingsFor(unit, report), PXW = Math.round(rptPageDims(s)[0] * 96 / 25.4);
+  const host = document.createElement("div"); host.style.cssText = `width:${PXW}px;background:#fff;direction:rtl;`; host.className = "rpt-pdf rpt-docx";
+  const outer = document.createElement("div"); outer.style.cssText = `position:fixed;left:-10000px;top:0;width:${PXW}px;`; outer.appendChild(host);
+  const keepCtx = RPT_CTX;
+  host.innerHTML = rptWrap(s, fullReportOrPreviewBody(unit, report, null));
+  document.body.appendChild(outer);
+  try {
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
+    try { if (typeof loadHtml2Canvas === "function") await loadHtml2Canvas(); if (typeof pdfSafeColors === "function") pdfSafeColors(host); } catch (e) { /* بدون صور الأشكال */ }
+    await new Promise((r) => setTimeout(r, 300));
+    const [pw, ph] = rptPageDims(s), [mt, mb, mr, ml] = rptMargins(s);
+    RPT_CTX = { ...(RPT_CTX || {}), unitId: unit.id }; const lh = rptLetterhead(s); RPT_CTX = keepCtx;
+    const B = new DocxBuilder(s);
+    const contentPx = (pw - mr - ml) * 3.7795;
+    const pages = Array.from(host.querySelectorAll(".rpt-wrap > section.a4-page, .rpt-wrap > .a4-page"));
+    let body = "", coverShot = "";
+    if (pages[0] && pages[0].classList.contains("rpt-cover-v4") && window.html2canvas) {
+      try { pages[0].style.margin = "0"; pages[0].style.boxShadow = "none"; const cv = await window.html2canvas(pages[0], { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false }); coverShot = cv.toDataURL("image/jpeg", 0.9); } catch (e) { coverShot = ""; }
+      if (coverShot) { pages.shift(); body = `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>`; }
+    }
+    for (let i = 0; i < pages.length; i++) {
+      const inner = await B.blocks(pages[i], contentPx, { noLayout: true });
+      if (!inner) continue;
+      if (body) body += `<w:p><w:r><w:br w:type="page"/></w:r></w:p>`;
+      body += inner;
+    }
+    if (!pages.length) body = await B.blocks(host, contentPx);
+    // الترويسة: الخلفية (كليشة كاملة) خلف النص + صورة الترويسة أو نصها
+    let hdr = "", hdrExtraMm = 0;
+    if (lh.bg) { hdr += `<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0"/></w:pPr>${B.bgAnchor(B.addMedia(await dxNormImg(lh.bg), "hdr"), pw, ph)}</w:p>`; }
+    if (lh.head) {
+      const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([1000, 120]); im.src = lh.head; });
+      const wMm = pw - mr - ml, hMm = Math.min(30, wMm * dim[1] / Math.max(1, dim[0])); hdrExtraMm = hMm + 4;
+      hdr += `<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr>${B.inlinePic(B.addMedia(await dxNormImg(lh.head), "hdr"), wMm * 3.7795, hMm * 3.7795)}</w:p>`;
+    } else if (s.showHead && (s.headRight || s.headCenter || s.headLeft)) {
+      const t = [s.headRight, s.headCenter, s.headLeft].filter(Boolean).join("    ");
+      hdr += `<w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>${B.textRun(t, { fontWeight: "700", fontStyle: "normal", fontSize: "12px", color: "rgb(90,90,90)", fontFamily: B.font })}</w:p>`;
+    }
+    if (!hdr) hdr = "<w:p/>";
+    const okI = (x) => (x && RPT_DATA_IMG_RE.test(x) ? x : "");
+    const ulc = (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[unit.id] || {};
+    void okI; void ulc;
+    const hasCover = !!host.querySelector(".rpt-wrap > .rpt-cover-v4");
+    const coverUrl = coverShot || (hasCover ? (rptCoverPick(s, unit.id).url || lh.bg || "") : "");
+    const hdr1 = coverUrl ? `<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0"/></w:pPr>${B.bgAnchor(B.addMedia(await dxNormImg(coverUrl), "hdr1"), pw, ph)}</w:p>` : "";
+    // التذييل: صورة التذييل + نص التذييل + رقم الصفحة
+    let ftr = "", ftrExtraMm = 0;
+    if (lh.foot) {
+      const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([1000, 100]); im.src = lh.foot; });
+      const wMm = pw - mr - ml, hMm = Math.min(20, wMm * dim[1] / Math.max(1, dim[0])); ftrExtraMm = hMm + 2;
+      ftr += `<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr>${B.inlinePic(B.addMedia(await dxNormImg(lh.foot), "ftr"), wMm * 3.7795, hMm * 3.7795)}</w:p>`;
+    }
+    const numOn = !!rptPageNumText(s, 2, 5), withTotal = /5/.test(rptPageNumText(s, 2, 5) || "");
+    const fcs = { fontWeight: "400", fontStyle: "normal", fontSize: "11px", color: "rgb(110,110,110)", fontFamily: B.font };
+    const fld = (code) => `<w:r>${B.rPr(fcs)}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${B.rPr(fcs)}<w:instrText xml:space="preserve"> ${code} </w:instrText></w:r><w:r>${B.rPr(fcs)}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${B.rPr(fcs)}<w:t>1</w:t></w:r><w:r>${B.rPr(fcs)}<w:fldChar w:fldCharType="end"/></w:r>`;
+    if ((s.showFoot && s.footText) || numOn) {
+      ftr += `<w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>${s.showFoot && s.footText ? B.textRun(s.footText + (numOn ? "    " : ""), fcs) : ""}${numOn ? B.textRun("صفحة ", fcs) + fld("PAGE") + (withTotal ? B.textRun(" من ", fcs) + fld("NUMPAGES") : "") : ""}</w:p>`;
+    }
+    if (!ftr) ftr = "<w:p/>";
+    const mm = (v) => Math.round(v * 56.6929);
+    const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/>${hdr1 ? '<w:headerReference w:type="first" r:id="rIdH2"/><w:footerReference w:type="first" r:id="rIdF2"/>' : ""}<w:pgSz w:w="${mm(pw)}" w:h="${mm(ph)}"${pw > ph ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${mm(mt + hdrExtraMm)}" w:right="${mm(mr)}" w:bottom="${mm(mb + ftrExtraMm)}" w:left="${mm(ml)}" w:header="${mm(Math.max(4, mt - 2))}" w:footer="${mm(Math.max(4, mb - 8))}" w:gutter="0"/>${hdr1 ? "<w:titlePg/>" : ""}<w:bidi/><w:docGrid w:linePitch="360"/></w:sectPr>`;
+    const NS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"`;
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`;
+    const f = DX.esc(B.font);
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}" w:eastAsia="${f}"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="ar-SA" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:bidi/><w:spacing w:after="80" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`;
+    const settings = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/><w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
+    const zip = new window.JSZip();
+    zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>${hdr1 ? '<Override PartName="/word/header2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ""}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`);
+    zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`);
+    const title = DX.esc(reportFileBase(unit, report));
+    zip.file("docProps/core.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${title}</dc:title><dc:creator>منصة التقارير</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`);
+    zip.file("word/document.xml", doc);
+    zip.file("word/styles.xml", styles);
+    zip.file("word/settings.xml", settings);
+    zip.file("word/header1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}>${hdr}</w:hdr>`);
+    zip.file("word/footer1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}>${ftr}</w:ftr>`);
+    const relsXml = (list) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.join("")}</Relationships>`;
+    zip.file("word/_rels/document.xml.rels", relsXml([`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`, `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>`, `<Relationship Id="rIdH1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>`, `<Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>`].concat(hdr1 ? [`<Relationship Id="rIdH2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/>`, `<Relationship Id="rIdF2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/>`] : []).concat(B.rels)));
+    zip.file("word/_rels/header1.xml.rels", relsXml(B.hdrRels));
+    zip.file("word/_rels/footer1.xml.rels", relsXml(B.ftrRels || []));
+    if (hdr1) { zip.file("word/header2.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}>${hdr1}</w:hdr>`); zip.file("word/footer2.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p/></w:ftr>`); zip.file("word/_rels/header2.xml.rels", relsXml(B.hdr1Rels || [])); }
+    B.media.forEach((m) => zip.file("word/media/" + m.name, m.bytes));
+    return await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", compression: "DEFLATE" });
+  } finally { RPT_CTX = keepCtx; try { outer.remove(); } catch (e) { /* تجاهل */ } }
+}
+
 async function reportPdfBlob(unit, report, fast) {
   await loadHtml2Pdf();
+  const sU = rptUnitSettingsFor(unit, report), PD = rptPageDims(sU), PXW = Math.round(PD[0] * 96 / 25.4);
   const host = document.createElement("div");
-  host.style.cssText = "width:794px;background:#fff;direction:rtl;";
+  host.style.cssText = `width:${PXW}px;background:#fff;direction:rtl;`;
   const outer = document.createElement("div");
-  outer.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;";
+  outer.style.cssText = `position:fixed;left:-10000px;top:0;width:${PXW}px;`;
   outer.appendChild(host);
   host.className = "rpt-pdf";
-  host.innerHTML = rptWrap(rptUnitSettingsFor(unit, report), fullReportOrPreviewBody(unit, report, null));
+  host.innerHTML = rptWrap(sU, fullReportOrPreviewBody(unit, report, null));
   document.body.appendChild(outer);
   try { linkifyReportView(); } catch (e) { /* تجاهل */ }
   try {
@@ -22352,16 +22830,17 @@ async function reportPdfBlob(unit, report, fast) {
     await new Promise((r) => setTimeout(r, 400));
     // كل صفحة A4 تُصوَّر وحدها: iOS يعطي صفحة بيضاء إذا كبر القماش (canvas) عن حدّه (~16 مليون بكسل)
     try { pdfSafeColors(host); } catch (e) { /* تجاهل */ }
-    try { rptPaginateHost(host, rptUnitSettings(unit)); } catch (e) { console.warn("paginate", e); }
+    try { rptPaginateHost(host, sU); } catch (e) { console.warn("paginate", e); }
+    PDF_PAGE = { w: PD[0], h: PD[1] };
     const lq = { list: [], ids: {} };
     const pages = Array.from(host.querySelectorAll(".a4-page"));
     let pdf = null;
-    try { pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(document.createElement("div")).toPdf().get("pdf"); } catch (e) { pdf = null; }
+    try { pdf = await window.html2pdf().set({ jsPDF: { unit: "mm", format: [PD[0], PD[1]], orientation: PD[0] > PD[1] ? "landscape" : "portrait" } }).from(document.createElement("div")).toPdf().get("pdf"); } catch (e) { pdf = null; }
     if (!pages.length || !pdf) {
       return await window.html2pdf().from(host).set({
         margin: 0, filename: reportFileBase(unit, report) + ".pdf", image: { type: "jpeg", quality: 0.95 },
-        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }, pagebreak: { mode: ["css", "legacy"], before: ".a4-page + .a4-page" },
+        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: "#ffffff", windowWidth: PXW },
+        jsPDF: { unit: "mm", format: [PD[0], PD[1]], orientation: PD[0] > PD[1] ? "landscape" : "portrait" }, pagebreak: { mode: ["css", "legacy"], before: ".a4-page + .a4-page" },
       }).outputPdf("blob");
     }
     // الصفحة وحدها تُنسخ مع غلافها (rpt-v5 واتجاه RTL) — نسخ الصفحة وحدها يضيّع التنسيق ويقصّ المحتوى
@@ -22370,10 +22849,10 @@ async function reportPdfBlob(unit, report, fast) {
     for (let i = 0; i < pages.length; i++) {
       let canvas;
       pages[i].setAttribute("data-pdfp", String(i));
-      const geo = {}; if (h2c) canvas = await window.html2canvas(pages[i], { scale: fast ? 1.35 : 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794, onclone: pdfCloneOnly(i, geo) });
+      const geo = {}; if (h2c) canvas = await window.html2canvas(pages[i], { scale: fast ? 1.35 : 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: PXW, onclone: pdfCloneOnly(i, geo) });
       else {
         pages.forEach((pg, j) => { pg.style.display = j === i ? "" : "none"; });
-        canvas = await window.html2pdf().from(host).set({ html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: 794 } }).toCanvas().get("canvas");
+        canvas = await window.html2pdf().from(host).set({ html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: PXW } }).toCanvas().get("canvas");
       }
       const sls = pdfPutCanvas(pdf, canvas, fast ? 0.7 : 0.92, i === 0 && pdf.getNumberOfPages() <= 1, geo.g ? geo.g.br.map((y) => y * (canvas.width / geo.g.w)) : []);
       pdfCollectLinks(geo.g, canvas, sls, lq);
@@ -22383,7 +22862,7 @@ async function reportPdfBlob(unit, report, fast) {
     pdfApplyLinks(pdf, lq);
     const blob = pdf.output("blob");
     return blob;
-  } finally { outer.remove(); }
+  } finally { outer.remove(); PDF_PAGE = { w: 210, h: 297 }; }
 }
 function blobToBase64(blob) {
   return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = () => rej(new Error("تعذّر قراءة الملف")); fr.readAsDataURL(blob); });
@@ -22422,8 +22901,10 @@ async function archiveRunTarget(target, unit, report, pdfBlob) {
       const rootId = archiveFolderId(a.rootFolder);
       if (!rootId && !extra.length) return { ok: false, error: "لا يوجد مجلد مضبوط: لا مجلد مركزي ولا مجلد للوحدة أو القسم" };
       const pdf = await blobToBase64(pdfBlob || await reportPdfBlob(unit, report, true));
-      const out = await archivePost(a, { action: "saveReport", pdf, rootFolderId: rootId, extraFolderIds: extra, unitFolders: !!a.unitFolders, shareEmail: a.senderEmail || "", ...meta });
-      return { ok: true, url: out.url || "" };
+      let docx = "";
+      if (a.wordCopy) { try { docx = await blobToBase64(await reportDocxBlob(unit, report)); } catch (e) { console.warn("docx", e); } }
+      const out = await archivePost(a, { action: "saveReport", pdf, ...(docx ? { docx, docxName: meta.fileName.replace(/\.pdf$/i, "") + ".docx", pdfFromWord: !!a.pdfFromWord } : {}), rootFolderId: rootId, extraFolderIds: extra, unitFolders: !!a.unitFolders, shareEmail: a.senderEmail || "", ...meta });
+      return { ok: true, url: out.url || "", docUrl: out.docUrl || "", warn: (out.warnings || []).join(" — ") };
     }
     const out = await archivePost(a, { action: "logReport", by: (S.currentUser && S.currentUser.name) || "", at: new Date().toISOString(), ...meta });
     return { ok: true, url: out.url || "" };
@@ -22441,7 +22922,7 @@ async function archiveRun(unitId, reportId, only) {
   if (targets.includes("drive")) { try { blob = await reportPdfBlob(unit, report, true); } catch (e) { st.res.drive = { ok: false, error: e.message }; targets.splice(targets.indexOf("drive"), 1); } }
   for (const t of targets) { st.res[t] = await archiveRunTarget(t, unit, report, blob); if (S.ui.arOpen) render(); }
   st.busy = false;
-  try { const cur = ((S.reports || {})[unitId] || []).find((r) => r.id === reportId); if (cur) arcSaveMeta(unitId, { ...cur, archive: { at: Date.now(), drive: st.res.drive ? { ok: !!st.res.drive.ok, url: st.res.drive.url || "" } : (cur.archive || {}).drive, sheet: st.res.sheet ? { ok: !!st.res.sheet.ok } : (cur.archive || {}).sheet } }); } catch (e) { /* تجاهل */ }
+  try { const cur = ((S.reports || {})[unitId] || []).find((r) => r.id === reportId); if (cur) arcSaveMeta(unitId, { ...cur, archive: { at: Date.now(), drive: st.res.drive ? { ok: !!st.res.drive.ok, url: st.res.drive.url || "", ...(st.res.drive.docUrl ? { docUrl: st.res.drive.docUrl } : {}) } : (cur.archive || {}).drive, sheet: st.res.sheet ? { ok: !!st.res.sheet.ok } : (cur.archive || {}).sheet } }); } catch (e) { /* تجاهل */ }
   if (S.ui.arOpen) render();
 }
 function archiveModalHtml(unit, report) {
@@ -22478,7 +22959,7 @@ function renderFullReport() {
   <div class="page-wrap"><div class="page-inner report">
     ${topBarHtml({ title: "عرض التقرير كاملاً", subtitle: `${unit.name} — ${esc(report.label)} — ${progress.completed} من ${progress.total} أقسام مكتملة`,
       backAction: rvItem ? "nav-to" : (readOnlyVisit ? "nav-to" : "nav-to-unit-report"), backData: rvItem ? { view: "custom-path-inbox" } : (readOnlyVisit ? { view: (S.ui.fullBack && S.ui.fullBackFor === S.currentReportId) ? S.ui.fullBack : "all-reports" } : undefined),
-      right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF", { icon: iconDownload(15, "#fff"), action: "pdf-download" })}${(S.isAdmin || actionAllowed("ar-save-send") || canManageUsers()) ? pillBtn("حفظ وإرسال", { variant: "ghost", icon: iconSave(15, INK), action: "ar-open" }) : ""}${pillBtn("طباعة", { variant: "ghost", icon: iconPrinter(15, INK), action: "print-page" })}${pillBtn("مشاركة", { variant: "ghost", icon: iconArrowRight(15, INK), action: "share-report-open", data: { btn: "share-report" } })}${RPT_SHOW_PRINT_PREVIEW ? pillBtn("معاينة الطباعة", { variant: "ghost", icon: iconPrinter(15, INK), action: "nav-to", data: { view: "report-preview" } }) : ""}</div>` })}
+      right: `<div style="display:flex;gap:8px;flex-wrap:wrap;">${pillBtn(S.ui.pdfBusy ? "جارٍ إنشاء PDF…" : "تنزيل PDF", { icon: iconDownload(15, "#fff"), action: "pdf-download" })}${pillBtn(S.ui.docxBusy ? "جارٍ إنشاء Word…" : "تنزيل Word", { variant: "ghost", icon: iconDocument(15, INK), action: "docx-download" })}${(S.isAdmin || actionAllowed("ar-save-send") || canManageUsers()) ? pillBtn("حفظ وإرسال", { variant: "ghost", icon: iconSave(15, INK), action: "ar-open" }) : ""}${pillBtn("طباعة", { variant: "ghost", icon: iconPrinter(15, INK), action: "print-page" })}${pillBtn("مشاركة", { variant: "ghost", icon: iconArrowRight(15, INK), action: "share-report-open", data: { btn: "share-report" } })}${RPT_SHOW_PRINT_PREVIEW ? pillBtn("معاينة الطباعة", { variant: "ghost", icon: iconPrinter(15, INK), action: "nav-to", data: { view: "report-preview" } }) : ""}</div>` })}
     ${S.ui.shareOpen ? shareReportModalHtml(unit, report) : ""}
     ${S.ui.arOpen ? archiveModalHtml(unit, report) : ""}
     ${rptWrap(rptUnitSettingsFor(unit, report), fullReportOrPreviewBody(unit, report, rvItem ? apReviewAfterPageHtml(rvItem) : null))}
@@ -23049,8 +23530,8 @@ function attachFormListeners() {
       render();
       return;
     }
-    if (el.id === "pg-img-head" || el.id === "pg-img-foot" || el.id === "pg-img-bg" || el.id === "pg-img-cover") {
-      imgDownscale(el.files && el.files[0], (url) => { pgDraft()[{ "pg-img-head": "headImage", "pg-img-foot": "footImage", "pg-img-bg": "bgImage", "pg-img-cover": "coverBg" }[el.id]] = url; S.ui.pgMsg = ""; pgAutoApply(); render(); });
+    if (el.id === "pg-img-head" || el.id === "pg-img-foot" || el.id === "pg-img-bg" || el.id === "pg-img-cover" || el.id === "pg-img-bgL" || el.id === "pg-img-coverL") {
+      imgDownscale(el.files && el.files[0], (url) => { pgDraft()[{ "pg-img-head": "headImage", "pg-img-foot": "footImage", "pg-img-bg": "bgImage", "pg-img-cover": "coverBg", "pg-img-bgL": "bgImageL", "pg-img-coverL": "coverBgL" }[el.id]] = url; S.ui.pgMsg = ""; pgAutoApply(); render(); });
       return;
     }
     if (el.id === "us-img-head" || el.id === "us-img-foot" || el.id === "us-img-bg" || el.id === "us-img-cover") {
@@ -23518,6 +23999,12 @@ function attachClickListener() {
         S.siteSettings = { ...S.siteSettings, theme: { ...th, archive: { ...cur, [ds.key]: !cur[ds.key] } } };
         S.ui.siteSettingsSaved = false; render();
         break;
+      }
+      case "pg-auto-margins": { if (S.ui.pgAutoBusy) break; S.ui.pgAutoBusy = true; render(); pgAutoMargins().finally(() => { S.ui.pgAutoBusy = false; pgAutoApply(); render(); }); break; }
+      case "pg-unit-margins-reset": {
+        if (!S.isAdmin) break;
+        saveSiteTheme((th) => { const all = { ...((th || {}).unitLetterheads || {}) }; Object.keys(all).forEach((k) => { if (all[k] && all[k].margin) { const c = { ...all[k] }; ["margin", "mt", "mb", "mr", "ml"].forEach((x) => delete c[x]); all[k] = c; } }); return { unitLetterheads: all }; });
+        S.ui.pgAutoMsg = "✓ رجعت هوامش الوحدات للعامة"; render(); break;
       }
       case "pg-img-clear": { pgDraft()[ds.key] = ""; S.ui.pgMsg = ""; pgAutoApply(); render(); break; }
       case "ul-img-clear": {
@@ -24068,6 +24555,14 @@ function attachClickListener() {
         S.reports[unitId] = dataStore.deleteOneReport(unitId, reportId);
         S.ui.confirmDeleteReportId = null;
         render();
+        break;
+      }
+      case "docx-download": {
+        const unit = (S.units || []).find((u) => u.id === S.currentUnitId), report = getCurrentReportEntry(); if (!unit || !report || S.ui.docxBusy) break;
+        S.ui.docxBusy = true; render();
+        reportDocxBlob(unit, report).then((b) => downloadBlob(b, reportFileBase(unit, report) + ".docx"))
+          .catch((e) => { alert("تعذّر إنشاء ملف Word: " + ((e && e.message) || e)); })
+          .finally(() => { S.ui.docxBusy = false; render(); });
         break;
       }
       case "pdf-download": {
@@ -25156,7 +25651,7 @@ function handleReportEditorAction(action, ds) {
       delete it.autoLinked; autoSaveSchedule(); render(); return true;
     }
     case "sv-confirm": case "sv-cancel": return svAction(action, ds);
-    case "sb-feature": case "sb-copy": case "sb-create": case "sb-q-add": case "sb-q-del": case "sb-q-up": case "sb-q-down": case "sb-status": case "sb-save": case "sb-refresh": return sbAction(action, ds);
+    case "sb-toggle": case "sb-feature": case "sb-copy": case "sb-create": case "sb-q-add": case "sb-q-del": case "sb-q-up": case "sb-q-down": case "sb-status": case "sb-save": case "sb-refresh": return sbAction(action, ds);
     case "pa-toggle": case "pa-from-tool": case "pa-read-link": case "pa-read-paste": case "pa-cancel": case "pa-confirm": return paAction(action, ds);
     case "ind-link-toggle": {
       const row = findById(getItemList("indicators"), ds.id); if (!row) return true;
@@ -25508,8 +26003,21 @@ function dashFillGaps() {
   } catch (e) {}
 }
 window.addEventListener("resize", () => { clearTimeout(window.__dfg); window.__dfg = setTimeout(dashFillGaps, 200); });
+/* b498: صفحات التقرير على الشاشة = نفس صفحات الطباعة وWord (مقاس واتجاه وهوامش)، مصغّرة لتناسب الشاشة */
+function rptScreenPaginate() {
+  if (S.view !== "full-report" && S.view !== "report-preview") return;
+  const wrap = document.querySelector(".page-inner.report .rpt-wrap"); if (!wrap || wrap.dataset.paged) return;
+  const unit = (S.units || []).find((u) => u.id === S.currentUnitId), report = getCurrentReportEntry(); if (!unit || !report) return;
+  let s; try { s = rptUnitSettingsFor(unit, report); } catch (e) { return; }
+  const pw = Math.round(rptPageDims(s)[0] * 96 / 25.4);
+  wrap.dataset.paged = "1"; wrap.classList.add("rpt-screen-paged"); wrap.style.zoom = "1";
+  try { rptPaginateHost(wrap, s); } catch (e) { console.warn("screen paginate", e); }
+  const fit = () => { const avail = (wrap.parentElement && wrap.parentElement.clientWidth) || window.innerWidth; const z = Math.min(1, Math.max(0.3, (avail - 4) / (pw + 36))); wrap.style.zoom = String(Math.round(z * 1000) / 1000); };
+  fit(); if (!window.__rptFitBound) { window.__rptFitBound = true; window.addEventListener("resize", () => { const w = document.querySelector(".rpt-screen-paged"); if (w) { const p0 = Math.round(parseFloat(getComputedStyle(w.querySelector(".a4-page") || w).width) || pw); const avail = (w.parentElement && w.parentElement.clientWidth) || window.innerWidth; w.style.zoom = String(Math.min(1, Math.max(0.3, (avail - 4) / (p0 + 36)))); } }); }
+}
 function afterRender() {
   applyButtonPermissions();
+  try { rptScreenPaginate(); } catch (e) { /* تجاهل */ }
   try { if (S.view === "field-schemas-manage") { const b = document.querySelector('[data-action="select-field-schema-section"][data-fs-on]'); if (b && b.parentElement) { const p = b.parentElement, pr = p.getBoundingClientRect(), br = b.getBoundingClientRect(); p.scrollLeft += (br.left + br.width / 2) - (pr.left + pr.width / 2); } } } catch (e) {} // b451: القسم المختار يبقى في مكانه ظاهرًا
   dashFillGaps();
   try { gbPlacePop(); } catch (e) { /* تجاهل */ }
