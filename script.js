@@ -404,7 +404,6 @@ const SECTION_FIELD_SCHEMAS = {
       { id: "testimonial", type: "textarea", label: "شهادة مستفيدة إن وجدت", placeholder: "اقتباس أو شهادة من مستفيدة" },
       { id: "evidenceLink", type: "text", label: "رابط الشاهد", placeholder: "https://..." },
       { id: "publicConsent", type: "radio", label: "هل يسمح بعرض القصة في التقرير العام؟", options: YES_NO_OPTIONS },
-      { id: "routeTo", type: "select", label: "يُرفع إلى", options: ROUTE_TO_OPTIONS, placeholder: "اختاري الجهة التي يصلها هذا البند" },
     ],
   },
   strengths: {
@@ -420,7 +419,6 @@ const SECTION_FIELD_SCHEMAS = {
       { id: "continuity", type: "radio", label: "هل هي مستمرة أم مرتبطة بفترة؟", options: CONTINUITY_OPTIONS },
       { id: "maintainHow", type: "textarea", label: "كيف يمكن المحافظة عليها؟", placeholder: "ما الإجراءات اللازمة للحفاظ عليها؟" },
       { id: "transferable", type: "radio", label: "هل يمكن نقلها إلى وحدات أخرى؟", options: YES_NO_OPTIONS },
-      { id: "routeTo", type: "select", label: "يُرفع إلى", options: ROUTE_TO_OPTIONS, placeholder: "اختاري الجهة التي يصلها هذا البند" },
     ],
   },
   nextplan: {
@@ -1597,13 +1595,13 @@ function apPersonInUnit(p, unit) {
 // - كاتبة التقرير هي نفسها صاحبة المرحلة
 /* b501: أنواع التقارير اللي تمر على إدارة التعليم النسائي (فاضية = كل الأنواع) */
 function apExecPeriods() { const l = (((S.siteSettings || {}).theme || {}).execPeriods); return Array.isArray(l) ? l : []; }
-function apExecPeriodOk(period) { const l = apExecPeriods(); return !l.length || l.includes(period); }
+function apExecPeriodOk(period) { const l = apExecPeriods(); if (l.includes("__none")) return false; return !l.length || l.includes(period); } // b512: «__none» = ولا نوع
 function apExecPeriodsCardHtml() {
   if (!S.isAdmin) return ""; const l = apExecPeriods();
   return `<div class="card" style="margin-bottom:14px;border:1px solid ${BORDER};"><div style="font-size:15px;font-weight:800;margin-bottom:4px;">التقارير اللي تمر على إدارة التعليم النسائي</div>
     <div class="hint" style="margin-bottom:10px;">اختاري الأنواع اللي توصلهم في المسار. الباقي يتخطّى مرحلتهم لكل الوحدات، وآخر مرحلة قبلهم تصير الاعتماد النهائي. بدون اختيار = كل الأنواع تمر عليهم.</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;">${PERIOD_TYPES.map((t) => { const on = l.includes(t); return `<button type="button" class="rm-pill${on ? " on" : ""}" data-action="ap-exec-period" data-id="${esc(t)}" aria-pressed="${on}" style="margin:2px;">${esc(t)}</button>`; }).join("")}</div>
-    <div class="hint" style="margin:8px 0 0;">${l.length ? "يمر عليهم: " + l.join("، ") + " فقط." : "حاليًا: كل الأنواع تمر عليهم."}</div></div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">${PERIOD_TYPES.map((t) => { const on = l.includes(t); return `<button type="button" class="rm-pill${on ? " on" : ""}" data-action="ap-exec-period" data-id="${esc(t)}" aria-pressed="${on}" style="margin:2px;">${esc(t)}</button>`; }).join("")}<button type="button" class="rm-pill${l.includes("__none") ? " on" : ""}" data-action="ap-exec-period" data-id="__none" aria-pressed="${l.includes("__none")}" style="margin:2px;">ولا نوع</button></div>
+    <div class="hint" style="margin:8px 0 0;">${l.includes("__none") ? "حاليًا: ولا نوع يمر عليهم — يشوفون التقرير الإداري النهائي و«ما يحتاج قرار» بس." : l.length ? "يمر عليهم: " + l.join("، ") + " فقط." : "حاليًا: كل الأنواع تمر عليهم."}</div></div>`;
 }
 function apStageApplies(st, unit, ctx) {
   if (!st || !unit) return true;
@@ -4730,9 +4728,55 @@ function rpxPresetDel(name) {
 function rptUnitSettingsFor(unit, report) { const sn = report && report.status === "approved" && report.shared && report.shared.designSnap && rptFreezeOn() ? report.shared.designSnap.unit : null; return rptAssocMark(sn && Object.keys(sn).length ? sn : rptUnitSettings(unit), report); }
 /* b501: «كليشة الجمعية إلزامية» لأنواع فترات تختارها مديرة النظام — كليشة/خلفية/غلاف الوحدة ما تنطبق على هذه الأنواع */
 function rptAssocLhPeriods() { const l = (((S.siteSettings || {}).theme || {}).assocLhPeriods); return Array.isArray(l) ? l : []; }
-function rptAssocLhOn(report) { try { const l = rptAssocLhPeriods(); return !!(report && l.length && l.includes(reportPeriodType(report))); } catch (e) { return false; } }
-function rptAssocMark(s, report) { if (!s || !rptAssocLhOn(report)) return s; let bg = ""; try { bg = (rptSettings("unit") || {}).bgImage || ""; } catch (e) { bg = ""; } return { ...s, __assocLh: true, bgImage: bg }; }
-function rptUL(uid, s) { const ul = (uid && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[uid]) || {}; if (!(s && s.__assocLh)) return ul; const o = { ...ul }; ["head", "foot", "bg", "bgL", "coverBg", "coverBgL"].forEach((k) => { delete o[k]; }); return o; }
+function rptAssocLhOn(report) { try { const c = report ? plhGet(reportPeriodType(report)) : null; return !!(c && (c.lockH || c.lockB)); } catch (e) { return false; } }
+/* b510: كليشة كل نوع فترة — theme.periodLh[نوع] = { lockH, lockB, head, foot, bg, bgL, coverBg, coverBgL }
+   lockH = الترويسة والتذييل إلزامية (ما تُستخدم صور الوحدة) · lockB = الخلفية والغلاف إلزامية.
+   مفتوح: صورة الوحدة ← صورة النوع ← العامة. مقفل: صورة النوع ← العامة. (assocLhPeriods القديمة = القفلين مقفولة) */
+const PLH_IMG_KEYS = ["head", "foot", "bg", "bgL", "coverBg", "coverBgL"];
+const PLH_H_KEYS = ["head", "foot"], PLH_B_KEYS = ["bg", "bgL", "coverBg", "coverBgL"];
+function plhGet(type, th) {
+  th = th || ((S.siteSettings || {}).theme) || {};
+  const all = (th.periodLh && typeof th.periodLh === "object") ? th.periodLh : {};
+  const c = { ...((all[type] && typeof all[type] === "object") ? all[type] : {}) };
+  const legacy = Array.isArray(th.assocLhPeriods) && th.assocLhPeriods.includes(type);
+  if (typeof c.lockH !== "boolean") c.lockH = legacy;
+  if (typeof c.lockB !== "boolean") c.lockB = legacy;
+  return c;
+}
+function plhHasImgs(c) { return PLH_IMG_KEYS.some((k) => rptOkImg(c[k])); }
+function plhLockedTypes(k) { return PERIOD_TYPES.filter((t) => plhGet(t)[k]); }
+function plhResolveBg(s, c, ul) {
+  let gen = {}; try { gen = rptSettings("unit") || {}; } catch (e) { gen = {}; }
+  const pick = (uk, sk) => (!c.lockB && rptOkImg(ul[uk])) || rptOkImg(c[uk]) || rptOkImg(gen[sk]) || "";
+  return { bgImage: pick("bg", "bgImage"), bgImageL: pick("bgL", "bgImageL") };
+}
+function rptAssocMark(s, report) {
+  if (!s || s.__plh || !report) return s;
+  let pt = ""; try { pt = reportPeriodType(report); } catch (e) { pt = ""; }
+  if (!pt) return s;
+  const c = plhGet(pt);
+  if (!c.lockH && !c.lockB && !plhHasImgs(c)) return s;
+  let uid = null; try { uid = reportUnitIdOf(report); } catch (e) { uid = null; }
+  const ul = (uid && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[uid]) || {};
+  return { ...s, ...plhResolveBg(s, c, ul), __plh: { ...c, type: pt }, __assocLh: !!(c.lockH || c.lockB) };
+}
+/* التقارير المجمّعة والنهائي: إذا كانت لنوع واحد تاخذ صور النوع (ما فيها وحدة فالقفل ما يفرق) */
+function rptAggMark(s) {
+  if (!s || s.__plh) return s;
+  const l = Array.isArray(s.periodsOnly) ? s.periodsOnly : [];
+  if (l.length !== 1) return s;
+  const c = plhGet(l[0]); if (!plhHasImgs(c)) return s;
+  return { ...s, ...plhResolveBg(s, c, {}), __plh: { ...c, type: l[0] } };
+}
+function rptUL(uid, s) {
+  const ul = (uid && (((S.siteSettings || {}).theme || {}).unitLetterheads || {})[uid]) || {};
+  const c = s && s.__plh; if (!c) return ul;
+  const o = { ...ul };
+  if (c.lockH) PLH_H_KEYS.forEach((k) => { delete o[k]; });
+  if (c.lockB) PLH_B_KEYS.forEach((k) => { delete o[k]; });
+  PLH_IMG_KEYS.forEach((k) => { if (!rptOkImg(o[k]) && rptOkImg(c[k])) o[k] = c[k]; });
+  return o;
+}
 function rptFreezeOn() { try { return !!((dashConfig() || {})._rptFreeze || {}).on; } catch (e) { return false; } }
 function rptDesignSnapNow() { return { rpx: JSON.parse(JSON.stringify(rpxCfg() || {})), unit: JSON.parse(JSON.stringify(rptSettings("unit") || {})), at: Date.now() }; }
 var RPT_SNAP = null;
@@ -5216,7 +5260,8 @@ function dashFieldBlockHtml(kind, sid, units) {
   return dashCard(dashFieldSecLabel(sid), `${rows.length} ${esc(sc.itemLabel || "إدخال")} من ${reports} تقرير — الفترة المختارة · اضغطي على أي بند لتفاصيله`, `<div style="display:flex;gap:8px;flex-wrap:wrap;">${tiles}</div>${sid === "improvement" ? impVertHtml(rows) : ""}${distH}${listH}${dashItemModalHtml(sid)}`);
 }
 
-const ROUTE_SECS = ["challenges", "recommendations", "improvement", "initiatives", "impact", "strengths"];
+const ROUTE_SECS = ["challenges", "recommendations", "improvement", "initiatives"]; // b512: نقاط القوة والأثر رجعت لـ«اعتماد أبرز النتائج»
+const AGG_ROUTE_ONLY = ["challenges", "recommendations", "improvement", "initiatives"]; // b512: تصل للإدارة بـ«يُرفع إلى» بس
 const ROUTE_KIND_LEVEL = { dept: "dept", role_asst: "asst", executive: "exec", level: "lvl" };
 function routeUnitCtx() { return (S.units || []).find((u) => u.id === S.currentUnitId) || null; }
 function routeChainLevels(unit) { // المستويات فوق الوحدة (لها حسابات) من الأقرب للأبعد
@@ -7408,12 +7453,12 @@ function usPageCardHtml(unit) {
   const cur = ((((S.siteSettings || {}).theme || {}).unitLetterheads) || {})[unit.id] || {};
   const row = (label, key, opts) => `<div style="margin-bottom:12px;"><div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">${label}</div><div style="display:flex;gap:6px;flex-wrap:wrap;">${[["", "حسب القالب"]].concat(opts).map(([v, l]) => { const on = (cur[key] || "") === v; return `<button type="button" data-action="us-page-set" data-key="${key}" data-val="${v}" style="font-family:inherit;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:${on ? "#fff" : INK};">${l}</button>`; }).join("")}</div></div>`;
   return `<div class="card" style="margin-bottom:14px;">
-    <div style="font-size:14px;font-weight:800;margin-bottom:4px;">شكل صفحات تقارير الوحدة</div>
-    <div class="hint" style="margin-bottom:12px;">اتجاه الصفحة والترقيم لتقارير «${esc(unit.name)}». «حسب القالب» يعني تأخذ من قالب الجمعية. تُحفظ فورًا.</div>
-    ${row("اتجاه الصفحة", "orient", [["portrait", "طولي"], ["landscape", "عرضي"]])}
+    <div style="font-size:14px;font-weight:800;margin-bottom:4px;">مقارنة تقارير الوحدة</div>
+    <div class="hint" style="margin-bottom:12px;">شكل الصفحة (الاتجاه والترقيم والهوامش) واحد لكل التقارير، ويتضبط من «تصميم التقارير ← الشكل». تُحفظ فورًا.</div>
+    ${false ? row("اتجاه الصفحة", "orient", [["portrait", "طولي"], ["landscape", "عرضي"]]) : ""}
     ${false ? row("الهوامش", "margin", []) : ""}
     ${false && cur.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-us-m="${k}" min="0" max="50" inputmode="numeric" value="${Number(cur[k]) || 0}" style="width:78px;" /></label>`).join("")}</div>` : ""}
-    ${row("ترقيم الصفحات", "pageNum", [["none", "بدون"], ["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]])}
+    ${false ? row("ترقيم الصفحات", "pageNum", [["none", "بدون"], ["paren", "(٢)"], ["num", "٢"], ["of", "٢ من ٨"]]) : ""}
     ${row("مقارنة التقرير (مؤشرات · أهداف · برامج · أدوات)", "indCmp", [["cur", "العام الحالي فقط"], ["terms", "فصول العام"], ["years", "الأعوام (٣ أعوام)"]])}
   </div>`;
 }
@@ -7422,11 +7467,12 @@ function usLetterheadCardHtml(unit) {
   return usPageCardHtml(unit) + `<div class="card" style="margin-bottom:14px;">
     <div style="font-size:14px;font-weight:800;margin-bottom:4px;">كليشة الوحدة</div>
     <div class="hint" style="margin-bottom:12px;">ارفعي كليشة (ترويسة) وتذييل وخلفية الوحدة كصور، وتظهر في تقارير «${esc(unit.name)}» في العرض والطباعة وPDF. إذا ما رفعتي شيئًا تظهر كليشة الجمعية الافتراضية. تُحفظ فورًا.</div>
+    ${(() => { const lh = plhLockedTypes("lockH"), lb = plhLockedTypes("lockB"); return (lh.length || lb.length) ? `<div style="background:#fbf3e6;border:1px solid #e8c25a;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.9">${lh.length ? `<div>🔒 الكليشة (الترويسة والتذييل) إلزامية من الجمعية في: <b>${esc(lh.join("، "))}</b></div>` : ""}${lb.length ? `<div>🔒 الخلفية والغلاف إلزامية من الجمعية في: <b>${esc(lb.join("، "))}</b></div>` : ""}<div style="color:${SUBTLE}">صورك تطلع في باقي الأنواع بس.</div></div>` : ""; })()}
     <div style="display:flex;flex-direction:column;gap:12px;">
-      <div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">صورة الكليشة (أعلى الصفحة)</div>${pgImgRow("us-img-head", cur.head, "us-img-clear", "head")}</div>
-      <div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">صورة التذييل (أسفل الصفحة)</div>${pgImgRow("us-img-foot", cur.foot, "us-img-clear", "foot")}</div>
-      <div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">صورة خلفية الصفحات</div>${pgImgRow("us-img-bg", cur.bg, "us-img-clear", "bg")}</div>
-      <div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">خلفية الصفحة الأولى (الغلاف) — اختيارية</div>${pgImgRow("us-img-cover", cur.coverBg, "us-img-clear", "coverBg")}</div>
+      ${plhLockedTypes("lockH").length === PERIOD_TYPES.length ? `<div class="hint" style="margin:0">خانتا الترويسة والتذييل مخفية: الكليشة إلزامية من الجمعية في كل الأنواع.</div>` : `<div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">صورة الكليشة (أعلى الصفحة)</div>${pgImgRow("us-img-head", cur.head, "us-img-clear", "head")}</div>
+      <div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">صورة التذييل (أسفل الصفحة)</div>${pgImgRow("us-img-foot", cur.foot, "us-img-clear", "foot")}</div>`}
+      ${plhLockedTypes("lockB").length === PERIOD_TYPES.length ? `<div class="hint" style="margin:0">خانتا الخلفية والغلاف مخفية: الخلفية والغلاف إلزامية من الجمعية في كل الأنواع.</div>` : `<div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">صورة خلفية الصفحات</div>${pgImgRow("us-img-bg", cur.bg, "us-img-clear", "bg")}</div>
+      <div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">خلفية الصفحة الأولى (الغلاف) — اختيارية</div>${pgImgRow("us-img-cover", cur.coverBg, "us-img-clear", "coverBg")}</div>`}
     </div>
   </div>`;
 }
@@ -8907,6 +8953,23 @@ function pgUnitMarginsNote() {
   const us = pgUnitsWithMargins(); if (!us.length) return "";
   return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fdf6e9;border:1px solid #f0dcb4;font-size:12.5px;">هذي الوحدات لها هوامش خاصة تغطي على الهوامش هنا: <b>${esc(us.slice(0, 6).map((u) => u.name).join("، "))}${us.length > 6 ? " …" : ""}</b> ${pillBtn("رجّعها للعامة", { variant: "ghost", action: "pg-unit-margins-reset" })}</div>`;
 }
+function plhCardHtml() {
+  const lab = { head: "الترويسة", foot: "التذييل", bg: "خلفية طولية", bgL: "خلفية عرضية", coverBg: "غلاف طولي", coverBgL: "غلاف عرضي" };
+  const lockPill = (t, k, on, l) => `<button type="button" class="rm-pill${on ? " on" : ""}" data-action="plh-lock" data-id="${esc(t)}" data-k="${k}" aria-pressed="${on}" style="margin:2px;">${on ? "🔒" : "🔓"} ${l}: ${on ? "إلزامية" : "مفتوحة"}</button>`;
+  const rows = PERIOD_TYPES.map((t, i) => {
+    const c = plhGet(t), n = PLH_IMG_KEYS.filter((k) => rptOkImg(c[k])).length;
+    const open = S.ui.plhOpen === t;
+    return `<div style="border-top:1px solid ${BORDER};padding:10px 0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><b>${esc(t)}</b><span class="hint" style="margin:0">${n ? n + " صور خاصة بالنوع" : "ياخذ صور الجمعية العامة"}</span></div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">${lockPill(t, "lockH", c.lockH, "الكليشة")}${lockPill(t, "lockB", c.lockB, "الخلفية والغلاف")}<button type="button" class="rm-pill${open ? " on" : ""}" data-action="plh-open" data-id="${esc(t)}" style="margin:2px;">${open ? "إخفاء الصور" : "صور النوع (اختياري)"}</button></div>
+      ${open ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px;">${PLH_IMG_KEYS.map((k) => `<div><div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">${lab[k]}</div>${pgImgRow("plh-img-" + i + "-" + k, rptOkImg(c[k]), "plh-img-clear", k).replace('data-action="plh-img-clear"', 'data-action="plh-img-clear" data-id="' + esc(t) + '"')}</div>`).join("")}</div>` : ""}
+    </div>`;
+  }).join("");
+  return `<div class="hint" style="margin:0 0 4px">مقفل = كل الوحدات تطلع بصورة النوع (وإذا ما رفعتي له فصور الجمعية العامة) وما تُستخدم صور الوحدة. مفتوح = صورة الوحدة أول، ثم صورة النوع، ثم العامة.</div>${rows}`;
+}
+function plhSet(type, fn) {
+  saveSiteTheme((th) => { const all = { ...(((th || {}).periodLh && typeof th.periodLh === "object") ? th.periodLh : {}) }; const cur = plhGet(type, th || {}); fn(cur); all[type] = cur; return { periodLh: all }; });
+}
 function pgImgRow(inputId, val, clearAction, key) {
   return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
     <label class="pill-btn pill-ghost" style="margin:0;">${iconPlus(14, INK)} اختيار صورة<input type="file" accept="image/*" id="${inputId}" style="display:none;" /></label>
@@ -8963,7 +9026,7 @@ function pageTplCardHtml(lite) {
     const mInputs = (keys) => `<div class="pg-mm">${keys.map(([k, l]) => `<label>${l}<input type="number" class="input" data-pg="${k}" min="0" max="90" inputmode="numeric" value="${esc(String(d[k] ?? ""))}" /></label>`).join("")}</div>`;
     const imgs = `<div class="pg-two">
       <div class="pg-col"><div class="pg-col-h">📄 التقارير الطولية</div>${slot("الخلفية", "pg-img-bg", d.bgImage, "bgImage", "", "تغطي الصفحة كاملة خلف الكلام.")}${slot("الغلاف — اختياري", "pg-img-cover", d.coverBg, "coverBg", d.coverBg ? `<div style="margin-top:8px">${tog("coverText", "الغلاف فيه كتابة جاهزة")}</div>` : "", "بدونه يأخذ الغلاف الخلفية ويكتب الموقع العنوان عليها.")}</div>
-      <div class="pg-col"><div class="pg-col-h">🗒️ التقارير العرضية</div>${slot("الخلفية العرضية", "pg-img-bgL", d.bgImageL, "bgImageL", "", "بدونها يأخذ العرضي الخلفية الطولية.")}${slot("الغلاف العرضي — اختياري", "pg-img-coverL", d.coverBgL, "coverBgL", d.coverBgL ? `<div style="margin-top:8px">${tog("coverTextL", "الغلاف فيه كتابة جاهزة")}</div>` : "", "")}</div>
+      <div class="pg-col"><div class="pg-col-h">🗒️ التقارير العرضية</div>${slot("الخلفية العرضية", "pg-img-bgL", d.bgImageL, "bgImageL", "", "بدونها تبقى صفحات العرضي بدون خلفية.")}${slot("الغلاف العرضي — اختياري", "pg-img-coverL", d.coverBgL, "coverBgL", d.coverBgL ? `<div style="margin-top:8px">${tog("coverTextL", "الغلاف فيه كتابة جاهزة")}</div>` : "", "")}</div>
     </div>`;
     const margins = `<div class="pg-two">
       <div class="pg-col"><div class="pg-col-h">الطولي</div>${pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]])}${d.margin === "custom" ? mInputs([["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]]) : ""}</div>
@@ -8976,14 +9039,14 @@ function pageTplCardHtml(lite) {
       <div class="pg-col"><div class="pg-col-h">أعلى الصفحة</div>${slot("صورة الكليشة", "pg-img-head", d.headImage, "headImage", "", "بعرض الصفحة وارتفاع أقل من ٣٠ مم. تحل محل النص.")}<div style="margin-top:10px">${tog("showHead", d.showHead ? "ترويسة نصية: ظاهرة" : "ترويسة نصية: مخفية")}</div>${d.showHead ? `<div style="display:grid;gap:6px;margin-top:8px">${txt("headRight", "يمين: اسم الجمعية")}${txt("headCenter", "وسط: نص اختياري")}${txt("headLeft", "يسار: اسم الإدارة")}<div>${tog("headLogo", "الشعار في الوسط")}</div></div>` : ""}</div>
       <div class="pg-col"><div class="pg-col-h">أسفل الصفحة</div>${slot("صورة التذييل", "pg-img-foot", d.footImage, "footImage", "", "")}<div style="margin-top:10px">${tog("showFoot", d.showFoot ? "تذييل نصي: ظاهر" : "تذييل نصي: مخفي")}</div>${d.showFoot ? `<div style="margin-top:8px">${txt("footText", "مثال: سري — للاستخدام الداخلي")}</div>` : ""}</div>
     </div>`;
-    const assoc = `<div style="display:flex;gap:6px;flex-wrap:wrap;">${PERIOD_TYPES.map((t) => { const on = rptAssocLhPeriods().includes(t); return `<button type="button" class="rm-pill${on ? " on" : ""}" data-action="pg-assoc-lh" data-id="${esc(t)}" aria-pressed="${on}" style="margin:2px;">${esc(t)}</button>`; }).join("")}</div><div class="hint" style="margin:6px 0 0">${rptAssocLhPeriods().length ? "تقارير «" + rptAssocLhPeriods().join("، ") + "» تطلع دائمًا بكليشة الجمعية حتى لو الوحدة رافعة كليشتها." : "ما اخترتي شيء: كل وحدة رافعة كليشتها تطلع تقاريرها بكليشتها."}</div>`;
+    const assoc = plhCardHtml();
     return `<div class="pg-wrap">
       <div class="pg-main">
         ${grp("الخلفيات والأغلفة", "صورة لكل اتجاه — ارفعيها مرة وتنطبق على كل التقارير", imgs, "🖼️")}
         ${grp("الهوامش", "المسافة بين الكلام وحدود الصفحة", margins, "📐")}
         ${grp("الترويسة والتذييل", "إذا كانت الخلفية فيها ترويسة جاهزة ما تحتاجين هذا", headFoot, "🔖")}
         ${grp("الظهور والزخارف", "", show, "🎨")}
-        ${grp("كليشة الجمعية إلزامية في", "أنواع التقارير اللي تتجاهل كليشة الوحدة", assoc, "🏛️")}
+        ${grp("كليشة كل نوع فترة", "لكل نوع صور خاصة (اختياري) وقفلين: الكليشة، والخلفية والغلاف", assoc, "🏛️")}
         ${grp("كليشة خاصة بوحدة", "اختياري — لوحدة تبي صورها الخاصة بدل صور الجمعية", unitLetterheadHtml().replace(/^\s*<div[^>]*border-top[^>]*>/, "<div>"), "🏷️")}
       </div>
       <div class="pg-side"><div class="pg-side-in"><div style="font-size:12px;color:${SUBTLE};margin-bottom:8px;text-align:center;">معاينة الصفحة (تقريبية)</div><div id="pg-preview">${pgPreviewHtml()}</div>
@@ -9000,7 +9063,7 @@ function pageTplCardHtml(lite) {
         ${lite ? "" : fld("اتجاه الصفحة", pills("orient", [["portrait", "طولي"], ["landscape", "عرضي"]]))}
         ${fld("الهوامش — الطولي (المسافة بين الكلام وحدود الصفحة)", pills("margin", [["narrow", "ضيقة"], ["normal", "عادية"], ["wide", "واسعة"], ["custom", "بالمليمتر"]]) + (d.margin === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mt", "أعلى"], ["mb", "أسفل"], ["mr", "يمين"], ["ml", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" class="input" data-pg="${k}" min="0" max="90" inputmode="numeric" value="${Number(d[k]) || 0}" style="width:78px;" /></label>`).join("")}</div><div class="hint" style="margin-top:6px;">اختاري «بالمليمتر» ثم كبّري الهامش الأعلى والأسفل حتى لا يغطي الكلام الكليشة (للكليشة ذات الترويسة الكبيرة جرّبي أعلى ٦٠ وأسفل ٢٥).</div>` : ""))}
         ${fld("الهوامش — العرضي", pills("marginL", [["same", "نفس الطولي"], ["custom", "بالمليمتر"]]) + (d.marginL === "custom" ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${[["mtL", "أعلى"], ["mbL", "أسفل"], ["mrL", "يمين"], ["mlL", "يسار"]].map(([k, l]) => `<label style="font-size:12px;">${l}<input type="number" min="0" max="90" class="input" data-pg="${k}" value="${esc(String(d[k] ?? ""))}" style="width:70px;" /></label>`).join("")}</div>` : ""))}
-        ${lite ? "" : fld("كليشة الجمعية إلزامية في", `<div style="display:flex;gap:6px;flex-wrap:wrap;">${PERIOD_TYPES.map((t) => { const on = rptAssocLhPeriods().includes(t); return `<button type="button" class="rm-pill${on ? " on" : ""}" data-action="pg-assoc-lh" data-id="${esc(t)}" aria-pressed="${on}" style="margin:2px;">${esc(t)}</button>`; }).join("")}</div><div class="hint" style="margin:6px 0 0">${rptAssocLhPeriods().length ? "تقارير «" + rptAssocLhPeriods().join("، ") + "» تطلع دائمًا بكليشة الجمعية وخلفيتها وغلافها، حتى لو الوحدة رافعة كليشتها. الباقي يطلع بكليشة الوحدة إن وُجدت." : "ما اخترتي شيء: كل وحدة رافعة كليشتها تطلع تقاريرها كلها بكليشتها."}</div>`)}
+        ${lite ? "" : fld("كليشة كل نوع فترة", plhCardHtml())}
         ${fld("ضبط الهوامش تلقائيًا", `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${pillBtn(S.ui.pgAutoBusy ? "جارٍ القراءة…" : "ضبط تلقائي من الخلفية", { variant: "ghost", action: "pg-auto-margins" })}${S.ui.pgAutoMsg ? `<span class="hint">${esc(S.ui.pgAutoMsg)}</span>` : ""}</div>${pgUnitMarginsNote()}`, "يقرأ الخلفية الطولية والعرضية ويحدد وين تنتهي الترويسة ووين يبدأ الشريط السفلي، ويضبط الهوامش عشان الكلام ما يطلع عليها.")}
         ${fld("الخلفية", `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><span style="font-size:12.5px;">لون</span><input type="color" data-pg="paper" value="${/^#[0-9a-fA-F]{6}$/.test(d.paper) ? esc(d.paper) : "#ffffff"}" style="width:56px;height:40px;border:1px solid ${BORDER};border-radius:10px;padding:2px;background:#fff;" /></div>${pgImgRow("pg-img-bg", d.bgImage, "pg-img-clear", "bgImage")}`, "اللون وحده، أو صورة تغطي الصفحة كاملة (وتتقدم على اللون). منفصلة عن الكليشة: استخدمي أحدهما أو الاثنين.")}
         ${fld("حجم صورة الخلفية", pills("bgFit", [["stretch", "تملأ الصفحة كاملة (الصورة كلها تظهر)"], ["cover", "تغطية بدون تمديد (قد يُقص جزء منها)"]]), "الصور المصمَّمة بمقاس A4 تناسب الخيار الأول.")}
@@ -9574,7 +9637,7 @@ const RPT_FINAL_DEFAULTS = { ...RPT_COMMON_DEFAULTS, coverTitle: "التقرير
 const RPT_UNIT_DEFAULTS = { ...RPT_COMMON_DEFAULTS, fontTitle: "Cairo", pageNum: "paren", spine: true, perPage: 2 };
 const RPT_CUSTOM_DEFAULTS = { ...RPT_COMMON_DEFAULTS, name: "", scopeLevelId: "", periodKind: "all", year: "", coverSub: "", preparedBy: "" };
 // تنسيق مشترك بين كل التقارير (الباقي: الكليشة والخلفية والغلاف… لكل تقرير حسابه)
-const RPT_SHARED_KEYS = ["perPage", "namesPerChart", "chartMin", "tblStyle", "orient", "chartMain", "paper", "frame", "watermark", "showHead", "showFoot", "headRight", "headCenter", "headLeft", "footText", "pageNum", "spine", "showCover", "showCoverMeta", "headLogo", "fontAll", "chartColors", "kpiPal", "look", "oldLook", "anLayout", "palette", "tintBase", "sizeMain", "sizeSub", "sizeBody", "fontSub", "fontBody", "fontTitle", "fontHeading", "mainColor", "chapterBg", "thBg", "thColor", "chAlign", "cvAlign", "gThBg", "gThColor", "gTdBg", "gTgColor", "gAcColor", "gOk", "gWr", "gBad", "thAlign", "tdAlign", "numCenter", "tableBorders", "zebra", "tableFs", "fontScale", "size", "margin", "mt", "mb", "mr", "ml", "inkColor", "mutedColor", "palMode", "pal1", "pal2", "pal3", "pal4", "chartFs", "alignMode", "zebraBg", "tableLine", "showPrevCmp", "showUnitsGrid", "namesMax", "marginL", "mtL", "mbL", "mrL", "mlL", "sizeUnify", "sizeCard", "bodyAlign", "cardAlign", "coverText", "coverTextL", "docxFont"];
+const RPT_SHARED_KEYS = ["bgFit", "artMode", "margin", "charts", "tv", "chartType", "chartSize", "perPage", "namesPerChart", "chartMin", "tblStyle", "orient", "chartMain", "paper", "frame", "watermark", "showHead", "showFoot", "headRight", "headCenter", "headLeft", "footText", "pageNum", "spine", "showCover", "showCoverMeta", "headLogo", "fontAll", "chartColors", "kpiPal", "look", "oldLook", "anLayout", "palette", "tintBase", "sizeMain", "sizeSub", "sizeBody", "fontSub", "fontBody", "fontTitle", "fontHeading", "mainColor", "chapterBg", "thBg", "thColor", "chAlign", "cvAlign", "gThBg", "gThColor", "gTdBg", "gTgColor", "gAcColor", "gOk", "gWr", "gBad", "thAlign", "tdAlign", "numCenter", "tableBorders", "zebra", "tableFs", "fontScale", "size", "margin", "mt", "mb", "mr", "ml", "inkColor", "mutedColor", "palMode", "pal1", "pal2", "pal3", "pal4", "chartFs", "alignMode", "zebraBg", "tableLine", "showPrevCmp", "showUnitsGrid", "namesMax", "marginL", "mtL", "mbL", "mrL", "mlL", "sizeUnify", "sizeCard", "bodyAlign", "cardAlign", "coverText", "coverTextL", "docxFont"];
 const RPT_DESIGN_KEYS = ["chartMain", "kpiPal", "orient", "paper", "bgImage", "artMode", "watermark", "frame", "spine", "showHead", "headRight", "headLogo", "headCenter", "headLeft", "showFoot", "footText", "pageNum"];
 const RPT_NUM_KEYS = ["mt", "mb", "mr", "ml", "limit", "tableFs", "year", "perPage"];
 // خانات الاعتماد (المسمى + الاسم). {المعدة} و{الرئيسة} تُستبدل من بيانات التقرير، و{الإعداد} من حقل «إعداد» بالغلاف
@@ -9588,6 +9651,7 @@ function rptApprovalGridHtml(boxes, tokens) {
 // فصول التقرير المجمّع (التقرير الإداري النهائي + أي تقرير جديد)
 const AGG_CHAPTERS = [
   { key: "summary", title: "ملخص الإدارة", icon: "sparkles" },
+  { key: "unitSecs", title: "أقسام الوحدات", icon: "layers", unitBlock: true }, // b512: أقسام تقرير الوحدة نفسها (ظهورها وترتيبها وأسماؤها من تقرير الوحدة)
   { key: "perf", title: "مستوى أداء الأقسام والوحدات", icon: "building" },
   { key: "indicators", title: "المؤشرات والأرقام", icon: "gauge" },
   { key: "goalsChapter", title: "الأهداف والمستهدفات — المستهدف والمتحقق والأدلة", icon: "check" },
@@ -9761,8 +9825,8 @@ function rptNormalize(s) {
 // إعدادات تقرير: "final" | "unit" | معرّف تقرير مجمّع جديد
 function rptSettings(id) {
   const r = rptSettings0(id); if (!r) return r;
-  const sh = rptStore().shared; if (sh) RPT_SHARED_KEYS.forEach((k) => { if (sh[k] !== undefined) r[k] = sh[k]; });
   if (id !== "unit") { const u = rptSettings0("unit"); RPT_DESIGN_KEYS.forEach((k) => { if (u && u[k] !== undefined) r[k] = u[k]; }); } // تصميم التقرير النهائي وغيره = نفس تصميم تقرير الوحدة
+  const sh = rptStore().shared; if (sh) RPT_SHARED_KEYS.forEach((k) => { if (sh[k] !== undefined) r[k] = sh[k]; }); /* b509: المشترك آخر شي — نفس الشكل بالضبط لكل التقارير */
   return r;
 }
 function rptSettings0(id) {
@@ -9800,7 +9864,7 @@ function syncCustomReportPages() {
 function rptOrdered(defs, s) {
   const keys = defs.map((d) => d.key);
   const ord = (s.order || []).filter((k) => keys.includes(k));
-  keys.forEach((k) => { if (!ord.includes(k)) { const ci = k === "challengesChart" ? ord.indexOf("closing") : -1; if (ci >= 0) ord.splice(ci, 0, k); else if (k === "evidenceReg" && ord.includes("impact")) ord.splice(ord.indexOf("impact") + 1, 0, k); else if (k === "evidenceReg" && ord.includes("approval")) ord.splice(ord.indexOf("approval"), 0, k); else ord.push(k); } });
+  keys.forEach((k) => { if (!ord.includes(k) && k === "unitSecs") { const si = ord.indexOf("summary"); ord.splice(si >= 0 ? si + 1 : 0, 0, k); return; } if (!ord.includes(k)) { const ci = k === "challengesChart" ? ord.indexOf("closing") : -1; if (ci >= 0) ord.splice(ci, 0, k); else if (k === "evidenceReg" && ord.includes("impact")) ord.splice(ord.indexOf("impact") + 1, 0, k); else if (k === "evidenceReg" && ord.includes("approval")) ord.splice(ord.indexOf("approval"), 0, k); else ord.push(k); } });
   let out = ord.map((k) => defs.find((d) => d.key === k));
   { const tail = ["stats", "yearCompare", "statsAll"], isEnd = (d) => d && (d.key === "closing" || d.key === "approval"); // b143: الإحصاءات والمقارنة بالفترات السابقة في آخر التقرير قبل الاعتماد
     const mv = out.filter((d) => d && tail.indexOf(d.key) !== -1).sort((a, b) => tail.indexOf(a.key) - tail.indexOf(b.key));
@@ -10015,22 +10079,22 @@ function rptUnitSettings(unit) {
   const s = rptSettings("unit");
   const ul = ((((S.siteSettings || {}).theme || {}).unitLetterheads) || {})[unit && unit.id] || {};
   const out = ul.bg && RPT_DATA_IMG_RE.test(ul.bg) ? { ...s, bgImage: ul.bg } : { ...s };
-  if (ul.orient === "portrait" || ul.orient === "landscape") out.orient = ul.orient;
+  if (false && (ul.orient === "portrait" || ul.orient === "landscape")) out.orient = ul.orient; /* b509: التنسيق واحد لكل التقارير — اتجاه الوحدة ما يغطي على العام */
   if (false && ul.margin && (RPT_MARGINS[ul.margin] || ul.margin === "custom")) { out.margin = ul.margin; out.__unitMargin = true; /* b498: الهوامش من مكان واحد فقط */ if (ul.margin === "custom") ["mt", "mb", "mr", "ml"].forEach((k) => { out[k] = Number(ul[k]) || 0; }); }
-  if (["paren", "num", "of"].includes(ul.pageNum)) out.pageNum = ul.pageNum;
+  if (false && ["paren", "num", "of"].includes(ul.pageNum)) out.pageNum = ul.pageNum; /* b509 */
   return out;
 }
 /* b498: خلفية وغلاف لكل اتجاه — العرضي يأخذ الخلفية العرضية إن وُجدت */
 const rptOkImg = (x) => (x && RPT_DATA_IMG_RE.test(x) ? x : "");
 function rptPageBgUrl(s, ul) {
   ul = ul || {}; const land = s && s.orient === "landscape";
-  if (land) { const L = rptOkImg(ul.bgL) || rptOkImg(s.bgImageL); if (L) return L; }
+  if (land) return rptOkImg(ul.bgL) || rptOkImg(s.bgImageL) || ""; /* b509: العرضي ياخذ الخلفية العرضية بس — بدونها تبقى الصفحة فاضية (ما تنمط الطولية) */
   return rptOkImg(ul.bg) || rptOkImg(s.bgImage);
 }
 function rptCoverPick(s, unitId) {
   const ul = rptUL(unitId, s);
   const noBg = s.artMode === "head" || s.artMode === "none", land = s.orient === "landscape";
-  if (land) { const cL = rptOkImg(ul.coverBgL) || rptOkImg(s.coverBgL); if (cL) return { url: cL, cover: true, hasText: !!s.coverTextL }; const bL = noBg ? "" : (rptOkImg(ul.bgL) || rptOkImg(s.bgImageL)); if (bL) return { url: bL, cover: false, hasText: false }; }
+  if (land) { const cL = rptOkImg(ul.coverBgL) || rptOkImg(s.coverBgL); if (cL) return { url: cL, cover: true, hasText: !!s.coverTextL }; const bL = noBg ? "" : (rptOkImg(ul.bgL) || rptOkImg(s.bgImageL)); return { url: bL || "", cover: false, hasText: false }; /* b509: بدون غلاف أو خلفية عرضية = غلاف بلا صورة */ }
   const c = rptOkImg(ul.coverBg) || rptOkImg(s.coverBg); if (c) return { url: c, cover: true, hasText: !!s.coverText };
   const b = noBg ? "" : (rptOkImg(ul.bg) || rptOkImg(s.bgImage)); return { url: b, cover: false, hasText: false };
 }
@@ -10142,6 +10206,7 @@ function aggReportData(s, opt) {
   if (opt && opt.term && Array.isArray(s.periodsOnly) && s.periodsOnly.length) flat = flat.filter((x) => s.periodsOnly.includes(reportPeriodType(x.report)));
   const exDr = execDraftsOn();
   if (!pv && !exDr) flat = flat.filter((x) => x.report.status === "approved" || x.report.status === "completed"); // التقرير النهائي: فقط ما أنهى مسار الاعتماد
+  if (!pv && !exDr) { try { const ms = Object.values(upRoot().merges || {}).filter((m) => !m.returned); if (ms.length) { const ids = new Set(); ms.forEach((m) => (m.items || []).forEach((i) => ids.add(i.u))); flat = flat.filter((x) => ids.has(x.unit.id)); } } catch (e) { console.error(e); } } // b512: الوحدات اللي وصلت في حزم الأقسام بس
   let depts = scopeDeptsFilter(S.departments.filter((d) => d.status === "active" && !exD.has(d.id)));
   if (scoped) depts = depts.filter((d) => units.some((u) => unitDeptId(u) === d.id));
   const latest = (uid) => {
@@ -10280,6 +10345,7 @@ function aggGoalsChapterBody(flat) {
 function aggChapterHasData(key, data) {
   const m = { goalsChapter: data.hasGoals ? data.hasGoals() : false, perf: data.deptPerf.length || data.unitRows.length, indicators: data.indicators.length, yearCompare: data.hasYearCompare(), programs: data.hasPrograms(),
     achievements: data.achievements.length, strengths: data.strengths.length, challenges: data.challenges.length, recs: data.recs.length, initiatives: data.initiatives.length, nextTasks: data.nextTasks.length };
+  if (key === "unitSecs") return !!(data.flat || []).length;
   return key in m ? !!m[key] : true;
 }
 function aggDeptSummariesHtml(data) {
@@ -10666,8 +10732,8 @@ function aggSelectedReport(unit, report) {
       const [owner, kind, arrKey] = AGG_SEL_KINDS[sid], sec = secs[owner]; if (!sec || !sec.data || !Array.isArray(sec.data[arrKey])) return;
       const arr = sec.data[arrKey].filter((it) => {
         if (!it) return false;
+        if (AGG_ROUTE_ONLY.includes(sid)) return routeLevelOf(sid, it) === "exec" || (!!it.routeDone && it.routeCur === "exec"); // b512: المرفوع للإدارة فقط (ومعه ما عالجته الإدارة)
         if (it.routeDone) return false;
-        if (ROUTE_SECS.includes(sid) && routeLevelOf(sid, it) === "exec") return true;
         return picked(kind, it);
       });
       if (sid === "programs") arr.forEach((p) => keepProgs.push(p));
@@ -10676,7 +10742,7 @@ function aggSelectedReport(unit, report) {
     const pname = (p) => String(p.name || "").trim();
     if (secs.tools && secs.tools.data && Array.isArray(secs.tools.data.tools)) secs.tools = { ...secs.tools, data: { ...secs.tools.data, tools: secs.tools.data.tools.filter((t) => keepProgs.some((p) => { try { return toolIsOf(t, p); } catch (e) { return false; } })) } };
     if (secs.analysis && secs.analysis.data && Array.isArray(secs.analysis.data.programAnalyses)) secs.analysis = { ...secs.analysis, data: { ...secs.analysis.data, programAnalyses: secs.analysis.data.programAnalyses.filter((a) => a && keepProgs.some((p) => a.programId === (p.id || ("n:" + pname(p))))) } };
-    if (secs.evidence && secs.evidence.data && Array.isArray(secs.evidence.data.evidenceItems)) secs.evidence = { ...secs.evidence, data: { ...secs.evidence.data, evidenceItems: secs.evidence.data.evidenceItems.filter((it) => it && keepProgs.some((p) => String(it.relatedProgram || "").trim() === pname(p))) } };
+    if (secs.evidence && secs.evidence.data && Array.isArray(secs.evidence.data.evidenceItems)) secs.evidence = { ...secs.evidence, data: { ...secs.evidence.data, evidenceItems: (() => { const allN = new Set(((report.sections || {}).programs?.data?.programs || []).map((p) => pname(p)).filter(Boolean)), keepN = new Set(keepProgs.map((p) => pname(p))); return secs.evidence.data.evidenceItems.filter((it) => { if (!it) return false; const rp = String(it.relatedProgram || "").trim(); return !rp || !allN.has(rp) || keepN.has(rp); }); })() } }; // b512: ينحذف شاهد العمل اللي ما انختار بس
     return { ...report, sections: secs };
   } catch (e) { return report; }
 }
@@ -10817,8 +10883,8 @@ function aggReportDocHtml(s, data) {
     let closingPage = -1, uDone = false, forceNew = false;
     chapters.forEach((c, i) => {
       const uStyle = s.unitStyle !== false && !c.custom && (data.flat || []).length;
-      if (uStyle && AGG_SEC_MAP[c.key]) return; // تُعرض بتنسيق الوحدة أدناه
-      if (uStyle && !uDone && c.key !== "summary" && chapters.findIndex((x) => x.key === "summary") < 0) { uDone = true; try { if (!pages.length) pages.push(""); aggUnitStylePages(data).forEach((h) => pages.push(h)); forceNew = true; } catch (e) { console.error(e); } }
+      if (uStyle && AGG_SEC_MAP[c.key]) return; // تُعرض بتنسيق الوحدة في «أقسام الوحدات»
+      if (c.key === "unitSecs") { if (uStyle && !uDone) { uDone = true; try { if (!pages.length) pages.push(""); aggUnitStylePages(data).forEach((h) => pages.push(h)); forceNew = true; } catch (e) { console.error(e); } } return; } // b512: مكانها من ترتيب القائمة
       if (!pages.length || forceNew || (per && i % per === 0)) { pages.push(""); forceNew = false; }
       if (c.key === "closing") closingPage = pages.length - 1;
       RPT_CTX.section = c.key;
@@ -10828,7 +10894,6 @@ function aggReportDocHtml(s, data) {
       pages[pages.length - 1] += rpxApplyChapter(rvApply(tvApply(execChapterHtml(i + 1, rptIcon(c.icon), rptChapterTitle(c, s), extra + bodyH), "fr:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key]))), s, c.key), c.custom ? null : (c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key])), data.flat || []);
       RPT_CTX.section = null;
       if (!c.custom && (c.key === "programs" || AGG_SEC_MAP[c.key] === "programs")) { try { pages[pages.length - 1] += cuNamesBlockHtml(data.flat || []); } catch (e) { console.error(e); } }
-      if (uStyle && !uDone && c.key === "summary") { uDone = true; try { aggUnitStylePages(data).forEach((h) => pages.push(h)); { const cb = cuNamesBlockHtml(data.flat || []); if (cb) pages.push(cb); } forceNew = true; } catch (e) { console.error(e); } }
     });
     if (per === 1) { const np = []; pages.forEach((x, k) => { const parts = k === closingPage ? [x] : rptSplitPages(x); if (parts.length > 1 && closingPage > k) closingPage += parts.length - 1; parts.forEach((y) => np.push(y)); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
     try { const kept = []; let nc = closingPage; pages.forEach((x, k) => { const h = k === closingPage ? x : rptDropEmptyChapters(x); if (h !== null) { if (k === closingPage) nc = kept.length; kept.push(h); } }); if (kept.length) { pages.length = 0; kept.forEach((x) => pages.push(x)); closingPage = closingPage >= 0 ? nc : closingPage; } } catch (e) { console.error(e); }
@@ -10865,7 +10930,7 @@ function renderCustomReport(id) {
   const pvBar = S.isAdmin ? `<div class="no-print" style="background:#fbf3e6;border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:12.5px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><span style="flex:1;min-width:200px;">${S.ui.aggAsMgmt ? "العرض كما تراه الإدارة: المعتمد فقط." : "معاينة مديرة النظام: تشمل تقارير غير معتمدة وكل العناصر."}</span><button type="button" class="rm-pill on" data-action="agg-pv">${S.ui.aggAsMgmt ? "عودة للمعاينة الكاملة" : "عرض كما تراه الإدارة"}</button></div>` : "";
   return `<div class="page-wrap"><div class="page-inner report">
     ${pvBar}${rptPrintTopBar(s.name || "تقرير مجمّع", `${data.total} تقرير عبر ${data.unitCount} وحدة${data.yearText ? " — " + data.yearText : ""}`)}
-    ${rptWrap(s, aggReportDocHtml(s, data))}
+    ${rptWrap(rptAggMark(s), aggReportDocHtml(rptAggMark(s), data))}
   </div></div>`;
 }
 
@@ -11175,11 +11240,12 @@ function rmPanelHtml0(st) {
   }
   if (tab === "chapters") {
     const part = st.part || "all"; window.__rpxEnts = null;
-    const defs = isUnit ? unitChapterDefs() : aggChapterDefs(d);
+    const defs = isUnit ? unitChapterDefs() : aggChapterDefs(d).filter((c) => !(d.unitStyle !== false && AGG_SEC_MAP[c.key]) && !(d.unitStyle === false && c.key === "unitSecs")); // b512: أقسام الوحدات بلوك واحد
     const list = rptOrdered(defs, d);
     const cols = isUnit && st.openCols ? (st.colsCache || (st.colsCache = rptUnitColumns())) : null;
     if (part === "shapes") return `<div style="display:flex;flex-direction:column;gap:8px">${list.filter((c) => rpxCov(c)).map((c) => `<div class="rm-chapter"><div style="font-weight:800;font-size:13px;margin-bottom:4px">${esc((d.titles || {})[c.key] || c.title)}</div><div class="rm-shp">${rpxChapterCtlHtml(c, true)}</div></div>`).join("")}</div>`;
     const rows = list.map((c, i) => {
+      if (c.unitBlock) return rmUnitBlockRowHtml(c, i, list.length, d);
       const hid = !!d.hidden[c.key];
       const open = isUnit && st.openCols === c.key;
       const colsHtml = open ? (c.sections || []).map((sid) => {
@@ -11205,7 +11271,7 @@ function rmPanelHtml0(st) {
       </div>`;
     }).join("");
     return `<div class="rm-hint" style="margin-bottom:10px;">${isUnit ? "الفصول هنا هي أقسام التعبئة نفسها (من «إدارة أقسام التقرير») بنفس أسمائها وترتيبها — أي قسم جديد يظهر هنا تلقائيًا. " : ""}▲▼ للترتيب · اكتبي اسمًا جديدًا للفصل (فارغ = الاسم الأصلي) · «ظاهر/مخفي» للإظهار.${isUnit ? " الإخفاء لا يمس بيانات التقرير، والمراجِعة في مسار الاعتماد ترى كل الأقسام دائمًا." : ""}</div>
-      ${part === "gen" ? "" : rows}
+      ${part === "gen" ? "" : rows + rmStatsRowHtml(d)}
       ${isUnit || part === "gen" ? "" : `<button type="button" class="rm-new" style="width:100%;margin-top:4px;" data-action="rm-ch-add">${iconPlus(14, ROSE)} فصل جديد (جدول من قسم تختارينه)</button>`}
       ${part === "sec" ? "" : `      <div style="margin-top:12px;display:flex;flex-direction:column;gap:12px;">
         ${rmFieldHtml("", rmToggle("showEmpty", d.showEmpty ? "الأقسام الفارغة تظهر (مكتوب تحتها «لا توجد بيانات»)" : "الأقسام الفارغة لا تظهر", d.showEmpty))}
@@ -11452,6 +11518,39 @@ function lnkWrite(jobs0) {
   by.forEach((jobs, uidv) => { const list = (ensureUnitReportsLoaded(uidv) || []).map((x) => x); const touched = new Map(); jobs.forEach(({ r, v }) => { const rep0 = list.find((x) => x.id === r.report.id); if (!rep0 || LNK_DRAFT_ST.indexOf(rep0.status || "draft") === -1) return; const sec = rep0.sections || {}; if (r.kind === "t") { const arr = (sec.tools && sec.tools.data && sec.tools.data.tools) || []; const t = arr[r.idx]; if (!t) return; t.relatedProgram = v; { const pp = ((sec.programs && sec.programs.data && sec.programs.data.programs) || []).find((x) => String(x.name || "").trim() === v); if (pp) { t.linkKind = "work"; t.linkIds = [pp.id || ("n:" + v)]; } } n++; } else { const arr = (sec.evidence && sec.evidence.data && sec.evidence.data.evidenceItems) || []; const it = arr[r.idx]; if (!it) return; it.relatedProgram = v; n++; } rep0.updatedAt = Date.now(); touched.set(rep0.id, rep0); }); S.reports = S.reports || {}; S.reports[uidv] = list; try { dataStore.saveReports(uidv, list); } catch (e) { console.warn(e); } touched.forEach((rp) => { try { pushReportToDb(uidv, rp); } catch (e) { console.warn(e); } }); });  /* b481: كان يحفظ على الجهاز بس — الحين يرسل للقاعدة */
   return n;
 }
+function rmUnitBlockRowHtml(c, i, n, d) {
+  const hid = !!d.hidden[c.key];
+  let names = [];
+  try { const us = rptSettings("unit"); names = rptOrdered(unitChapterDefs(), us).filter((x) => x && !x.special && x.key !== "basic" && x.key !== "review" && !us.hidden[x.key]).map((x) => (us.titles || {})[x.key] || x.title); } catch (e) { names = []; }
+  return `<div class="rm-chapter${hid ? " off" : ""}" style="background:#faf6f6">
+    <div class="rm-row" style="flex-wrap:nowrap;align-items:flex-start;">
+      <div style="display:flex;flex-direction:column;gap:2px;">
+        <button type="button" class="rm-arrow" data-action="rm-move" data-key="unitSecs" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="تحريك للأعلى">▲</button>
+        <button type="button" class="rm-arrow" data-action="rm-move" data-key="unitSecs" data-dir="1" ${i === n - 1 ? "disabled" : ""} aria-label="تحريك للأسفل">▼</button>
+      </div>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:800;font-size:13.5px">🔒 أقسام الوحدات</div>
+        <div class="rm-hint" style="margin:2px 0 6px">تطلع هنا بنفس ظهور وترتيب وأسماء تقرير الوحدة، ومن كل وحدة البنود المعتمدة بس.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${names.map((x) => `<span style="font-size:11.5px;padding:2px 8px;border-radius:999px;background:#fff;border:1px solid ${BORDER}">${esc(x)}</span>`).join("")}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="rm-link" data-action="rm-goto-unit" data-acc="ct-sec">تعديلها من قائمة تقرير الوحدة ↗</button>
+          <button type="button" class="rm-link" data-action="rm-goto-unit" data-acc="ct-access">إخفاء قسم عن الإدارة («من يشوف ماذا») ↗</button>
+        </div>
+      </div>
+      <button type="button" class="rm-pill${hid ? "" : " on"}" data-action="rm-hide" data-key="unitSecs" aria-pressed="${!hid}">${hid ? "مخفي" : "ظاهر"}</button>
+    </div>
+  </div>`;
+}
+function rmStatsRowHtml(d) {
+  return `<div class="rm-chapter${d.statsOn ? "" : " off"}">
+    <div class="rm-row" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <div style="font-weight:800;font-size:13px;min-width:110px">صفحة الإحصائيات <span class="rm-hint" style="font-weight:400">(قبل الاعتماد)</span></div>
+      <input type="text" class="input" data-rm="statsTitle" value="${esc(d.statsTitle || "")}" placeholder="الإحصائيات" style="flex:1;min-width:120px" aria-label="عنوان صفحة الإحصائيات" />
+      <button type="button" class="rm-pill${d.statsOn ? " on" : ""}" data-action="rm-toggle" data-key="statsOn" aria-pressed="${!!d.statsOn}">${d.statsOn ? "ظاهر" : "مخفي"}</button>
+      <button type="button" class="rm-link" data-action="rm-acc-open" data-acc="gen-stats">تعديل البطاقات ↗</button>
+    </div>
+  </div>`;
+}
 function rmContentHtml(st) {
   const card = (t, h) => (h ? `<div class="rm-sec"><div class="rm-sec-h">${t}</div>${h}</div>` : "");
   const isUnit = st.sel === "unit";
@@ -11641,6 +11740,8 @@ function handleReportsManageAction(action, ds) {
     case "rpt-freeze-off": rptFreezeSet(false); break;
     case "rm-full-open": { const k = st.sel; if (rmDirty(st)) { rptSave(k, JSON.parse(JSON.stringify(st.draft))); st.draft = null; } S.view = "rm-full"; window.scrollTo(0, 0); if (S.isAdmin && !window.__rmSynced) { window.__rmSynced = 1; try { liveSyncReports().then(() => { window.__rpxEnts = null; if (S.view === "rm-full" || S.view === "reports-manage") render(); }).catch(() => {}); } catch (e) {} } break; }
     case "rm-select": S.ui.rmLib = ds.id; st.sel = ds.id; st.draft = null; st.confirmDel = false; st.openCols = null; break;
+    case "rm-goto-unit": { if (rmDirty(st)) { rptSave(st.sel, JSON.parse(JSON.stringify(st.draft))); } S.ui.rmLib = "unit"; st.sel = "unit"; st.draft = null; st.confirmDel = false; st.openCols = null; st.tab = st.tab || "content"; S.ui.acc = S.ui.acc || {}; S.ui.acc[ds.acc || "ct-sec"] = true; break; }
+    case "rm-acc-open": { S.ui.acc = S.ui.acc || {}; S.ui.acc[ds.acc] = true; setTimeout(() => { try { const el = document.querySelector('[data-acc="' + ds.acc + '"]'); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 60); break; }
     case "rm-tab": st.tab = ds.tab; break;
     case "rm-set": rmSetField(ds.key, ds.value); break;
     case "rm-main-auto": {
@@ -12218,16 +12319,16 @@ function collectCurationCandidatesForUnits(units) {
       (r.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult).forEach((p) => {
         achievements.push({ key: curationKey("achievement", r.id, p.id), unitName: u.name, text: `${p.name || "عمل"}: ${p.highlightResult}` });
       });
-      (r.sections?.recommendations?.data?.recommendations || []).forEach((rec) => {
+      (AGG_ROUTE_ONLY.includes("recommendations") ? [] : (r.sections?.recommendations?.data?.recommendations || [])).forEach((rec) => { /* b512: التوصيات بـ«يُرفع إلى» بس */
         if (routeLevelOf("recommendations", rec) !== "unit") return; /* b310: المرفوع تعالجه الواردات */
         recommendations.push({ key: curationKey("recommendation", r.id, rec.id), unitName: u.name, text: rec.text });
       });
-      (r.sections?.challenges?.data?.challenges || []).forEach((c) => {
+      (AGG_ROUTE_ONLY.includes("challenges") ? [] : (r.sections?.challenges?.data?.challenges || [])).forEach((c) => {
         if (routeLevelOf("challenges", c) !== "unit") return;
         challenges.push({ key: curationKey("challenge", r.id, c.id), unitName: u.name, text: c.name, severity: c.severity });
       });
       (r.sections?.strengths?.data?.strengths || []).forEach((s) => {
-        if (routeLevelOf("strengths", s) !== "unit") return;
+        if (s && s.routeDone) return;
         strengths.push({ key: curationKey("strength", r.id, s.id), unitName: u.name, text: s.name });
       });
     });
@@ -12235,10 +12336,10 @@ function collectCurationCandidatesForUnits(units) {
   units.forEach((u) => {
     curRepList(u).forEach((r) => {
       (r.sections?.programs?.data?.programs || []).filter((p) => p && String(p.name || "").trim()).forEach((p) => programsL.push({ key: curationKey("program", r.id, p.id), unitName: u.name, text: `${p.name}${p.highlightResult ? ": " + p.highlightResult : ""}` }));
-      (r.sections?.initiatives?.data?.initiatives || []).forEach((it) => { if (routeLevelOf("initiatives", it) !== "unit") return; initiativesL.push({ key: curationKey("initiative", r.id, it.id), unitName: u.name, text: it.name }); });
+      (AGG_ROUTE_ONLY.includes("initiatives") ? [] : (r.sections?.initiatives?.data?.initiatives || [])).forEach((it) => { if (routeLevelOf("initiatives", it) !== "unit") return; initiativesL.push({ key: curationKey("initiative", r.id, it.id), unitName: u.name, text: it.name }); });
       (r.sections?.nextplan?.data?.mainTasks || []).forEach((t) => tasksL.push({ key: curationKey("task", r.id, t.id), unitName: u.name, text: t.name }));
-      (r.sections?.improvement?.data?.opportunities || []).forEach((it) => { if (routeLevelOf("improvement", it) !== "unit") return; improvementL.push({ key: curationKey("improvement", r.id, it.id), unitName: u.name, text: it.name }); });
-      (r.sections?.impact?.data?.impactStories || []).forEach((it) => { if (routeLevelOf("impact", it) !== "unit") return; impactL.push({ key: curationKey("impact", r.id, it.id), unitName: u.name, text: it.title }); });
+      (AGG_ROUTE_ONLY.includes("improvement") ? [] : (r.sections?.improvement?.data?.opportunities || [])).forEach((it) => { if (routeLevelOf("improvement", it) !== "unit") return; improvementL.push({ key: curationKey("improvement", r.id, it.id), unitName: u.name, text: it.name }); });
+      (r.sections?.impact?.data?.impactStories || []).forEach((it) => { if (it && it.routeDone) return; impactL.push({ key: curationKey("impact", r.id, it.id), unitName: u.name, text: it.title }); });
     });
   });
   return { achievements, recommendations, challenges, strengths, programsL, initiativesL, tasksL, improvementL, impactL };
@@ -13968,7 +14069,7 @@ function renderExecutiveFinalReport() {
     ${rptPrintTopBar("التقرير الإداري النهائي", `${data.total} تقرير عبر ${data.unitCount} وحدة`, true)}
     ${finalTestOpen() ? `<div class="no-print" style="background:#fbf3e6;border:1px solid #e8c25a;border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:12.5px;font-weight:700;">وضع التجربة مفعّل: يظهر التقرير كاملًا بكل البنود والتقارير غير المعتمدة، قبل اختيار السكرتارية وقبل الاعتماد. تقفله مديرة النظام من «إعدادات الموقع ← المسودات والتقرير النهائي».</div>` : ""}
     ${upFinalTopHtml()}
-    ${upFinalHideDoc() ? "" : rptWrap(s, aggReportDocHtml(s, data))}
+    ${upFinalHideDoc() ? "" : rptWrap(rptAggMark(s), aggReportDocHtml(rptAggMark(s), data))}
   </div></div>`;
 }
 
@@ -14075,16 +14176,28 @@ function upCandidateKeys(units) {
   const out = [];
   units.forEach((u) => ensureUnitReportsLoaded(u.id).filter((r) => (!upPeriodsOnly().length || upPeriodsOnly().includes(reportPeriodType(r))) && (r.status === "approved" || r.status === "completed")).forEach((r) => {
     (r.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult).forEach((p) => out.push({ u, key: curationKey("achievement", r.id, p.id) }));
-    (r.sections?.recommendations?.data?.recommendations || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("recommendation", r.id, x.id) }));
-    (r.sections?.challenges?.data?.challenges || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("challenge", r.id, x.id) }));
     (r.sections?.strengths?.data?.strengths || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("strength", r.id, x.id) }));
     (r.sections?.programs?.data?.programs || []).filter((p) => p && String(p.name || "").trim()).forEach((p) => out.push({ u, key: curationKey("program", r.id, p.id) }));
-    (r.sections?.initiatives?.data?.initiatives || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("initiative", r.id, x.id) }));
     (r.sections?.nextplan?.data?.mainTasks || []).forEach((x) => out.push({ u, key: curationKey("task", r.id, x.id) }));
-    (r.sections?.improvement?.data?.opportunities || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("improvement", r.id, x.id) }));
     (r.sections?.impact?.data?.impactStories || []).filter((x) => !x.routeDone).forEach((x) => out.push({ u, key: curationKey("impact", r.id, x.id) }));
   }));
   return out;
+}
+/* b512: كل حزمة جديدة (أو نسخة جديدة منها) تنضاف بنودها المعتمدة من القسم + الأهداف والمؤشرات للاختيار تلقائيًا، والسكرتارية تشيل بس */
+function upAutoPickNew() {
+  try {
+    if (!upIsSec()) return false;
+    const root = upRoot(), seen = Array.isArray(root.picksSeen) ? root.picksSeen : [];
+    const ms = Object.values(root.merges || {}).filter((m) => !m.returned && seen.indexOf(m.key + "@" + (m.ver || 1)) === -1);
+    if (!ms.length) return false;
+    const uids = new Set(), rids = [];
+    ms.forEach((m) => (m.items || []).forEach((i) => { uids.add(i.u); rids.push(i); }));
+    const units = (S.units || []).filter((u) => uids.has(u.id));
+    const keys = upCandidateKeys(units).filter((c) => isItemCurated(c.u, c.key)).map((c) => c.key);
+    rids.forEach((i) => { keys.push(curationKey("goals", i.r, "all")); keys.push(curationKey("kpi", i.r, "all")); });
+    upSave((cur) => { const p = (cur.picks || []).slice(); keys.forEach((k) => { if (p.indexOf(k) === -1) p.push(k); }); const sn = (Array.isArray(cur.picksSeen) ? cur.picksSeen : []).slice(); ms.forEach((m) => sn.push(m.key + "@" + (m.ver || 1))); return { ...cur, picks: p, picksSeen: sn }; });
+    return true;
+  } catch (e) { console.error(e); return false; }
 }
 function upPickCurated() {
   const sec = upSecUnits(); const keys = upCandidateKeys(sec).filter((c) => isItemCurated(c.u, c.key)).map((c) => c.key);
@@ -14253,7 +14366,7 @@ async function upFinalPdfBlob(hq) {
   const s = rptSettings("final"), data = aggReportData(s, { term: true }), PD = rptPageDims(s), PXW = Math.round(PD[0] * 96 / 25.4);
   const host = document.createElement("div"); host.style.cssText = `width:${PXW}px;background:#fff;direction:rtl;`; host.className = "rpt-pdf";
   const outer = document.createElement("div"); outer.style.cssText = `position:fixed;left:-10000px;top:0;width:${PXW}px;`; outer.appendChild(host);
-  host.innerHTML = rptWrap(s, aggReportDocHtml(s, data)); document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ }
+  host.innerHTML = rptWrap(rptAggMark(s), aggReportDocHtml(rptAggMark(s), data)); document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ }
   try {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
     await new Promise((r) => setTimeout(r, 400));
@@ -14418,6 +14531,18 @@ function upDecKey(uId, rId, sid, itId) { return [uId, rId, sid, itId].join("|");
 function upDecide(id, st, note) {
   const by = upWho(), at = Date.now();
   upSave((cur) => { const d = { ...(cur.decisions || {}) }; d[id] = { status: st, note, at, byName: by }; return { ...cur, decisions: d }; });
+  if (st === "solved") { try { routeDecide(id, "done", note); } catch (e) { console.error(e); } } // b512: «تم الحل» يقفل البند في تقرير الوحدة بعد (حفظ واحد)
+}
+function upDecidedRows(rows) { // b512: البنود اللي انقفلت بعد القرار تبقى في تبويبها
+  const have = new Set(rows.map((x) => upDecKey(x.u.id, x.r.id, x.sid, x.it.id))), out = rows.slice(), dec = upRoot().decisions || {};
+  Object.keys(dec).forEach((k) => {
+    if (have.has(k)) return; const [uId, rId, sid, iId] = k.split("|"); const sch = SECTION_FIELD_SCHEMAS[sid]; if (!sch || !ROUTE_SECS.includes(sid)) return;
+    const u = (S.units || []).find((x) => x.id === uId); if (!u) return;
+    const r = ensureUnitReportsLoaded(uId).find((x) => x.id === rId); if (!r) return;
+    const owner = DASH_FLD_OWNER[sid] || sid, arr = r.sections && r.sections[owner] && r.sections[owner].data && r.sections[owner].data[sch.arrayKey];
+    const it = Array.isArray(arr) ? arr.find((x) => x && x.id === iId) : null; if (it) out.push({ u, r, sid, it });
+  });
+  return out;
 }
 function upDecBadge(it, sid) {
   const d = it && it._u ? (upRoot().decisions || {})[upDecKey(it._u, it._r, sid, it.id)] : null;
@@ -14477,6 +14602,7 @@ function rcSecReports() {
   return out;
 }
 function renderReportsContentSec() {
+  if (upAutoPickNew()) setTimeout(() => { try { render(); } catch (e) {} }, 0);
   const merges = Object.values(upRoot().merges || {}).filter((m) => !m.returned);
   const rows = rcSecReports(), picks = upRoot().picks || [], pk = (S.ui && S.ui.rcPkg) || "", per = upPeriodsOnly();
   const on = (k) => picks.indexOf(k) !== -1;
@@ -14498,6 +14624,7 @@ function renderReportsContentSec() {
     (x.r.sections?.programs?.data?.programs || []).filter((q) => q && q.highlightResult && String(q.name || "").trim() && !q.routeDone).forEach((q) => by.achievement.push(rowHtml(curationKey("achievement", x.r.id, q.id), x, q.name, esc(q.highlightResult))));
     Object.keys(AGG_SEL_KINDS).forEach((sid) => {
       const [owner, kind, arrKey] = AGG_SEL_KINDS[sid];
+      if (AGG_ROUTE_ONLY.includes(sid)) return; // b512: تصل بـ«يُرفع إلى» تلقائيًا
       ((x.r.sections && x.r.sections[owner] && x.r.sections[owner].data && x.r.sections[owner].data[arrKey]) || []).forEach((it) => {
         if (!it || !it.id || it.routeDone) return;
         const t = routeItemTitle(it); if (!String(t || "").trim()) return;
@@ -14517,7 +14644,7 @@ function renderReportsContentSec() {
     <div class="card" style="margin-bottom:12px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b style="font-size:13.5px;">اخترتِ ${picked} عنصرًا</b><span class="hint" style="flex:1;margin:0;">غير المعلَّم لا يدخل التقرير. الأقسام الفارغة لا تظهر.</span>${pillBtn("التقرير النهائي", { action: "rc-go-final" })}</div>${pkgChips}</div>${body}</div></div>`;
 }
 function renderExecDecisions() {
-  const units = upRealUnits(S.units), rows = inboxItems("executive", units), dec = upRoot().decisions || {};
+  const units = upRealUnits(S.units), rows = upDecidedRows(inboxItems("executive", units)), dec = upRoot().decisions || {};
   const stOf = (x) => (dec[upDecKey(x.u.id, x.r.id, x.sid, x.it.id)] || {}).status || "new";
   const tabs = [["new", "بانتظار الرد"], ["processing", "قيد المعالجة"], ["solved", "تم الحل"], ["unsolvable", "تعذّر الحل"]];
   const cur = S.ui.upDecTab || "new";
@@ -23748,6 +23875,13 @@ function attachFormListeners() {
       imgDownscale(el.files && el.files[0], (url) => { pgDraft()[{ "pg-img-head": "headImage", "pg-img-foot": "footImage", "pg-img-bg": "bgImage", "pg-img-cover": "coverBg", "pg-img-bgL": "bgImageL", "pg-img-coverL": "coverBgL" }[el.id]] = url; S.ui.pgMsg = ""; pgAutoApply(); render(); });
       return;
     }
+    if (/^plh-img-\d+-[a-zA-Z]+$/.test(el.id || "")) {
+      if (!S.isAdmin) return;
+      const m = el.id.match(/^plh-img-(\d+)-([a-zA-Z]+)$/), type = PERIOD_TYPES[Number(m[1])], key = m[2];
+      if (!type || !PLH_IMG_KEYS.includes(key)) return;
+      imgDownscale(el.files && el.files[0], (url) => { if (url) plhSet(type, (c) => { c[key] = url; }); render(); });
+      return;
+    }
     if (el.id === "us-img-head" || el.id === "us-img-foot" || el.id === "us-img-bg" || el.id === "us-img-cover") {
       const uid = S.currentUnitId; if (!uid || !(S.isAdmin || isUnitInUserScope(uid))) return;
       const k = { "us-img-head": "head", "us-img-foot": "foot", "us-img-bg": "bg", "us-img-cover": "coverBg" }[el.id];
@@ -24214,7 +24348,10 @@ function attachClickListener() {
         S.ui.siteSettingsSaved = false; render();
         break;
       }
-      case "ap-exec-period": { const t = ds.id; saveSiteTheme((th) => { const cur = Array.isArray(th && th.execPeriods) ? th.execPeriods.slice() : []; const k = cur.indexOf(t); if (k >= 0) cur.splice(k, 1); else cur.push(t); return { execPeriods: cur }; }); render(); return true; }
+      case "ap-exec-period": { const t = ds.id; saveSiteTheme((th) => { let cur = Array.isArray(th && th.execPeriods) ? th.execPeriods.slice() : []; if (t === "__none") { cur = cur.includes("__none") ? [] : ["__none"]; return { execPeriods: cur }; } cur = cur.filter((x) => x !== "__none"); const k = cur.indexOf(t); if (k >= 0) cur.splice(k, 1); else cur.push(t); return { execPeriods: cur }; }); render(); return true; }
+    case "plh-lock": { if (!S.isAdmin) return true; const k = ds.k === "lockB" ? "lockB" : "lockH"; plhSet(ds.id, (c) => { c[k] = !c[k]; }); render(); return true; }
+    case "plh-open": { S.ui.plhOpen = S.ui.plhOpen === ds.id ? "" : ds.id; render(); return true; }
+    case "plh-img-clear": { if (!S.isAdmin) return true; const key = ds.key; if (!PLH_IMG_KEYS.includes(key)) return true; plhSet(ds.id, (c) => { delete c[key]; }); render(); return true; }
     case "pg-assoc-lh": { const t = ds.id; saveSiteTheme((th) => { const cur = Array.isArray(th && th.assocLhPeriods) ? th.assocLhPeriods.slice() : []; const k = cur.indexOf(t); if (k >= 0) cur.splice(k, 1); else cur.push(t); return { assocLhPeriods: cur }; }); render(); return true; }
     case "pg-auto-margins": { if (S.ui.pgAutoBusy) break; S.ui.pgAutoBusy = true; render(); pgAutoMargins().finally(() => { S.ui.pgAutoBusy = false; pgAutoApply(); render(); }); break; }
       case "pg-unit-margins-reset": {
@@ -24287,7 +24424,7 @@ function attachClickListener() {
       }
       case "restore-five-colors": {
         const th0 = ((S.siteSettings || dataStore.getSiteSettings()).theme) || {};
-        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads", "assocLhPeriods", "execPeriods"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
+        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads", "assocLhPeriods", "periodLh", "execPeriods"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
         S.siteSettings = { ...(S.siteSettings || dataStore.getSiteSettings()), ...DEFAULT_SITE_COLORS, theme: keep };
         applySiteColors(S.siteSettings);
         S.ui.siteSettingsSaved = false;
@@ -24334,7 +24471,7 @@ function attachClickListener() {
         // نرجّع الألوان فقط — ونحفظ إعدادات غير الألوان المخزّنة بنفس المكان (الفترات، أنواع المستويات،
         // أيقونات الجهات وروابطها، بوابة الدخول، شكل التقرير النهائي)
         const th0 = ((S.siteSettings || dataStore.getSiteSettings()).theme) || {};
-        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads", "assocLhPeriods", "execPeriods"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
+        const keep = {}; ["periodTypes", "levelTypes", "entityIcons", "portalEnabled", "reportStyle", "reportTemplates", "archive", "customFont", "unitLetterheads", "assocLhPeriods", "periodLh", "execPeriods"].forEach((k) => { if (k in th0) keep[k] = th0[k]; });
         S.siteSettings = { ...(S.siteSettings || dataStore.getSiteSettings()), theme: keep };
         applySiteColors(S.siteSettings);
         dataStore.saveSiteSettings(S.siteSettings);
