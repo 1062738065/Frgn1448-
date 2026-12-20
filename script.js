@@ -1820,8 +1820,17 @@ function apPendingForMe() {
   });
   return out;
 }
+/* b515: هل الحساب الحالي هو إدارة التعليم النسائي نفسها (مو المساعدة ولا السكرتارية)؟ */
+function apIAmExec() {
+  try {
+    if (S.isAdmin || !S.isExecutive) return false;
+    if (S.levelScope && S.levelScope.levelId) { const l = olFind(S.levelScope.levelId); return !!l && (olLevelIsExec(l) || dashLevelIsExec(l)); }
+    return dashRoleKind() !== "role_asst" && dashRoleKind() !== "role_sec";
+  } catch (e) { return false; }
+}
 function userInAnyApStage() {
   if (S.isAdmin) return false;
+  if (apIAmExec() && apExecPeriods().includes("__none")) return false; // b515: «ولا نوع» = ما يمرون عليهم أبدًا
   return approvalPathsList().some((p) => apStageList(p).some((st) => userHoldsApStage(st)));
 }
 function canViewReportViaApPath(unitId) {
@@ -1844,6 +1853,7 @@ function apInfoForMe() {
     const order = (k) => (p.stages || []).findIndex((x) => AP_PREFIX + p.id + ":" + x.id === k);
     ensureUnitReportsLoaded(u.id).forEach((r) => {
       if (reportApPathId(r) !== p.id || !["custom_pending", "approved", "completed"].includes(r.status)) return;
+      if (apIAmExec()) { let pt = ""; try { pt = reportPeriodType(r); } catch (e) {} if (!apExecPeriodOk(pt)) return; } // b515: «للعلم» يتبع أنواع «التقارير اللي تمر على إدارة التعليم النسائي»
       const cur = r.status === "custom_pending" ? order(r.customStageId) : Infinity;
       const st = mine.find((m) => order(m.key) < cur);
       if (st) out.push({ unit: u, report: r, stage: st });
