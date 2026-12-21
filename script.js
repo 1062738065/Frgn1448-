@@ -9438,7 +9438,10 @@ const RPT_NUM_KEYS = ["mt", "mb", "mr", "ml", "limit", "tableFs", "year", "perPa
 const RPT_UNIT_APPROVAL = [{ role: "المسؤولة عن التقرير", name: "{المعدة}" }, { role: "المراجعة", name: "{الرئيسة}" }, { role: "الاعتماد", name: "" }];
 const RPT_AGG_APPROVAL = [{ role: "إعداد", name: "{الإعداد}" }, { role: "المراجعة", name: "" }, { role: "الاعتماد", name: "" }];
 function rptApprovalGridHtml(boxes, tokens) {
-  const fill = (t) => Object.keys(tokens).reduce((a, k) => a.split(k).join(tokens[k] || ""), String(t || ""));
+  const tk = { ...(tokens || {}) }; /* b533: {المعدة} و{الإعداد} بدل بعض، وأي رمز ما له قيمة ما يطلع مكتوب */
+  if (tk["{الإعداد}"] == null && tk["{المعدة}"] != null) tk["{الإعداد}"] = tk["{المعدة}"];
+  if (tk["{المعدة}"] == null && tk["{الإعداد}"] != null) tk["{المعدة}"] = tk["{الإعداد}"];
+  const fill = (t) => Object.keys(tk).reduce((a, k) => a.split(k).join(tk[k] || ""), String(t || "")).replace(/\{[^{}]{1,20}\}/g, "");
   const list = (boxes && boxes.length ? boxes : RPT_AGG_APPROVAL).slice(0, 6);
   return `<div class="rpt-approval-grid" style="grid-template-columns:repeat(${list.length},1fr);">${list.map((b) => `<div class="rpt-approval-box"><div class="rpt-approval-role">${esc(b.role || " ")}</div><div class="rpt-approval-line">${esc(fill(b.name).trim()) || "&nbsp;"}</div></div>`).join("")}</div>`;
 }
@@ -23698,7 +23701,7 @@ function attachClickListener() {
       catch (err) { console.error(err); const u_ = olUi(); u_.formError = "تعذّر الحفظ: " + ((err && err.message) || err) + " — صوّري هذه الرسالة."; try { render(); } catch (e2) { console.error(e2); } olDone = true; }
       if (olDone) { if (action === "ol-save" && olUi().formError) setTimeout(() => { const eb = document.querySelector(".error-box"); if (eb) eb.scrollIntoView({ block: "center", behavior: "smooth" }); }, 80); return; }
     }
-    if (action.indexOf("rm-") === 0 && rmCanEdit() && handleReportsManageAction(action, ds)) return;
+    if ((action.indexOf("rm-") === 0 || action.indexOf("rpt-freeze-") === 0 || action.indexOf("st-") === 0) && rmCanEdit() && handleReportsManageAction(action, ds)) return; /* b532: أزرار التثبيت وبطاقات صفحة الإحصائيات ما كانت توصل */
 
     try {
     switch (action) {
