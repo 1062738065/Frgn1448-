@@ -1719,13 +1719,52 @@ function apRepairStuck(onlyUnitId) {
         if (nextSt) {
           log.push(apLogEntry("send", report.customStageId, nextSt.key, "تخطّى «" + nm + "» (ما عادت في مسار هذه الوحدة) إلى " + nextSt.name));
           saveReportEntry(unit.id, { ...report, customStageId: nextSt.key, customLog: log, updatedAt: Date.now() });
-        } else {
+        } else if (apStuckIsExecNone(raw, unit, ctx) || (raw && !raw.disabled && apStageApplies(raw, unit, ctx) && apNamedStage(raw, path, unit).info)) {
+          // b535: «ولا نوع» لإدارة التعليم النسائي أو مرحلة للعلم فقط — يكمل مثل قبل
           log.push(apLogEntry("final", report.customStageId, "final", "انتهى المسار — تخطّى «" + nm + "»"));
           saveReportEntry(unit.id, { ...report, status: "completed", customStageId: null, customLog: log, updatedAt: Date.now() });
+        } else {
+          // b535: انشالت المرحلة وما بعدها أحد → يرجع للوحدة بدل ما يصير مكتمل
+          const nt = "تغيّر المسار — «" + nm + "» ما عادت في مسار هذه الوحدة. أعيدي إرسال التقرير.";
+          log.push(apLogEntry("return", report.customStageId, "unit", nt));
+          saveReportEntry(unit.id, { ...report, status: "returned", customStageId: null, customLog: log, internalReviewNotes: nt, internalReturnedAt: Date.now(), updatedAt: Date.now() });
         }
       });
     });
   } finally { S.__adminAllowWrite = prevAllow; }
+}
+// b535: المرحلة متخطّاة لأن إدارة التعليم النسائي «ولا نوع» / النوع مو ضمن اختيارهم
+function apStuckIsExecNone(raw, unit, ctx) {
+  if (!raw || String(raw.approver || "").indexOf(AP_TREE_UP) !== 0 || !ctx || !ctx.period || apExecPeriodOk(ctx.period)) return false;
+  const lv = apStageTreeLevel(raw, unit, ctx.period);
+  return !!(lv && (olLevelIsExec(lv) || dashLevelIsExec(lv)));
+}
+// b535: مديرة النظام ترجع أي تقرير مرسل/مكتمل/معتمد للوحدة
+function admReturnPanelHtml(unit, report) {
+  if (!S.isAdmin || !unit || !report) return "";
+  if (["draft", "returned", "needs_completion", "not_started"].includes(report.status || "draft")) return "";
+  const k = unit.id + ":" + report.id;
+  if (!S.ui.admRetOpen || S.ui.admRetOpen !== k) return `<div style="margin-top:12px;display:flex;justify-content:flex-start;">${pillBtn("↩ إرجاع للوحدة", { variant: "ghost", action: "adm-ret-open", data: { key: k } })}</div>`;
+  return `<div class="card" style="margin-top:12px;padding:14px;">
+    <div style="font-weight:700;margin-bottom:6px;">↩ إرجاع التقرير للوحدة</div>
+    <div class="hint" style="margin:0 0 8px;">يرجع لـ«${esc(unit.name)}» بحالة «بحاجة إلى تعديل». البيانات ما تتغيّر، وينكتب في سجل التقرير.${report.status === "approved" ? " ملف Drive القديم يبقى، ولما ينعتمد من جديد تنحفظ نسخة جديدة." : ""}</div>
+    <textarea id="adm-ret-notes" class="input" rows="3" style="width:100%;" placeholder="الملاحظة (مطلوبة)"></textarea>
+    <div id="adm-ret-err" class="hint" style="color:${DANGER};margin:6px 0 0;"></div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">${pillBtn("إرجاع", { action: "adm-return", data: { unitId: unit.id, reportId: report.id } })}${pillBtn("إلغاء", { variant: "ghost", action: "adm-ret-close" })}</div>
+  </div>`;
+}
+function admReturnReport(unitId, reportId, notes) {
+  if (!S.isAdmin) return "هذا لمديرة النظام فقط.";
+  if (!notes) return "اكتبي ملاحظة قبل الإرجاع.";
+  const entry = ensureUnitReportsLoaded(unitId).find((r) => r.id === reportId);
+  if (!entry) return "تعذر إيجاد التقرير.";
+  const log = [...(entry.customLog || [])];
+  const nt = "أعادته مديرة النظام — " + notes;
+  log.push(apLogEntry("return", entry.customStageId || "admin", "unit", nt));
+  const prev = S.__adminAllowWrite; S.__adminAllowWrite = true;
+  try { saveReportEntry(unitId, { ...entry, status: "returned", customStageId: null, customLog: log, internalReviewNotes: nt, internalReturnedAt: Date.now(), updatedAt: Date.now() }); }
+  finally { S.__adminAllowWrite = prev; }
+  return "";
 }
 // هل الجلسة الحالية هي حساب هذا المستوى؟ (دخول المستوى نفسه، أو حساب القسم/المكتب المربوط به)
 function sessionIsLevel(l) {
@@ -14468,7 +14507,7 @@ function opsAtChipHtml(report, unit) {
     const st = p && apStagesNamed(p, unit).find((x) => x.id === ref.stageId);
     if (!st) return "";
     const lvl = String(st.approver || "").indexOf(AP_TREE_UP) === 0 ? apStageTreeLevel(st, unit) : null;
-    const who = lvl ? lvl.name : apApproverLabel(st.approver);
+    const who = lvl ? lvl.name : String(apApproverLabel(st.approver) || "").replace(/^دور:\s*/, ""); /* b534: بدون «دور:» */
     return who && who !== "—" ? `<span style="display:inline-block;margin-inline-start:6px;padding:3px 10px;border-radius:999px;background:#fbefd9;color:#8a5a00;font-size:11.5px;font-weight:800;">عند: ${esc(who)}</span>` : "";
   } catch (e) { return ""; }
 }
@@ -14634,7 +14673,12 @@ function renderUnitReportsHub() {
     <div style="font-size:12px;color:${SUBTLE};margin-bottom:10px;">عدد التقارير: ${mineMode ? apPendingForMe().length : sorted.length}</div>
 
     ${mineMode ? (apPendingForMe().length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;border-style:dashed;">لا توجد تقارير بانتظارك حاليًا.</div>` : `<div style="display:flex;flex-direction:column;gap:12px;">${apPendingForMe().map((item) => apInboxCardHtml(item)).join("")}</div>`) : sorted.length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تقارير مطابقة${filter === "all" ? " — ابدئي بإنشاء تقرير جديد من الشريط الجانبي." : "."}</div>` :
-      `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;" id="unit-reports-grid">${sorted.map((entry) => `<div data-search="${esc((entry.label || "").toLowerCase())}">${reportCardHtml(unit, entry)}</div>`).join("")}</div>`}
+      (() => { /* b534: التقارير اللي واقفة عند مرحلتي تطلع بأزرار القرار في أي زر */
+        const pm = apPendingForMe().filter((it) => it.unit.id === unit.id && sorted.some((r) => r.id === it.report.id));
+        const pmIds = new Set(pm.map((it) => it.report.id)), rest = sorted.filter((r) => !pmIds.has(r.id));
+        return (pm.length ? `<div style="font-size:13px;font-weight:800;color:${ROSE};margin:4px 0 8px;">تحتاج قرارك (${pm.length})</div><div style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px;">${pm.map((item) => apInboxCardHtml(item)).join("")}</div>` + (rest.length ? `<div style="font-size:13px;font-weight:800;color:${SUBTLE};margin:4px 0 8px;">باقي التقارير</div>` : "") : "")
+          + `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;" id="unit-reports-grid">${rest.map((entry) => `<div data-search="${esc((entry.label || "").toLowerCase())}">${reportCardHtml(unit, entry)}</div>`).join("")}</div>`;
+      })()}
   </div></div>`;
 }
 
@@ -22995,6 +23039,7 @@ function renderFullReport() {
     ${S.ui.arOpen ? archiveModalHtml(unit, report) : ""}
     ${rptWrap(rptUnitSettingsFor(unit, report), fullReportOrPreviewBody(unit, report, rvItem ? apReviewAfterPageHtml(rvItem) : null))}
     ${rvItem ? apReviewPanelHtml(rvItem) : ""}
+    ${admReturnPanelHtml(unit, report)}
     ${readOnlyVisit ? "" : `<div class="hint" style="margin-top:12px;">للتعديل على أي قسم، ارجعي إلى "مسودة التقرير" واختاري القسم من قائمة المراحل.</div>`}
   </div></div>`;
 }
@@ -24795,6 +24840,14 @@ function attachClickListener() {
       }
       case "rt-move": { const list = rtMaterialize(); const i = Number(ds.idx), j = ds.dir === "up" ? i - 1 : i + 1; if (j < 0 || j >= list.length) break; [list[i], list[j]] = [list[j], list[i]]; rtSave(list); S.ui.rtMsg = ""; render(); break; }
       case "rt-toggle-enabled": { const list = rtMaterialize(); const t = list.find((x) => x.id === ds.id); if (!t) break; t.enabled = t.enabled === false; rtSave(list); addPermLog("report-tab", t.id, t.label, t.enabled ? "تفعيل زر" : "تعطيل زر"); S.ui.rtMsg = ""; render(); break; }
+      case "adm-ret-open": S.ui.admRetOpen = ds.key; render(); break;
+      case "adm-ret-close": S.ui.admRetOpen = null; render(); break;
+      case "adm-return": {
+        const notes = ((document.getElementById("adm-ret-notes") || {}).value || "").trim();
+        const err = admReturnReport(ds.unitId, ds.reportId, notes);
+        if (err) { const e = document.getElementById("adm-ret-err"); if (e) e.textContent = err; break; }
+        S.ui.admRetOpen = null; if (typeof toast === "function") toast("رجع التقرير للوحدة"); render(); break;
+      }
       case "rt-delete-ask": S.ui.rtDeleteId = ds.id; render(); break;
       case "rt-delete-cancel": S.ui.rtDeleteId = null; render(); break;
       case "rt-delete": { const list = rtMaterialize(); const t = list.find((x) => x.id === ds.id); rtSave(list.filter((x) => x.id !== ds.id)); if (t) addPermLog("report-tab", t.id, t.label, "حذف زر من صفحة التقارير"); S.ui.rtDeleteId = null; S.ui.rtMsg = list.length <= 1 ? "حذفتِ كل الأزرار، فرجعت القائمة الافتراضية" : "تم الحذف"; render(); break; }
