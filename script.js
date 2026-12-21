@@ -4533,7 +4533,7 @@ function xsHtml(sid, its, id) {
   const sorted = its.slice().sort((a, b) => ben(b) - ben(a)), hero = sorted[0];
   const flow = (it) => `<div style="display:flex;gap:4px;align-items:stretch;margin-top:6px;flex-wrap:wrap">${[["الوضع قبل التدخل", "beforeSituation", "#f4f1ec"], ["التدخل أو البرنامج", "intervention", L(9)], ["التغير الذي حدث", "change", "#eef6f0"]].filter(([, k]) => V(it, k)).map(([t, k, bg]) => box(t, V(it, k), bg)).join('<div style="align-self:center;color:#c9b8be">◀</div>')}</div>`;
   const quote = (it) => V(it, "testimonial") && pub(it) ? `<div style="margin-top:6px;background:#fff;border-radius:8px;padding:7px 10px;border-right:3px solid #c9a45c;font-size:12.5px;line-height:1.8">«${E(V(it, "testimonial"))}»</div>` : "";
-  const lk = (it) => /^https?:\/\//i.test(V(it, "evidenceLink")) ? `<a href="${E(V(it, "evidenceLink"))}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:5px;background:#eef1fb;color:#2c4f8a;border-radius:99px;padding:1px 9px;font-size:11px;text-decoration:none">رابط الشاهد ↗</a>` : "";
+  const lk = () => ""; /* b528: رابط شاهد القصة ينتقل لفصل الشواهد (زر «📎 شاهد القصة») */
   const heroH = `<div style="background:${L(6)};border-radius:12px;padding:10px 12px;break-inside:avoid"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div>${lb("أبرز قصة" + (multi ? " · " + hero.unit : "") + (V(hero, "impactType") ? " · " + V(hero, "impactType") : ""))}<div style="font-weight:800;font-size:15px;color:${M}">${E(hero.t)}</div></div><div style="display:flex;gap:6px">${[[ben(hero) ? A(ben(hero)) : "", "مستفيدة"], [V(hero, "impactDuration"), "لظهور الأثر"], [V(hero, "ongoing") === "نعم" ? "مستمر" : V(hero, "ongoing") === "لا" ? "مؤقت" : "", "الأثر"]].filter((x) => x[0]).map(([v, l]) => `<div style="background:#fff;border-radius:8px;padding:3px 10px;text-align:center"><b style="font-size:15px;color:${M}">${E(v)}</b><div>${lb(l)}</div></div>`).join("")}</div></div>${flow(hero)}${V(hero, "evidence") ? `<div style="margin-top:5px;font-size:11.5px">${lb("الدليل:")} ${E(V(hero, "evidence"))}</div>` : ""}${quote(hero)}${lk(hero)}${links(hero)}</div>`;
   const rest = sorted.slice(1).map((it) => card(it.t, uMeta(it, [V(it, "impactType"), ben(it) ? A(ben(it)) + " مستفيدة" : "", V(it, "impactDuration") ? "ظهر خلال " + V(it, "impactDuration") : ""].filter(Boolean).join(" · ")), V(it, "ongoing") ? pill(V(it, "ongoing") === "نعم" ? "مستمر" : "مؤقت", V(it, "ongoing") === "نعم" ? "#eef6f0" : "#f4f1ec", V(it, "ongoing") === "نعم" ? "#2f6b3f" : "#6b6560") : "", "", flow(it) + (V(it, "evidence") ? `<div style="margin-top:5px;font-size:11.5px">${lb("الدليل:")} ${E(V(it, "evidence"))}</div>` : "") + quote(it) + lk(it) + links(it))).join("");
   return rpxBox(`<div style="margin-bottom:8px">${pill("قصص " + A(n), L(10), M)}${pill("مستفيدات " + A(totB), L(10), M)}${pill("مستمر " + A(ong), "#eef6f0", "#2f6b3f")}</div>` + heroH) + rest + (its.some((it) => !pub(it) && V(it, "testimonial")) ? `<div style="margin-top:6px">${lb("شهادات المستفيدات اللي ما فيها موافقة على العرض العام ما تظهر.")}</div>` : "");
@@ -4661,7 +4661,7 @@ function rpxApplyChapter(h, secs, ents) {
     const ch = cf.chart ? rpxChartHtml(sid, its, cf.chart) : "", tb = cf.table ? rpxTableHtml(sid, its, cf.table) : "";
     if (cf.table === "tb-none") { const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (!b) return h; b.innerHTML = ch ? rpxLayout(sid, its, ch, "") : ""; return root.innerHTML; }
     if (!ch && !tb) return h;
-    if (ch && !tb && rpxFullShape(cf.chart)) { const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (!b) return h; b.innerHTML = rpxLayout(sid, its, ch, ""); return root.innerHTML; }
+    if (ch && !tb && (rpxFullShape(cf.chart) || cf.chart === "xs-page" || cf.chart === "xs-both" || (sid === "impact" && /^xs-/.test(cf.chart || "")))) { /* b530: الصفحة المجمّعة فيها كل الحقول — بدون تكرار البطاقات والجدول الأساسي */ const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (!b) return h; b.innerHTML = rpxLayout(sid, its, ch, ""); return root.innerHTML; }
     const root = document.createElement("div"); root.innerHTML = h; const b = root.querySelector(".rpt-chapter-body"); if (!b) return h;
     if (RPX_KEEP.indexOf(sid) !== -1) b.insertAdjacentHTML("beforeend", rpxLayout(sid, its, ch, tb)); else if (tb) b.innerHTML = rpxLayout(sid, its, ch, tb); else b.insertAdjacentHTML("afterbegin", rpxLayout(sid, its, ch, ""));
     return root.innerHTML;
@@ -10135,14 +10135,20 @@ function aggSummaryAltHtml(data, s, mode) {
   const smT = String((rpxCfg().summary || {}).table || ""), TH = (a) => `<thead><tr>${a.map((x) => `<th>${x}</th>`).join("")}</tr></thead>`;
   const tblNums = () => { const rows = [["اكتمال التقارير", A(pct) + "٪"]].concat(data.single ? [] : [["عدد التقارير", A(data.total || 0)], ["عدد الوحدات", A(unitsN || 0)]]).concat(indN ? [["المؤشرات المتحققة", A(indOk) + " من " + A(indN)]] : []).concat(goalsAvg != null ? [["تحقق الأهداف", A(goalsAvg) + "٪"]] : []).concat(progN ? [["البرامج والأعمال", A(progN)]] : []).concat(benef ? [["المستفيدات", A(benef.toLocaleString("en-US")).replace(/,/g, "٬")]] : []).concat([["بنود تنتظر قرار الإدارة", A(tot)]]); return `<table class="prs-table" style="width:100%;margin:10px 0">${TH(["البند", "القيمة"])}<tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join("")}</tbody></table>`; };
   const tblDec = () => { const all = [].concat(dec.u.map((x) => ["عاجل", x]), dec.h.map((x) => ["مرتفع", x]), dec.m.map((x) => ["متوسط", x])); return all.length ? `<table class="prs-table" style="width:100%;margin:10px 0">${TH(["المستوى", "النوع", "البند", "الوحدة", "ملاحظة"])}<tbody>${all.map(([lv, x]) => `<tr><td><b>${lv}</b></td><td>${E(x.k)}</td><td>${E(x.t)}</td><td>${E(x.un || "")}</td><td>${E(x.n || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="hint" style="margin:8px 0">لا توجد بنود تنتظر قرار الإدارة.</div>`; };
-  const smTb = smT === "sm-tbl" ? tblNums() : smT === "sm-dec" ? tblDec() : smT === "sm-both" ? tblNums() + tblDec() : "";
+  /* b531: البنود اللي تنتظر قرار الإدارة مرسومة — أ: أعمدة حسب المستوى + بطاقات، ب: بطاقات مجمّعة حسب المستوى */
+  const decBars = () => { if (!tot) return decHtml; const mx = Math.max(1, ...LV.map((q) => dec[q[0]].length));
+    const bars = LV.map(([k, l, c]) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px"><b style="font-size:12px;color:${c}">${A(dec[k].length)}</b><div style="width:60%;max-width:70px;height:${Math.max(4, Math.round(dec[k].length / mx * 80))}px;background:${c};border-radius:6px 6px 0 0"></div></div>`).join("");
+    const lbl = LV.map(([k, l, c]) => `<div style="flex:1;text-align:center;font-size:11.5px;font-weight:700;color:${c}">${l}</div>`).join("");
+    const items = [].concat(...LV.map(([k, l, c, bg]) => dec[k].map((x) => `<div style="display:flex;gap:8px;align-items:flex-start;border:1px solid ${L(18)};border-radius:10px;padding:6px 10px;margin-top:6px;break-inside:avoid"><span style="font-size:10.5px;font-weight:800;border-radius:99px;padding:1px 8px;background:${bg};color:${c};white-space:nowrap">${E(x.k)}</span><div style="flex:1;text-align:start;font-size:12px">${E(x.t)}<div style="font-size:10.5px;color:#8a7279">${l}${x.un ? " · " + E(x.un) : ""}${x.n && x.n !== l ? " · " + E(x.n) : ""}</div></div></div>`))).join("");
+    return `<div style="margin:10px 0 0;break-inside:avoid"><div style="font-weight:800;margin:4px 0 6px;color:${M}">بنود تنتظر قرار الإدارة (${A(tot)})</div><div style="display:flex;align-items:flex-end;gap:10px;height:110px;border-bottom:1px solid ${L(25)};padding:0 10px">${bars}</div><div style="display:flex;gap:10px;padding:4px 10px 0">${lbl}</div></div><div style="margin-bottom:10px">${items}</div>`; };
+  const smTb = smT === "sm-tbl" ? tblNums() : smT === "sm-dec" ? tblDec() : smT === "sm-both" ? tblNums() + tblDec() : smT === "sm-dec-bars" ? decBars() : smT === "sm-dec-cards" ? `<div style="margin:10px 0">${decHtml}</div>` : "";
   if (mode === "tbl-only") return smTb ? `<div class="smx">${smTb}</div>` : "";
   if (mode === "sm-dash") {
     return `<div class="smx">
       <div style="display:flex;gap:14px;align-items:center;background:${L(5)};border:1px solid ${L(14)};border-radius:12px;padding:12px 14px">
         <div style="flex:0 0 86px;width:86px;height:86px;border-radius:50%;background:conic-gradient(${M} 0 ${pct}%,${L(15)} 0);display:flex;align-items:center;justify-content:center"><div style="width:66px;height:66px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;color:${M};font-weight:800;font-size:17px;line-height:1.2">${A(pct)}٪<small style="font-size:10.5px;color:#8a7279;font-weight:600">اكتمال</small></div></div>
         <div><div style="font-weight:800;font-size:15px">${title}</div>${per ? `<div style="color:#7d6a71;font-size:12px;margin-top:2px">${per}</div>` : ""}<div style="display:${data.single ? "none" : "flex"};gap:6px;flex-wrap:wrap;margin-top:6px">${[[A(data.total || 0), "تقرير"], [A(unitsN || 0), "وحدة"], data.deptCount ? [A(data.deptCount), "قسم"] : null].filter(Boolean).map((c) => `<span style="background:#fff;border:1px solid ${L(18)};border-radius:999px;padding:2px 10px;font-size:11.5px"><b style="color:${M}">${c[0]}</b> ${c[1]}</span>`).join("")}</div></div>
-      </div>${grid(tiles)}${smT === "sm-dec" || smT === "sm-both" ? "" : decHtml}${smTb}</div>`;
+      </div>${grid(tiles)}${/^sm-(dec|both)/.test(smT) ? "" : decHtml}${smTb}</div>`;
   }
   const parts = [data.single ? `اكتمل التقرير بنسبة <b>${A(pct)}٪</b>${per ? "، للفترة " + per : ""}.` : `اكتمل <b>${A(pct)}٪</b> من تقارير الفترة (${A(data.total || 0)} تقريرًا من ${A(unitsN || 0)} وحدات)${per ? "، للفترة " + per : ""}.`];
   if (indN) parts.push(`تحقق <b>${A(indOk)} من ${A(indN)}</b> مؤشرات.`);
@@ -10150,7 +10156,7 @@ function aggSummaryAltHtml(data, s, mode) {
   if (progN) parts.push(`نفّذت الوحدات <b>${A(progN)}</b> عملًا وبرنامجًا${benef ? ` استفادت منها <b>${A(benef.toLocaleString("en-US")).replace(/,/g, "٬")}</b> مستفيدة` : ""}.`);
   parts.push(tot ? `وتنتظر <b>${A(tot)}</b> بنود قرار الإدارة${dec.u.length ? `، منها <b>${A(dec.u.length)}</b> عاجلة` : ""}.` : "ولا توجد بنود تنتظر قرار الإدارة.");
   const t2 = [tile(A(pct) + "٪", "اكتمال التقارير"), indN ? tile(A(Math.round(indOk / indN * 100)) + "٪", "تحقق المؤشرات") : "", goalsAvg != null ? tile(A(goalsAvg) + "٪", "تحقق الأهداف") : "", tile(A(tot), "بنود للقرار")].filter(Boolean);
-  return `<div class="smx"><div style="font-weight:800;font-size:14.5px;margin-bottom:6px">${title}</div><div style="border-right:4px solid ${M};background:${L(5)};padding:10px 14px;line-height:2;font-size:13.5px;border-radius:0">${parts.join(" ")}</div>${grid(t2)}${tot && smT !== "sm-dec" && smT !== "sm-both" ? decHtml : ""}${smTb}</div>`;
+  return `<div class="smx"><div style="font-weight:800;font-size:14.5px;margin-bottom:6px">${title}</div><div style="border-right:4px solid ${M};background:${L(5)};padding:10px 14px;line-height:2;font-size:13.5px;border-radius:0">${parts.join(" ")}</div>${grid(t2)}${tot && !/^sm-(dec|both)/.test(smT) ? decHtml : ""}${smTb}</div>`;
 }
 function rpxChapterCtlHtml(c, isUnit) {
   const SPEC = ["summary", "goals", "kpi", "evidence"];
@@ -10173,7 +10179,7 @@ function rpxSpecialBlockHtml(sec) {
     return `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:calc(var(--rpt-table-fs,12px)*1.125);flex:1">${title}</b><span style="font-size:calc(var(--rpt-table-fs,12px)*0.958);color:#8a7279">كل التقارير</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${sel(sec, "chart", op(chartArr, c.chart))}${sel(sec, "table", tableInner, tableDis)}</div>${prev}</div>`; };
   const tblShape = (sec) => `<option value="">— الجدول كما هو —</option>${shapeOpts((cfg[sec] || {}).table || "")}`;
   const evPrev = () => { const m = evMode(); if (!m) return ""; return E0().slice(0, 3).map((e) => { const h = evShapeHtml(e.report, m); return h ? `<div class="rpt-subheading">${esc((e.unit || {}).name || "")}</div>${h}` : ""; }).join(""); };
-  if (sec === "summary") { const ct = (cfg.summary || {}).table || ""; return blk("summary", "الملخص", [["", "الحالي (إنفوجرافيك)"], ["sm-dash", "أ — لوحة القيادة"], ["sm-brief", "د — صفحة رسمية مختصرة"]], [["", "— بدون جدول —"], ["sm-tbl", "جدول الأرقام الرئيسية"], ["sm-dec", "جدول البنود اللي تنتظر قرار الإدارة"], ["sm-both", "الجدولين"]].map(([v, l]) => `<option value="${v}"${ct === v ? " selected" : ""}>${l}</option>`).join(""), false, null, ""); }
+  if (sec === "summary") { const ct = (cfg.summary || {}).table || ""; return blk("summary", "الملخص", [["", "الحالي (إنفوجرافيك)"], ["sm-dash", "أ — لوحة القيادة"], ["sm-brief", "د — صفحة رسمية مختصرة"]], [["", "— بدون جدول —"], ["sm-tbl", "جدول الأرقام الرئيسية"], ["sm-dec", "جدول البنود اللي تنتظر قرار الإدارة"], ["sm-dec-bars", "البنود اللي تنتظر قرار الإدارة — أعمدة وبطاقات (أ)"], ["sm-dec-cards", "البنود اللي تنتظر قرار الإدارة — بطاقات حسب المستوى (ب)"], ["sm-both", "الجدولين"]].map(([v, l]) => `<option value="${v}"${ct === v ? " selected" : ""}>${l}</option>`).join(""), false, null, ""); }
   if (sec === "goals") return blk("goals", "الأهداف والمستهدفات", [["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"]], tblShape("goals"), false, null);
   if (sec === "kpi") return blk("kpi", "مؤشرات الأداء", [["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"], ["gi-cmp", "مقارنة داخل السنة: السابقة والحالية والمستحدث"]], tblShape("kpi"), false, null);
   if (sec === "evidence") return blk("evidence", "الشواهد والمرفقات", EV_SHAPES, `<option value="">— جزء من الرسم —</option>`, true, null);
@@ -10283,7 +10289,7 @@ function aggGoalsOnePageBody(ents) {
   const head = `<tr><th rowspan="2">م</th><th rowspan="2">الهدف التشغيلي</th><th colspan="3">النتيجة</th><th rowspan="2">الحالة</th><th rowspan="2">الشواهد</th></tr><tr><th>المستهدف</th><th>المتحقق</th><th>النسبة</th></tr>`;
   const trs = rows.map((r, i) => `<tr id="rpt-ogx-${esc(r.gk)}"><td>${i + 1}</td><td style="font-weight:700">${esc(r.name)}<div style="font-size:9px;font-weight:600;color:#8a7279">${esc(r.unit.name)}</div></td><td>${r.t != null ? r.t + "٪" : "—"}</td><td>${r.v != null ? r.v + "٪" : "—"}</td>${rgBar(r.p, L(r.p))}<td>${LT[L(r.p)]}</td><td>${(reg.byOg[r.gk] || []).length ? rptEvJump("rpt-evg-" + r.unit.id + "-" + r.og.id, (reg.byOg[r.gk] || []).length + " ↗", "rpt-ecode") : "—"}</td></tr>`).join("");
   const tbl = `<div class="rg-tw"><table class="rg-rtb">${head}${trs}</table></div>`;
-  return `<div class="rg-scope"><div class="rg-rh">تحليل الأهداف والمستهدفات — كل الوحدات</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh" style="margin-top:14px">تفاصيل الأهداف التشغيلية (${rows.length})</div>${tbl}</div>`;
+  return `<div class="rg-scope"><div class="rg-rh">تحليل الأهداف والمستهدفات — كل الوحدات</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh" style="margin-top:14px">تفاصيل الأهداف التشغيلية</div>${tbl}</div>`;
 }
 /* ===== المؤشرات: رسم واحد لكل المؤشرات + جدول واحد تحتها (نفس شكل الأهداف التشغيلية) ===== */
 /* ===== مؤشرات الأداء في التقارير: رسم طولي مفصّل + جدول واحد =====
@@ -10595,6 +10601,7 @@ function rptSplitPages(html) {
   return parts;
 }
 function aggReportDocHtml(s, data) {
+  let cuInCh = false; /* b529: وحدات العدّ المشاركة مرة وحدة */
   return rptWithCtx({ ...rptChartCtx(s), hiddenCols: s.hiddenCols }, () => {
     const chapters = rptOrdered(aggChapterDefs(s), s).filter((c) => !s.hidden[c.key] && !rptLevelHides(s, c.key) && (s.showEmpty || (c.custom ? aggCustomChapterRows(c.custom, data).length : aggChapterHasData(c.key, data))));
     const pages = [];
@@ -10612,13 +10619,13 @@ function aggReportDocHtml(s, data) {
       if (!c.custom && !extra && /^\s*<div class="hint">\s*لا توجد[^<]*<\/div>\s*$/.test(String(bodyH || ""))) { RPT_CTX.section = null; return; } // قسم فارغ: لا يظهر
       pages[pages.length - 1] += rpxApplyChapter(rvApply(tvApply(execChapterHtml(i + 1, rptIcon(c.icon), rptChapterTitle(c, s), extra + bodyH), "fr:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key]))), s, c.key), c.custom ? null : (c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key])), data.flat || []);
       RPT_CTX.section = null;
-      if (!c.custom && (c.key === "programs" || AGG_SEC_MAP[c.key] === "programs")) { try { pages[pages.length - 1] += cuNamesBlockHtml(data.flat || []); } catch (e) { console.error(e); } }
+      if (!c.custom && (c.key === "programs" || AGG_SEC_MAP[c.key] === "programs")) { try { const cb = cuNamesBlockHtml(data.flat || []); if (cb) { pages[pages.length - 1] += cb; cuInCh = true; } } catch (e) { console.error(e); } }
     });
     if (per === 1) { const np = []; pages.forEach((x, k) => { const parts = k === closingPage ? [x] : rptSplitPages(x); if (parts.length > 1 && closingPage > k) closingPage += parts.length - 1; parts.forEach((y) => np.push(y)); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
     try { const kept = []; let nc = closingPage; pages.forEach((x, k) => { const h = k === closingPage ? x : rptDropEmptyChapters(x); if (h !== null) { if (k === closingPage) nc = kept.length; kept.push(h); } }); if (kept.length) { pages.length = 0; kept.forEach((x) => pages.push(x)); closingPage = closingPage >= 0 ? nc : closingPage; } } catch (e) { console.error(e); }
     const stBody = statsPageBodyHtml(s, data.flat || []);
     if (stBody) { const stH = execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody); if (closingPage >= 0) pages.splice(closingPage, 0, stH); else pages.push(stH); }
-    { let cuB = ""; try { cuB = cuNamesBlockHtml(data.flat || []); } catch (e) { console.error(e); } if (cuB) { const cuH = execChapterHtml("", rptIcon(""), "وحدات العدّ المشاركة", cuB); if (closingPage >= 0) { pages.splice(closingPage + (stBody ? 1 : 0), 0, cuH); } else pages.push(cuH); } } // قبل صفحة الاعتماد
+    if (!cuInCh) { let cuB = ""; try { cuB = cuNamesBlockHtml(data.flat || []); } catch (e) { console.error(e); } if (cuB) { const cuH = execChapterHtml("", rptIcon(""), "وحدات العدّ المشاركة", cuB); if (closingPage >= 0) { pages.splice(closingPage + (stBody ? 1 : 0), 0, cuH); } else pages.push(cuH); } } // قبل صفحة الاعتماد
     if (s.chartsPage === true) { const cp = chartsSummaryPages(pages.join(""), s.chartsTitle || "الرسوم البيانية"); if (cp.length) { const ci = closingPage >= 0 ? pages.findIndex((x, k) => k > closingPage - 1 && /rpt-closing|اعتماد/.test("")) : -1; const at = closingPage >= 0 ? closingPage + (stBody ? 1 : 0) : pages.length; pages.splice(at, 0, ...cp); } }
     const hasCover = !!s.showCover;
     const total = pages.length + (hasCover ? 1 : 0);
@@ -13866,7 +13873,7 @@ function rptPaginateHost(host, s) {
   try { evLinkItems(host); } catch (e) { /* تجاهل */ }
   const LIM = (() => { try { const d = rptPageDims(s || {}); return Math.round(d[1] * 96 / 25.4); } catch (e) { return 1123; } })(), FIX = /(^|\s)(rpt-runfoot|rpt-runfoot-img|rpt-wm|rpt-spine|rpt-runhead|rpt-runhead-img)(\s|$)/;
   const KEEP = ".rpt-jc, .prs-avoid-break, .rpt-pc, figure, .rpt-stats, .stat-card, svg, img, .pc-achg > *, .rpt-an-block, .rpt-evx-w";
-  const HEAD = ".rpt-subheading, .rpt-pc-s, .rpt-chapter-head, h3, h4";
+  const HEAD = ".rpt-subheading, .rpt-pc-s, .rpt-chapter-head, h3, h4, .rg-rh, .rg-rk, .rg-leg"; /* b529: العنوان وبطاقات الملخص ما تنفصل عن رسمها */
   const fixed = (el) => !!el && el.nodeType === 1 && FIX.test(el.getAttribute("class") || "");
   const findSplit = (el, limitY) => {
     for (const c of Array.from(el.children)) {
@@ -13906,7 +13913,7 @@ function rptPaginateHost(host, s) {
       const pr = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0;
       const limitY = pr.top + LIM - pb;
       let h = findSplit(P, limitY); if (!h) break;
-      for (let k = 0; k < 3; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 45)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
+      for (let k = 0; k < 4; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 45)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
       if (h.tagName === "TR" && !h.previousElementSibling) { const tb = h.closest("table"); if (tb && tb.getBoundingClientRect().top - pr.top > 150) { h = tb; for (let k = 0; k < 2; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 60)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; } } } /* b503: لا يبقى عنوان الجدول ورأسه وحدهم في آخر الصفحة */
       if (h.getBoundingClientRect().top - pr.top < 230) break;
       P = splitAt(P, h);
@@ -13985,7 +13992,7 @@ async function upFinalPdfBlob(hq) {
   const s = rptSettings("final"), data = aggReportData(s, { term: true }), PD = rptPageDims(s), PXW = Math.round(PD[0] * 96 / 25.4);
   const host = document.createElement("div"); host.style.cssText = `width:${PXW}px;background:#fff;direction:rtl;`; host.className = "rpt-pdf";
   const outer = document.createElement("div"); outer.style.cssText = `position:fixed;left:-10000px;top:0;width:${PXW}px;`; outer.appendChild(host);
-  host.innerHTML = rptWrap(rptAggMark(s), aggReportDocHtml(rptAggMark(s), data)); document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ } try { evLinkItems(host); } catch (e) { /* تجاهل */ }
+  host.innerHTML = rptWrap(rptAggMark(s), aggReportDocHtml(rptAggMark(s), data)); document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ } try { host.querySelectorAll(".rpt-an-body[hidden]").forEach((b) => { b.hidden = false; }); host.querySelectorAll(".rpt-an-btn").forEach((b) => b.remove()); } catch (e) { /* تجاهل */ } /* b530: التحليل يظهر مفتوح في PDF وWord */ try { evLinkItems(host); } catch (e) { /* تجاهل */ }
   try {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
     await new Promise((r) => setTimeout(r, 400));
@@ -18014,7 +18021,7 @@ function rptGoalsAnalysisHtml(report, flat) {
   const title = multi ? "تحليل الأهداف والمستهدفات — مقارنة: " + pu.map((p) => esc(p.label)).join(" ← ") : "تحليل الأهداف والمستهدفات — " + esc(pu[0].label);
   const kt = (n, l, c) => `<div class="${c}"><span>${l}</span><b>${n}</b></div>`;
   const evid = "";
-  return `<div class="rg-scope">${ctl}<div class="rg-rh">${title}</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh">تفاصيل الأهداف التشغيلية (${rows.length})</div>${tbl}${evid}</div>`;
+  return `<div class="rg-scope">${ctl}<div class="rg-rh">${title}</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh">تفاصيل الأهداف التشغيلية</div>${tbl}${evid}</div>`;
 }
 
 function goalsSectionHtml(d) {
@@ -20942,7 +20949,7 @@ function rgEntCardHtml(n, label, title, items, id, back, extra) {
 /* b441: أشكال الشواهد والمرفقات (أ–هـ) — تُختار مرة وتطلع في كل التقارير؛ كل البيانات ظاهرة */
 const EV_SHAPES = [["", "الحالي (صفحة الشواهد)"], ["ev-u-table", "جديد — جدول موحد: الأهداف والمؤشرات والأعمال والعامة"], ["ev-u-cards", "جديد — بطاقات كبيرة بصورة أو أيقونة"], ["ev-u-tags", "جديد — شريط لكل قسم والشواهد وسوم"], ["ev-u-list", "جديد — قائمة مرقمة بعمودين"], ["ev-u-grid", "جديد — شبكة صور مع اسم العمل"], ["ev-u-index", "جديد — فهرس مرقّم مع QR"], ["ev-c-type", "جديد — رسم: الشواهد حسب النوع"], ["ev-c-cover", "جديد — رسم: تغطية الأعمال بالشواهد"], ["ev-c-work", "جديد — رسم: الشواهد لكل عمل"], ["ev-cards", "جديد — شاهد لكل عمل: صورة الغلاف والروابط أزرار"], ["ev-gal", "أ — معرض صور بملخص"], ["ev-links", "ب — بطاقات روابط بالنوع و QR"], ["ev-work", "ج — رحلة العمل مع شواهده"], ["ev-unit", "د — لوحة لكل وحدة"], ["ev-table", "هـ — جدول مع صور مصغّرة و QR"]];
 /* b502: أشكال موحّدة للشواهد من كل المصادر (الأهداف، المؤشرات، الأعمال، العامة) + رسوم خاصة بالشواهد */
-const EV_GRPS = [["goal", "الأهداف"], ["kpi", "مؤشرات الأداء"], ["work", "الأعمال والبرامج"], ["gen", "شواهد عامة للوحدة"]];
+const EV_GRPS = [["goal", "الأهداف"], ["kpi", "مؤشرات الأداء"], ["work", "الأعمال والبرامج"], ["init", "المبادرات"], ["impact", "الأثر وقصص النجاح"], ["gen", "شواهد عامة للوحدة"]];
 function evAllRows(report) {
   const sec = report.sections || {}, g = (id) => (sec[id] && sec[id].data) || {}, out = [];
   try { const reg = rptEvRegister(report), flat = (g("goals").goals || []).flatMap((x) => x.operationalGoals || []); flat.forEach((og) => { (reg.byOg[og.id] || []).forEach((k) => { const e = reg.ent[k]; out.push({ grp: "goal", owner: String(og.name || "").trim(), ogId: og.id, code: reg.code[k], title: e.title, type: e.type || "شاهد", url: e.url || "", thumb: e.thumb || "", repoId: e.repoId || "" }); }); }); } catch (e) { /* تجاهل */ }
@@ -20964,6 +20971,8 @@ function evAllRows(report) {
     const works = out.filter((x) => x.grp === "work");
     (g("kpi").indicators || []).filter((r) => r && r.name).forEach((r) => { let ps = []; try { ps = indLinkedPrograms(progs, r) || []; } catch (e) { ps = []; } ps.forEach((p) => works.filter((x) => jrNorm(x.owner) === jrNorm(p.name)).forEach((x) => out.push({ ...x, grp: "kpi", owner: String(r.name).trim(), via: String(p.name).trim() }))); });
   } catch (e) { /* تجاهل */ }
+  try { (g("initiatives").initiatives || []).forEach((it) => { const lk = String((it && it.fileLink) || "").trim(), nm = String((it && it.name) || "").trim(); if (!nm || !/^https?:\/\//i.test(lk)) return; out.push({ grp: "init", owner: nm, title: "ملف المبادرة", type: "ملف", url: lk, thumb: "", repoId: "" }); }); } catch (e) { /* تجاهل */ } /* b527: رابط ملف المبادرة */
+  try { (g("impact").impactStories || []).forEach((it) => { const lk = String((it && it.evidenceLink) || "").trim(), nm = String((it && it.title) || "").trim(); if (!nm || !/^https?:\/\//i.test(lk) || it.publicConsent === "لا") return; out.push({ grp: "impact", owner: nm, title: "شاهد القصة", type: "رابط", url: lk, thumb: "", repoId: "" }); }); } catch (e) { /* تجاهل */ } /* b528: رابط شاهد قصة الأثر */
   return out;
 }
 function evUKind(r) {
@@ -21119,8 +21128,8 @@ function evGroupedHtml(report) {
     const g = groups[at[key]]; if (!g.rs.some((x) => (x.repoId && x.repoId === r.repoId) || (x.title === r.title && x.url === r.url && x.thumb === r.thumb))) g.rs.push(r);
   }));
   const wk = groups.filter((g) => g.k === "work").sort((a, b) => { const x = pIdx(a.owner), y = pIdx(b.owner); return (x < 0 ? 1e6 : x) - (y < 0 ? 1e6 : y); });
-  const ordered = groups.filter((g) => g.k === "goal").concat(groups.filter((g) => g.k === "kpi"), wk, groups.filter((g) => g.k === "gen"));
-  const KL = { goal: "الهدف", kpi: "المؤشر", work: "العمل", gen: "عام" }, seenCode = {};
+  const ordered = groups.filter((g) => g.k === "goal").concat(groups.filter((g) => g.k === "kpi"), wk, groups.filter((g) => g.k === "init"), groups.filter((g) => g.k === "impact"), groups.filter((g) => g.k === "gen"));
+  const KL = { goal: "الهدف", kpi: "المؤشر", work: "العمل", init: "المبادرة", impact: "قصة الأثر", gen: "عام" }, seenCode = {};
   const ic = (r) => { const k = evUKind(r); return r.thumb ? `<img src="${E(r.thumb)}" alt="" style="width:38px;height:38px;flex:0 0 38px;border-radius:7px;object-fit:cover">` : `<span style="width:26px;height:26px;flex:0 0 26px;border-radius:7px;background:${k[3]};color:${k[2]};display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800">${k[4]}</span>`; };
   let n = 0;
   const body = ordered.map((g) => {
@@ -21153,7 +21162,7 @@ function evLinkItems(root) {
       if (!el && !tgt) return;
       const holder = tgt || (el && el.closest("tr, .rpt-jc, .rpt-pc, li")) || el;
       if (!holder.id) holder.id = g.id + "-it";
-      const chip = `<a class="evg-chip" href="#${esc(g.id)}" data-action="rpt-jump" data-target="${esc(g.id)}" style="${EV_CHIP_CSS}">📎 الشواهد ${arabicDigits(cnt)}<span data-pgof="${esc(g.id)}"></span></a>`;
+      const chip = `<a class="evg-chip" href="#${esc(g.id)}" data-action="rpt-jump" data-target="${esc(g.id)}" style="${EV_CHIP_CSS}">${k === "init" ? "📎 ملف المبادرة" : k === "impact" ? "📎 شاهد القصة" : "📎 الشواهد " + arabicDigits(cnt)}<span data-pgof="${esc(g.id)}"></span></a>`;
       (el || holder).insertAdjacentHTML("beforeend", " " + chip);
       const bk = g.querySelector(".evg-back"); if (bk) bk.innerHTML = `<a href="#${esc(holder.id)}" data-action="rpt-jump" data-target="${esc(holder.id)}" style="${EV_CHIP_CSS}">↩ رجوع<span data-pgof="${esc(holder.id)}"></span></a>`;
     });
@@ -22220,6 +22229,7 @@ function fullReportOrPreviewBody(unit, report, afterPage, opts) {
   try { return fullReportOrPreviewBody0(unit, report, afterPage, { ...(opts || {}), settings: snap.unit && Object.keys(snap.unit).length ? snap.unit : (opts || {}).settings }); } finally { RPT_SNAP = keep; }
 }
 function fullReportOrPreviewBody0(unit, report, afterPage, opts) {
+  let cuInCh = false; /* b529: وحدات العدّ المشاركة مرة وحدة */
   opts = opts || {};
   const s = rptAssocMark(opts.settings || rptUnitSettings(unit), report);
   const review = !!afterPage;
@@ -22247,12 +22257,12 @@ function fullReportOrPreviewBody0(unit, report, afterPage, opts) {
       else if (c.special === "approval") { pg.html += reportApprovalHtml(report, title, s.approvalBoxes, extra); pg.appr = true; }
       else if (c.group) { const gh = rpxGroupHtml(c, title, [{ unit, report }], false, null); pg.html += gh || rvApply(tvApply(rptGroupChapterHtml(c, rptIcon(c.icon), title, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key); pg.ids.push(...c.sections); inPage++; }
       else { pg.html += rpxApplyChapter(rvApply(tvApply(reportChapterHtml(rptIcon(c.icon), title, c.sections, report, extra), "ur:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [c.key]))), s, c.key), c.sections, [{ unit, report }]); pg.ids.push(...c.sections); inPage++; }
-      if (!opts.capture && (c.key === "programs" || (c.sections || []).includes("programs"))) { try { pg.html += cuNamesBlockHtml([{ unit, report }]); } catch (e) { console.error(e); } }
+      if (!opts.capture && (c.key === "programs" || (c.sections || []).includes("programs"))) { try { const cb = cuNamesBlockHtml([{ unit, report }]); if (cb) { pg.html += cb; cuInCh = true; } } catch (e) { console.error(e); } }
     });
     if (per === 1 && !opts.capture) { const np = []; pages.forEach((x) => { const parts = x.appr ? [x.html] : rptSplitPages(x.html); parts.forEach((y, i) => np.push(i ? { html: y, ids: [], summary: false } : { ...x, html: y })); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
     const stBody = opts.capture ? "" : statsPageBodyHtml(s, [{ unit, report }]);
     if (stBody) { const stPg = { html: execChapterHtml("", rptIcon(""), s.statsTitle || "الإحصائيات", stBody), ids: [], summary: false }; const ai = pages.findIndex((p) => p.appr); if (ai >= 0) pages.splice(ai, 0, stPg); else pages.push(stPg); }
-    if (!opts.capture) { let cuB = ""; try { cuB = cuNamesBlockHtml([{ unit, report }]); } catch (e) { console.error(e); } if (cuB) { const cuPg = { html: execChapterHtml("", rptIcon(""), "وحدات العدّ المشاركة", cuB), ids: [], summary: false }; const ai3 = pages.findIndex((p) => p.appr); if (ai3 >= 0) pages.splice(ai3, 0, cuPg); else pages.push(cuPg); } } // الإحصائيات قبل صفحة الاعتماد
+    if (!opts.capture && !cuInCh) { let cuB = ""; try { cuB = cuNamesBlockHtml([{ unit, report }]); } catch (e) { console.error(e); } if (cuB) { const cuPg = { html: execChapterHtml("", rptIcon(""), "وحدات العدّ المشاركة", cuB), ids: [], summary: false }; const ai3 = pages.findIndex((p) => p.appr); if (ai3 >= 0) pages.splice(ai3, 0, cuPg); else pages.push(cuPg); } } // الإحصائيات قبل صفحة الاعتماد
     if (!opts.capture && s.chartsPage === true) { const cp = chartsSummaryPages(pages.map((x) => x.html).join(""), s.chartsTitle || "الرسوم البيانية"); if (cp.length) { const ai2 = pages.findIndex((p) => p.appr); const at = ai2 >= 0 ? ai2 : pages.length; pages.splice(at, 0, ...cp.map((h) => ({ html: h, ids: [], summary: false }))); } }
     const hasCover = !!s.showCover;
     const total = pages.length + (hasCover ? 1 : 0);
@@ -22749,7 +22759,7 @@ async function reportDocxBlob(unit, report) {
   const outer = document.createElement("div"); outer.style.cssText = `position:fixed;left:-10000px;top:0;width:${PXW}px;`; outer.appendChild(host);
   const keepCtx = RPT_CTX;
   host.innerHTML = rptWrap(s, fullReportOrPreviewBody(unit, report, null));
-  document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ } try { evLinkItems(host); } catch (e) { /* تجاهل */ }
+  document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ } try { host.querySelectorAll(".rpt-an-body[hidden]").forEach((b) => { b.hidden = false; }); host.querySelectorAll(".rpt-an-btn").forEach((b) => b.remove()); } catch (e) { /* تجاهل */ } /* b530: التحليل يظهر مفتوح في PDF وWord */ try { evLinkItems(host); } catch (e) { /* تجاهل */ }
   try {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
     try { if (typeof loadHtml2Canvas === "function") await loadHtml2Canvas(); if (typeof pdfSafeColors === "function") pdfSafeColors(host); } catch (e) { /* بدون صور الأشكال */ }
@@ -22840,7 +22850,7 @@ async function reportPdfBlob(unit, report, fast) {
   outer.appendChild(host);
   host.className = "rpt-pdf";
   host.innerHTML = rptWrap(sU, fullReportOrPreviewBody(unit, report, null));
-  document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ } try { evLinkItems(host); } catch (e) { /* تجاهل */ }
+  document.body.appendChild(outer); try { rptTblTag(host); } catch (e) { /* تجاهل */ } try { host.querySelectorAll(".rpt-an-body[hidden]").forEach((b) => { b.hidden = false; }); host.querySelectorAll(".rpt-an-btn").forEach((b) => b.remove()); } catch (e) { /* تجاهل */ } /* b530: التحليل يظهر مفتوح في PDF وWord */ try { evLinkItems(host); } catch (e) { /* تجاهل */ }
   try { linkifyReportView(); } catch (e) { /* تجاهل */ }
   try {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* تجاهل */ }
