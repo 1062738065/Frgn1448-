@@ -17769,7 +17769,8 @@ function evdFormHtml() {
   const inpE = (k, ph) => `<input class="input" type="text" data-evf="${k}" value="${esc(f[k] || "")}" placeholder="${esc(ph || "")}" />`;
   const selE = (k, opts, ph) => `<select class="input" data-evf="${k}"><option value="">${esc(ph)}</option>${opts.map((o) => `<option value="${esc(o)}" ${o === f[k] ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   const kinds = EVD_KINDS.filter((k) => EVD_FILE_UPLOAD || (k[0] !== "file" && k[0] !== "image"));
-  const kindBtns = `<div class="radio-group">${kinds.map((k) => `<button type="button" class="radio-pill ${f.kind === k[0] ? "active" : ""}" data-action="evr-kind" data-v="${k[0]}">${k[1]}</button>`).join("")}</div>`;
+  const kindOn = !!(f.kindManual || f.id); /* b526: طريقة الإضافة قائمة منسدلة */
+  const kindBtns = `<select class="input" data-evf="kind"><option value="">اختاري طريقة الإضافة</option>${kinds.map((k) => `<option value="${k[0]}" ${kindOn && f.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`;
   const depts = (S.departments || []).filter((x) => x.status === "active").map((x) => x.name), progs = evdProgramNames();
   let content = "";
   if (f.kind === "link") content = fieldWrap("رابط الملف", true, inpE("url", "https://..."));
@@ -17777,10 +17778,10 @@ function evdFormHtml() {
   else content = fieldWrap(f.kind === "image" ? "الصورة" : "الملف (PDF أو مستند، حتى ٢٫٥ ميجا)", true, `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><input type="file" data-evf="${f.kind}" accept="${f.kind === "image" ? "image/*" : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"}" />${f.file_name ? `<span class="hint" style="margin:0;">${esc(f.file_name)}</span><button type="button" class="pill-ghost" style="padding:2px 10px;" data-action="evr-file-clear">إزالة</button>` : ""}</div>`);
   return `<div class="repeat-item" style="border:1px solid ${ROSE};">
     <div class="repeat-item-head"><span class="repeat-item-title">${f.id ? "تعديل الشاهد" : "إضافة شاهد جديد"}</span></div>
-    ${fieldWrap("طريقة الإضافة", kindBtns)}
     ${fieldWrap("نوع الشاهد", true, selE("type", EVIDENCE_TYPES_LIST, "اختاري نوع الشاهد"))}
-    ${fieldWrap("اسم الشاهد", true, inpE("name", "اسم الشاهد"))}
-    ${content}
+    ${f.type ? `${fieldWrap("طريقة الإضافة", true, kindBtns)}
+    ${f.kindManual || f.id ? `${fieldWrap("اسم الشاهد", true, inpE("name", "اسم الشاهد"))}
+    ${content}` : `<div class="hint" style="margin:-4px 0 10px">اختاري طريقة الإضافة، ويطلع لك الحقل.</div>`}` : `<div class="hint" style="margin:-4px 0 10px">اختاري نوع الشاهد أول.</div>`}
     ${fieldWrap("البرنامج المرتبط (اختياري)", selE("program", progs, "اختاري البرنامج"))}
     ${fieldWrap("وصف مختصر", `<textarea class="input" style="min-height:60px" data-evf="description">${esc(f.description || "")}</textarea>`)}
     ${fieldWrap("درجة السرية", true, `<div class="radio-group">${CONFIDENTIALITY_LEVELS.map((o) => `<button type="button" class="radio-pill ${o === f.confidentiality ? "active" : ""}" data-action="evr-conf" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`)}
@@ -17798,6 +17799,24 @@ function evdFormInput(el, typing) {
     return;
   }
   f[k] = el.value;
+  if (k === "kind" && el.tagName === "SELECT") { f.kindManual = !!el.value; f.kind = el.value || "link"; f.file_data = ""; f.file_name = ""; render(); return; }
+  if (k === "type" && el.tagName === "SELECT") { render(); } /* b526: طريقة الإضافة تختارينها بنفسك لكل نوع */
+}
+/* b525: بدون «طريقة الإضافة» — الحقل يطلع حسب النوع، ومعه زر صغير للبديل (رابط بدل ملف أو العكس) */
+function evdAltKindHtml(f) {
+  const def = evdKindForType(f.type), b = (k, t) => `<div style="margin:-6px 0 12px"><button type="button" class="btn btn-ghost btn-sm" data-action="evr-kind" data-v="${k}" style="font-size:12px;padding:2px 10px">${t}</button></div>`;
+  if (f.kind === "file" || f.kind === "image") return b("link", "الملف كبير أو في درايف؟ ضعي رابطه بدل الرفع");
+  if (f.kind === "link" && (def === "file" || def === "image")) return b(def, def === "image" ? "ارفعي الصورة بدل الرابط" : "ارفعي الملف بدل الرابط");
+  if (f.kind === "text" && def !== "text") return b(def, "رجوع للحقل الأساسي");
+  return "";
+}
+/* b524: طريقة الإضافة تتبع نوع الشاهد (تقدرين تغيّرينها) */
+function evdKindForType(t) {
+  const up = (k) => (EVD_FILE_UPLOAD ? k : "link");
+  if (t === "صورة") return up("image");
+  if (t === "رابط لوحة مؤشرات" || /فيديو/.test(t || "")) return "link";
+  if (t === "قصة نجاح") return "text";
+  return t ? up("file") : "link";
 }
 async function evdFormSave() {
   const f = S.ui.evdForm; if (!f || f.busy) return;
@@ -25684,7 +25703,7 @@ function handleReportEditorAction(action, ds) {
     }
     case "evr-edit": { const it = evdFind(ds.id); if (it) { S.ui.evdForm = { ...evdNewForm(null), ...it, file_data: "", ret: null, msg: "" }; render(); } return true; }
     case "evr-cancel": { const rt = S.ui.evdForm && S.ui.evdForm.ret; S.ui.evdForm = null; if (rt) { loadSectionIntoDraft("goals"); (S.ui.expandedRepeatItem || (S.ui.expandedRepeatItem = {})).goals = rt.gid; } render(); return true; }
-    case "evr-kind": if (S.ui.evdForm) { S.ui.evdForm.kind = ds.v; S.ui.evdForm.file_data = ""; S.ui.evdForm.file_name = ""; } render(); return true;
+    case "evr-kind": if (S.ui.evdForm) { S.ui.evdForm.kind = ds.v; S.ui.evdForm.kindManual = true; S.ui.evdForm.file_data = ""; S.ui.evdForm.file_name = ""; } render(); return true;
     case "sd-exec": { saveSiteTheme((th) => ({ showDraftsExec: !(th && th.showDraftsExec) })); return true; }
     case "evd-auth": { const k = ds.k; saveSiteTheme((th) => ({ evdAuth: { ...(th.evdAuth || {}), [k]: !evdAuthCfg()[k] } })); return true; }
     case "evr-conf": if (S.ui.evdForm) S.ui.evdForm.confidentiality = ds.v; render(); return true;
