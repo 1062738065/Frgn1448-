@@ -5046,42 +5046,51 @@ const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:ba
 function dashHeatMig(kid) { try { const c = (dashConfig() || {})[kid]; if (!c) return;
   if (!c._heatMig) { c._heatMig = 1; if (Array.isArray(c.indViews) && c.indViews.length && c.indViews.indexOf("heat") === -1 && !(Array.isArray(c.hidden) && c.hidden.indexOf("exHeat") !== -1)) c.indViews.push("heat"); }
   if (Array.isArray(c.goalViews)) { const gi = c.goalViews.indexOf("heat"); if (gi !== -1) c.goalViews.splice(gi, 1); } } catch (e) {} }
-/* ===== b557: «بطاقات حسب الحالة» للأهداف و«دوائر حسب الحالة» للمؤشرات (اللوحة) ===== */
+/* ===== b557/b560: «بطاقات حسب الحالة» للأهداف و«دوائر حسب الحالة» للمؤشرات (اللوحة) — مضغوطة، والتفاصيل تطلع من البطاقة ===== */
 function dstMode() { return (((S.siteSettings || {}).theme || {}).dashStatOpen) === "side" ? "side" : "pop"; }
-function dstWrap(g, top, detail) {
-  const modeCtl = S.isAdmin ? `<div class="no-print" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:${SUBTLE};margin-bottom:8px">فتح التفاصيل: ${[["pop", "نافذة تحت"], ["side", "لوحة جانبية"]].map(([v, l]) => `<button type="button" class="pill-btn ${dstMode() === v ? "pill-primary" : "pill-ghost"}" style="padding:3px 10px;font-size:11px" data-action="dst-mode" data-v="${v}">${l}</button>`).join("")}</div>` : "";
-  if (!detail) return modeCtl + top;
-  return dstMode() === "side" ? `${modeCtl}<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 380px;min-width:0">${top}</div><div style="flex:1 1 260px;min-width:0;position:sticky;top:8px">${detail}</div></div>` : modeCtl + top + `<div style="margin-top:10px">${detail}</div>`;
-}
-function dstPanel(title, rowsHtml, n) {
-  return `<div style="border:1px solid #e3cdd5;border-radius:14px;overflow:hidden;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:${ROSE};color:#fff;font-weight:800;font-size:13px"><span>تفاصيل ${esc(title)} (${n})</span><button type="button" data-action="dst-close" aria-label="إغلاق" style="background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:0 4px">✕</button></div><div style="max-height:420px;overflow-y:auto">${rowsHtml || `<div class="hint" style="padding:12px">ما فيه بنود بهذه الحالة.</div>`}</div></div>`;
-}
 const DST_C = { all: ["#7a1f3d", "#f8eef1", "#e3b6c5"], ok: ["#1f7a45", "#e9f6ee", "#9fd3b4"], part: ["#9a6312", "#fbf3e6", "#e8c98f"], no: ["#b23b37", "#fbe9e7", "#efb0aa"] };
-function dstRow(name, sub, pct, k) { const c = DST_C[k] || DST_C.all; return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #f3e8ec"><div style="min-width:0"><div style="font-size:12.5px;font-weight:700">${esc(name)}</div>${sub ? `<div style="font-size:11px;color:${SUBTLE};margin-top:2px">${sub}</div>` : ""}</div><div style="display:flex;gap:6px;align-items:center;flex-shrink:0"><span style="display:inline-block;width:60px;height:6px;border-radius:3px;background:#f1e6ea;overflow:hidden"><i style="display:block;height:100%;width:${pct == null ? 0 : Math.max(0, Math.min(100, pct))}%;background:${c[0]}"></i></span><b style="font-size:11.5px;color:${c[0]};min-width:38px;text-align:left">${pct == null ? "—" : arabicDigits(Math.round(pct)) + "٪"}</b></div></div>`; }
+const DST_KEYS = ["all", "ok", "part", "no"];
+function dstModeCtl() { return S.isAdmin ? `<div class="no-print" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px;color:${SUBTLE};margin-bottom:8px">فتح التفاصيل: ${[["pop", "تحت البطاقة"], ["side", "لوحة جانبية"]].map(([v, l]) => `<button type="button" class="pill-btn ${dstMode() === v ? "pill-primary" : "pill-ghost"}" style="padding:2px 10px;font-size:11px;min-height:0" data-action="dst-mode" data-v="${v}">${l}</button>`).join("")}</div>` : ""; }
+function dstWrap(top, cur, detail) {
+  if (!detail) return dstModeCtl() + top;
+  if (dstMode() === "side") return `${dstModeCtl()}<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 380px;min-width:0">${top}</div><div style="flex:0 1 340px;min-width:260px;position:sticky;top:8px">${detail}</div></div>`;
+  const i = DST_KEYS.indexOf(cur), c = DST_C[cur] || DST_C.all;
+  const arrow = `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;height:10px">${DST_KEYS.map((k, j) => `<div style="display:flex;justify-content:center;align-items:flex-end">${j === i ? `<span style="width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:10px solid ${c[2]}"></span>` : ""}</div>`).join("")}</div>`;
+  return `${dstModeCtl()}${top}${arrow}<div style="max-width:620px;${i >= 2 ? "margin-inline-start:auto;" : ""}">${detail}</div>`;
+}
+function dstPanel(title, rowsHtml, n, k) {
+  const c = DST_C[k] || DST_C.all;
+  return `<div style="border:1.5px solid ${c[2]};border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 6px 18px rgba(90,30,50,.08)"><div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:${c[1]};color:${c[0]};font-weight:800;font-size:12.5px"><span>${esc(title)} <span style="font-weight:600;opacity:.75">(${n})</span></span><button type="button" data-action="dst-close" aria-label="إغلاق" style="background:none;border:0;color:${c[0]};font-size:14px;cursor:pointer;padding:0 2px;line-height:1">✕</button></div><div style="max-height:300px;overflow-y:auto">${rowsHtml || `<div class="hint" style="padding:10px">ما فيه بنود بهذه الحالة.</div>`}</div></div>`;
+}
+function dstRow(name, sub, pct, k) {
+  const c = DST_C[k] || DST_C.all, has = pct != null && isFinite(pct);
+  return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid #f5ecef"><div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:700;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="${esc(name)}">${esc(name)}</div>${sub ? `<div style="font-size:10.5px;color:${SUBTLE}">${sub}</div>` : ""}</div><div style="display:flex;gap:6px;align-items:center;flex-shrink:0">${has ? `<span style="display:inline-block;width:46px;height:5px;border-radius:3px;background:#f1e6ea;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(0, Math.min(100, pct))}%;background:${c[0]}"></i></span><b style="font-size:11px;color:${c[0]};min-width:34px;text-align:left">${Math.round(pct)}%</b>` : `<span style="font-size:10.5px;color:${SUBTLE}">لا بيانات</span>`}</div></div>`;
+}
+function dstCards(g, L, cnt, cur) {
+  return `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">${L.map(([k, l, s, ic]) => { const c = DST_C[k], on = cur === k; return `<button type="button" data-action="dst-open" data-g="${g}" data-k="${k}" aria-pressed="${on}" style="font-family:inherit;cursor:pointer;text-align:center;border-radius:12px;padding:8px 4px;min-height:0;border:${on ? 2 : 1}px solid ${c[2]};background:${c[1]};color:${c[0]};${on ? `box-shadow:0 0 0 3px ${c[1]}` : ""}"><div style="font-size:12px;line-height:1">${ic}</div><div style="font-size:22px;font-weight:900;line-height:1.25">${cnt[k]}</div><div style="font-size:11px;font-weight:700;line-height:1.3">${l}</div></button>`; }).join("")}</div>`;
+}
 function gbStatusViewHtml(rows) {
   const gk = (r) => (r.group === "achieved" ? "ok" : r.group === "partial" ? "part" : "no");
   const cnt = { all: rows.length, ok: 0, part: 0, no: 0 }; rows.forEach((r) => { cnt[gk(r)]++; });
-  const L = [["all", "كل الأهداف", "إجمالي الأهداف", "🎯"], ["ok", "متحققة", "تم الإنجاز", "✓"], ["part", "متحققة جزئيًا", "قيد الإنجاز", "⏳"], ["no", "لم تتحقق", "غير منجزة", "✕"]];
+  const L = [["all", "كل الأهداف", "", "🎯"], ["ok", "متحققة", "", "✓"], ["part", "متحققة جزئيًا", "", "⏳"], ["no", "لم تتحقق", "", "✕"]];
   const op = String(S.ui.dstOpen || ""), cur = op.indexOf("goals:") === 0 ? op.slice(6) : "";
-  const top = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">${L.map(([k, l, s, ic]) => { const c = DST_C[k]; return `<button type="button" data-action="dst-open" data-g="goals" data-k="${k}" aria-pressed="${cur === k}" style="font-family:inherit;cursor:pointer;text-align:center;border-radius:14px;padding:12px 8px;border:${cur === k ? 2.5 : 1.5}px solid ${c[2]};background:${c[1]};color:${c[0]}"><div style="font-size:16px">${ic}</div><div style="font-size:12.5px;font-weight:800">${l}</div><div style="font-size:28px;font-weight:900;line-height:1.2">${arabicDigits(cnt[k])}</div><div style="font-size:11px;opacity:.8">${s}</div></button>`; }).join("")}</div>`;
-  if (!cur) return dstWrap("goals", top, "");
+  const top = dstCards("goals", L, cnt, cur);
+  if (!cur) return dstWrap(top, "", "");
   const list = rows.filter((r) => cur === "all" || gk(r) === cur);
-  const lab = (L.find((x) => x[0] === cur) || [])[1] || "";
-  const det = dstPanel({ all: "كل الأهداف", ok: "الأهداف المتحققة", part: "الأهداف المتحققة جزئيًا", no: "الأهداف غير المتحققة" }[cur], list.map((r) => dstRow(r.name, (r.units || []).map((u) => esc(u.unit.name)).slice(0, 3).join("، ") + ((r.units || []).length > 3 ? " …" : "") + (r.shared ? " · مشترك" : ""), r.avg, gk(r))).join(""), list.length);
-  return dstWrap("goals", top, det);
+  const det = dstPanel({ all: "كل الأهداف", ok: "الأهداف المتحققة", part: "الأهداف المتحققة جزئيًا", no: "الأهداف غير المتحققة" }[cur], list.map((r) => dstRow(r.name, (r.units || []).map((u) => esc(u.unit.name)).slice(0, 3).join("، ") + ((r.units || []).length > 3 ? " …" : "") + (r.shared ? " · مشترك" : ""), r.avg, gk(r))).join(""), list.length, cur);
+  return dstWrap(top, cur, det);
 }
 function indStatusViewHtml(items, lastSt) {
   const kk = (st) => (st.key === "achieved" ? "ok" : st.key === "close" || st.key === "needsAction" ? "part" : st.key === "struggling" ? "no" : "");
   const cnt = { all: items.length, ok: 0, part: 0, no: 0 }; lastSt.forEach((s) => { const k = kk(s); if (k) cnt[k]++; });
-  const L = [["all", "كل المؤشرات", "إجمالي المؤشرات"], ["ok", "مؤشرات متحققة", "تم الإنجاز"], ["part", "متحققة جزئيًا", "قيد الإنجاز"], ["no", "لم تتحقق", "غير منجزة"]];
+  const L = [["all", "كل المؤشرات"], ["ok", "متحققة"], ["part", "متحققة جزئيًا"], ["no", "لم تتحقق"]];
   const op = String(S.ui.dstOpen || ""), cur = op.indexOf("ind:") === 0 ? op.slice(4) : "";
-  const ring = (k, l, s) => { const c = DST_C[k], p = cnt.all ? (k === "all" ? 100 : Math.round((cnt[k] / cnt.all) * 100)) : 0; return `<button type="button" data-action="dst-open" data-g="ind" data-k="${k}" aria-pressed="${cur === k}" aria-label="${l}: ${cnt[k]}" style="font-family:inherit;cursor:pointer;background:none;border:0;padding:4px;text-align:center;color:inherit"><svg width="118" height="118" viewBox="0 0 36 36" style="${cur === k ? `filter:drop-shadow(0 0 4px ${c[2]})` : ""}"><circle cx="18" cy="18" r="15.5" fill="${c[1]}" stroke="${c[2]}" stroke-width="2.6" opacity=".9"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="${c[0]}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="${(p * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)"/><text x="18" y="16.5" text-anchor="middle" font-size="8.5" font-weight="900" fill="${c[0]}">${arabicDigits(cnt[k])}</text><text x="18" y="23" text-anchor="middle" font-size="3.4" font-weight="700" fill="${c[0]}">${esc(l)}</text></svg><div style="font-size:11px;color:${SUBTLE}">${s}</div></button>`; };
-  const top = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;justify-items:center">${L.map(([k, l, s]) => ring(k, l, s)).join("")}</div>`;
-  if (!cur) return dstWrap("ind", top, "");
+  const ring = (k, l) => { const c = DST_C[k], on = cur === k, p = cnt.all ? (k === "all" ? 100 : Math.round((cnt[k] / cnt.all) * 100)) : 0; return `<button type="button" data-action="dst-open" data-g="ind" data-k="${k}" aria-pressed="${on}" aria-label="${l}: ${cnt[k]}" style="font-family:inherit;cursor:pointer;background:none;border:0;padding:2px;min-height:0;text-align:center;color:inherit;display:flex;flex-direction:column;align-items:center"><svg width="86" height="86" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="${c[1]}" stroke="${on ? c[2] : "#f1e6ea"}" stroke-width="${on ? 3 : 2.4}"/>${p > 0 ? `<circle cx="18" cy="18" r="15" fill="none" stroke="${c[0]}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="${(p * 0.9425).toFixed(1)} 94.25" transform="rotate(-90 18 18)"/>` : ""}<text x="18" y="21.5" text-anchor="middle" font-size="10" font-weight="900" fill="${c[0]}">${cnt[k]}</text></svg><div style="font-size:11px;font-weight:700;color:${c[0]};margin-top:2px">${l}</div></button>`; };
+  const top = `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;justify-items:center">${L.map(([k, l]) => ring(k, l)).join("")}</div>`;
+  if (!cur) return dstWrap(top, "", "");
   const idx = items.map((_, i) => i).filter((i) => cur === "all" || kk(lastSt[i]) === cur);
-  const lab = (L.find((x) => x[0] === cur) || [])[1] || "";
-  const det = dstPanel({ all: "كل المؤشرات", ok: "المؤشرات المتحققة", part: "المؤشرات المتحققة جزئيًا", no: "المؤشرات غير المتحققة" }[cur], idx.map((i) => { const it = items[i], p = it.pts.slice().reverse().find((x) => x.actual != null) || it.pts[it.pts.length - 1] || {}, r = lastSt[i].ratio; return dstRow(it.name, `المستهدف ${p.target == null ? "—" : esc(String(p.target))} · المتحقق ${p.actual == null ? "—" : esc(String(p.actual))} · ${esc((it.unit || {}).name || "")}`, r == null || !isFinite(r) ? null : r * 100, kk(lastSt[i]) || "all"); }).join(""), idx.length);
-  return dstWrap("ind", top, det);
+  const det = dstPanel({ all: "كل المؤشرات", ok: "المؤشرات المتحققة", part: "المؤشرات المتحققة جزئيًا", no: "المؤشرات غير المتحققة" }[cur], idx.map((i) => { const it = items[i], p = it.pts.slice().reverse().find((x) => x.actual != null) || it.pts[it.pts.length - 1] || {}, r = lastSt[i].ratio; return dstRow(it.name, `المستهدف ${p.target == null ? "—" : esc(String(p.target))} · المتحقق ${p.actual == null ? "—" : esc(String(p.actual))} · ${esc((it.unit || {}).name || "")}`, r == null || !isFinite(r) ? null : r * 100, kk(lastSt[i]) || "all"); }).join(""), idx.length, cur);
+  return dstWrap(top, cur, det);
 }
 function dstAction(action, ds) {
   if (action === "dst-open") { const k = ds.g + ":" + ds.k; S.ui.dstOpen = S.ui.dstOpen === k ? "" : k; render(); return true; }
@@ -5792,7 +5801,7 @@ function dashIndCardsHtml(kind, units) {
     }).join("");
   }
   const indHd = ddHd("ind", indViewsAll().filter((x) => allowedV.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), view, "ind-view-pick", ["units", "trend", "path", "prio", "prio2"].indexOf(view) !== -1 ? "" : fbar);
-  return dashCard("مؤشرات الأداء", "", `<div data-dshape="1">${sum}${Object.keys(groups).length || ["units", "path", "prio", "prio2", "urank", "heat"].indexOf(view) !== -1 ? body : `<div class="hint">لا توجد مؤشرات بهذي الحالة.</div>`}</div>`, "", indHd);
+  return dashCard("مؤشرات الأداء", "", `<div data-dshape="1">${view === "status" ? "" : sum}${view === "status" || Object.keys(groups).length || ["units", "path", "prio", "prio2", "urank", "heat"].indexOf(view) !== -1 ? body : `<div class="hint">لا توجد مؤشرات بهذي الحالة.</div>`}</div>`, "", indHd);
 }
 function dashIndBoardHtml(kind, units) {
   try { const nc = dashIndCardsHtml(kind, units); if (nc) return nc; } catch (e) { console.warn("ind cards", e); }
@@ -6760,7 +6769,7 @@ function dashGoalsBoardHtml(kind, series) {
   } else {
     body = `<div style="display:flex;flex-direction:column;gap:12px;">${rows.map((r) => `<div><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:pointer;margin-bottom:4px;" ${tog(r)}><span style="font-size:12.5px;font-weight:700;">${esc(r.name)}${r.shared ? ` <span class="hint" style="margin:0;">(مشترك · ${r.units.length})</span>` : ""}</span><span style="white-space:nowrap;">${badgeHtml(GOAL_GROUP_LABEL[r.group], GB_COLOR[r.group], "#f6f2f3")} <span style="font-size:11.5px;color:${SUBTLE};">${r.avg != null ? r.avg + "٪" : "—"} / ${r.target != null ? r.target + "٪" : "—"}</span></span></div>${gbBarHtml(r)}${open[r.name] ? gbUnitsDetailHtml(r) : ""}</div>`).join("")}</div><div class="hint" style="margin-top:8px;">الخط الأسود = المستهدف · اضغطي على الهدف لتفاصيل الوحدات وأدلتها.</div>`;
   }
-  { const __gb = dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${gtSel}${cmpSel}${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cb.controls}${kpisHtml}<div class="gb-board" style="position:relative;">${gs.cmp === "none" || (cb.grouped && gs.view === "chart" && gs.dir !== "bar") ? body : ""}${cb.html}</div>`, "", gbHd);
+  { const __gb = dashCard("الأهداف والمستهدفات", "كل الأهداف: المتحقق وغير المتحقق، مع نتيجة كل وحدة بصورة مستقلة · اختاري «الفصل» لمقارنة نفس الفصل عبر السنوات", `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">${viewChips}<span style="flex:1"></span>${gtSel}${cmpSel}${statusChips}${kind === "admin" ? unitSel : ""}${gs.cmp === "none" ? termSel + colSel : ""}</div>${cb.controls}${gs.view === "status" ? "" : kpisHtml}<div class="gb-board" style="position:relative;">${gs.cmp === "none" || (cb.grouped && gs.view === "chart" && gs.dir !== "bar") ? body : ""}${cb.html}</div>`, "", gbHd);
     let __yc = ""; try { __yc = yearCompareCardHtml(series.units || []); } catch (e) {}
     return __gb; }
 }
