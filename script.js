@@ -1194,12 +1194,12 @@ function rowToSectionDef(r) { return { id: r.id, label: r.label, order: Number(r
 // وقيمة fields نفسها JSON خام (jsonb) بدون أي تحويل شكل — هي نفس بنية SECTION_FIELD_SCHEMAS[id].fields.
 function fieldSchemaToRow(sectionId, fields) { return { section_id: sectionId, fields: fields || [], updated_at: Date.now() }; }
 function rowToFieldSchemaEntry(r) { return { sectionId: r.section_id, fields: Array.isArray(r.fields) ? r.fields : [] }; }
-function reportToRow(unitId, r) { return { id: r.id, unit_id: unitId, label: r.label || "", status: r.status || "draft", report_type: r.reportType || "general", created_at: r.createdAt || Date.now(), updated_at: r.updatedAt || Date.now(), shared: r.shared || {}, sections: r.sections || {}, last_section_id: r.lastSectionId || "", internal_sent_at: r.internalSentAt || null, internal_sent_by: r.internalSentBy || null, internal_review_notes: r.internalReviewNotes || null, internal_returned_at: r.internalReturnedAt || null,
+function reportToRow(unitId, r) { return { id: r.id, unit_id: unitId, label: r.label || "", status: r.status || "draft", report_type: r.reportType || "general", created_at: r.createdAt || Date.now(), updated_at: r.updatedAt || Date.now(), shared: r.archive ? { ...(r.shared || {}), __archive: r.archive } : (r.shared || {}), sections: r.sections || {}, last_section_id: r.lastSectionId || "", internal_sent_at: r.internalSentAt || null, internal_sent_by: r.internalSentBy || null, internal_review_notes: r.internalReviewNotes || null, internal_returned_at: r.internalReturnedAt || null,
   // مسار الاعتماد: المرحلة الحالية ("ap:<pathId>:<stageId>") + سجل الإرسال والإعادة
   custom_stage_id: r.customStageId || null,
   custom_log: r.customLog || [],
 }; }
-function rowToReport(r) { return ({ id: r.id, label: r.label || "", status: r.status || "draft", reportType: r.report_type || "general", createdAt: Number(r.created_at) || 0, updatedAt: Number(r.updated_at) || 0, shared: r.shared || {}, sections: r.sections || {}, lastSectionId: r.last_section_id || "", internalSentAt: r.internal_sent_at ? Number(r.internal_sent_at) : null, internalSentBy: r.internal_sent_by || null, internalReviewNotes: r.internal_review_notes || null, internalReturnedAt: r.internal_returned_at ? Number(r.internal_returned_at) : null,
+function rowToReport(r) { return ({ id: r.id, label: r.label || "", status: r.status || "draft", reportType: r.report_type || "general", createdAt: Number(r.created_at) || 0, updatedAt: Number(r.updated_at) || 0, shared: r.shared || {}, ...((r.shared && r.shared.__archive) ? { archive: r.shared.__archive } : {}), sections: r.sections || {}, lastSectionId: r.last_section_id || "", internalSentAt: r.internal_sent_at ? Number(r.internal_sent_at) : null, internalSentBy: r.internal_sent_by || null, internalReviewNotes: r.internal_review_notes || null, internalReturnedAt: r.internal_returned_at ? Number(r.internal_returned_at) : null,
   customStageId: r.custom_stage_id || null,
   customLog: Array.isArray(r.custom_log) ? r.custom_log : [],
 }); }
@@ -2538,8 +2538,8 @@ const SIDEBAR_PAGES = [
   // صفحة مستقلة قائمة بذاتها (نفس نمط "office-curation" للمكتب) — بدل ما تكون
   // قسمًا مدمجًا داخل صفحة أخرى، حسب طلب نجود الصريح.
   { id: "department-curation", label: "اعتماد أبرز النتائج والتوصيات", group: "الرئيسية", icon: "target" },
-  { id: "items-inbox", label: "الواردات", group: "الرئيسية", icon: "document" },
-  { id: "exec-decisions", label: "ما يحتاج قرار", group: "standalone", icon: "document" },
+  { id: "items-inbox", label: "ما يحتاج قرار", tip: "البنود المرفوعة لمستواها، وترد عليها", group: "الرئيسية", icon: "document" },
+  { id: "exec-decisions", label: "قرارات الإدارة", tip: "إدارة التعليم النسائي ترد فيها، وغيرها يتابعها", group: "standalone", icon: "document" },
   { id: "reports-content", label: "محتوى التقارير", group: "standalone", icon: "layers" },
   // رابط ثابت لمديرة النظام فقط: بوّابة دخول لصفحات "unit-home" (نفس أفكار
   // "قسمي")، يختار أول وحدة/مركز نشط تلقائيًا ثم يحوّل فعليًا لعرض "تقارير"
@@ -2636,6 +2636,10 @@ function actionAllowed(actionId) {
   // «تقرير جديد» يرث صلاحية «إنشاء تقرير» القديمة
   return S.allowedActions.includes(actionId === "create-new-report" ? "open-or-create-report" : actionId);
 }
+// b547: اسم الصفحة في الشريط الجانبي حسب الحساب
+function execDecTitle() { return (S.isExecutive || (typeof upIsExecDir === "function" && upIsExecDir())) ? "ما يحتاج قرار" : "متابعة قرارات الإدارة"; }
+function navPageSub(p) { if (!p) return ""; if (p.id === "items-inbox") return "البنود المرفوعة لي"; if (p.id === "exec-decisions") return execDecTitle() === "ما يحتاج قرار" ? "ردّي على البنود" : "للاطلاع"; return ""; }
+function navPageLabel(p) { return p && p.id === "exec-decisions" ? execDecTitle() : (p && p.label) || ""; }
 function sidebarNavIcon(key, size, color) {
   const map = { home: iconHome, document: iconDocument, building: iconBuilding, gauge: iconGauge, target: iconTarget, pencil: iconPencil, layers: iconLayers, printer: iconPrinter, plus: iconPlus, bell: iconBell, key: iconKey };
   const fn = map[key] || iconDocument;
@@ -2793,7 +2797,7 @@ function renderMainSidebar(mobile) {
             const disabled = (p.scope === "unit" && !S.currentUnitId) || (p.scope === "unitreport" && !(S.currentUnitId && S.currentReportId));
             const active = sidebarPageActive(p);
             const iconColor = disabled ? "#cfc3c8" : active ? ROSE : INK;
-            return `<button class="nav-item ${active ? "active" : ""}" ${disabled ? "disabled" : ""} data-action="${isCreateEntry ? "open-or-create-report" : "nav-to"}" ${isCreateEntry ? "" : `data-view="${p.id}"`}>${sidebarNavIcon(p.icon, 15, iconColor)}<span>${esc(p.label)}</span>${p.id === "unit-notifications" && notifCount > 0 ? `<span style="margin-inline-start:auto;background:#d65b57;color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;">${notifCount > 9 ? "9+" : notifCount}</span>` : ""}</button>`;
+            return `<button class="nav-item ${active ? "active" : ""}" ${disabled ? "disabled" : ""} data-action="${isCreateEntry ? "open-or-create-report" : "nav-to"}" ${isCreateEntry ? "" : `data-view="${p.id}"`}>${sidebarNavIcon(p.icon, 15, iconColor)}<span>${esc(navPageLabel(p))}${navPageSub(p) ? `<small class="nav-sub">${esc(navPageSub(p))}</small>` : ""}</span>${p.id === "unit-notifications" && notifCount > 0 ? `<span style="margin-inline-start:auto;background:#d65b57;color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;">${notifCount > 9 ? "9+" : notifCount}</span>` : ""}</button>`;
           }).join("")}
         </div>` : ""}
       </div>`;
@@ -5020,6 +5024,7 @@ const DASH_STD_BLOCKS = [
   { key: "highlights", label: "أبرز ما يُعرض" },
   { key: "programs", label: "جدول الأعمال والبرامج" },
   { key: "statsCmp", label: "الإحصاءات والمقارنات (جداول ورسوم)" },
+  { key: "cuStats", label: "إحصائية الإنجاز — وحدات العدّ (جداول ورسوم)" },
   { key: "routed", label: "المرفوع إليّ (صعوبات وتوصيات وغيرها)", not: ["unit"] },
   { key: "sharedInd", label: "المؤشرات المشتركة بين وحدات" },
   { key: "exKpis", label: "بطاقات الأرقام مع خط التطور" },
@@ -5064,6 +5069,7 @@ const DASH_EX_BLOCKS = [
   { key: "exCompletion", label: "نسبة إنجاز التقارير إجمالًا" },
   { key: "programs", label: "جدول الأعمال والبرامج" },
   { key: "statsCmp", label: "الإحصاءات والمقارنات (جداول ورسوم)" },
+  { key: "cuStats", label: "إحصائية الإنجاز — وحدات العدّ (جداول ورسوم)" },
   { key: "achieve", label: "إحصائية الإنجاز" },
   { key: "yearCompare", label: "مقارنة آخر 3 سنوات (المستهدف والمتحقق)" },
   { key: "exDeptPerf", label: "ملخص أداء الأقسام" },
@@ -5372,7 +5378,7 @@ function renderItemsInbox() {
 function renderItemsInbox0() {
   const sc = inboxScope();
   const right = pillBtn("خروج", { variant: "danger", icon: iconLogout(15, DANGER), action: "logout" });
-  if (!sc || !ROUTE_KIND_LEVEL[sc.kind]) return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "الواردات", subtitle: "", right })}<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">هذه الصفحة لحسابات القسم ومساعدة مدير إدارة التعليم النسائي وإدارة التعليم النسائي.</div></div></div>`;
+  if (!sc || !ROUTE_KIND_LEVEL[sc.kind]) return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "ما يحتاج قرار", subtitle: "", right })}<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">هذه الصفحة لحسابات القسم ومساعدة مدير إدارة التعليم النسائي وإدارة التعليم النسائي.</div></div></div>`;
   const lv = ROUTE_KIND_LEVEL[sc.kind], rows = inboxItems(sc.kind, sc.units);
   const card = (x) => {
     const id = [x.u.id, x.r.id, x.sid, x.it.id].join("|"), hist = (x.it.routeHist || []).map((h) => `<div style="font-size:11.5px;color:${SUBTLE};">↳ ${esc(routeLvLabel(h.lvl) || h.lvl)}: لم تتم — ${esc(h.note || "")}</div>`).join("");
@@ -5383,7 +5389,7 @@ function renderItemsInbox0() {
       <textarea id="rn-${esc(id)}" rows="2" placeholder="${x.sid === "challenges" ? "الحل الذي تم (إلزامي عند «تم حلها») أو سبب عدم الحل (إلزامي عند «لم تتم»)" : "ملاحظة (إلزامية عند «لم تتم»)"}" style="width:100%;margin-top:8px;border:1px solid #e6dde0;border-radius:10px;padding:8px;font:inherit;font-size:12.5px;"></textarea>
       <div style="display:flex;gap:8px;margin-top:8px;"><button type="button" class="ct-more" data-action="route-decide" data-id="${esc(id)}" data-dec="done" style="background:#6b2139;color:#fff;">${esc(ROUTE_DONE_LABEL[x.sid] || "تمت المعالجة")}</button><button type="button" class="ct-more" data-action="route-decide" data-id="${esc(id)}" data-dec="esc">${lv === "exec" ? "لم تتم — تبقى قائمة" : "لم تتم — تصعيد إلى " + esc(routeNextLabel(x.sid, x.it, lv))}</button></div></div>`;
   };
-  return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "الواردات", subtitle: (routeLvLabel(lv) || ((S.levelScope && olFind(S.levelScope.levelId)) || {}).name || "") + " — " + rows.length + " بند بانتظار قرارك", right })}${rows.length ? rows.map(card).join("") : `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد بنود واردة بانتظارك.</div>`}</div></div>`;
+  return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "ما يحتاج قرار", subtitle: (routeLvLabel(lv) || ((S.levelScope && olFind(S.levelScope.levelId)) || {}).name || "") + " — " + rows.length + " بند بانتظار قرارك", right })}${rows.length ? rows.map(card).join("") : `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد بنود واردة بانتظارك.</div>`}</div></div>`;
 }
 function routeDecide(id, dec, note) {
   const [uid_, rid, sid, iid] = String(id).split("|"); const sc = SECTION_FIELD_SCHEMAS[sid], owner = DASH_FLD_OWNER[sid] || sid;
@@ -7126,6 +7132,7 @@ function renderDashboardBody0(activeUnits, opts) {
     </div>`)}
     ${dashB(dkind, "yearCompare", yearCompareCardHtml(activeUnits))}
     ${dashB(dkind, "statsCmp", statsCmpCardHtml(activeUnits, dkind))}
+    ${dashB(dkind, "cuStats", pcDashCardHtml(activeUnits, dkind))}
 
     ${dashRecentGrid(dkind, `
       <div class="card">
@@ -7309,7 +7316,7 @@ function renderUnitDashboard0() {
     ${unit ? exExtraHtml("unit", [unit]) : ""}
     ${unit ? dashPeriodBlocksHtml("unit", series) : ""}
     ${unit ? dashFieldBlocksHtml("unit", [unit]) : ""}
-    ${unit ? dashB("unit", "yearCompare", yearCompareCardHtml([unit])) + dashB("unit", "programs", programsCardHtml([unit], "unit")) + dashB("unit", "statsCmp", statsCmpCardHtml([unit], "unit")) : ""}
+    ${unit ? dashB("unit", "yearCompare", yearCompareCardHtml([unit])) + dashB("unit", "programs", programsCardHtml([unit], "unit")) + dashB("unit", "statsCmp", statsCmpCardHtml([unit], "unit")) + dashB("unit", "cuStats", pcDashCardHtml([unit], "unit")) : ""}
   </div></div>`;
 }
 
@@ -9059,6 +9066,7 @@ function arcRsRows(pack) {
   const ord = { missing: 0, older: 1, newer: 2, same: 3, nounit: 4 };
   return rows.sort((x, y) => ord[x.st] - ord[y.st] || String(x.unitName).localeCompare(String(y.unitName), "ar"));
 }
+function arcAtStr(t) { try { return new Date(t).toLocaleString("ar-SA-u-ca-islamic-umalqura", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } }
 function arcRsDate(t) { try { return t ? new Date(t).toLocaleString("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short" }) : "—"; } catch (e) { return "—"; } }
 function arcRestoreHtml() {
   const s = S.ui.arcRs || {};
@@ -9339,7 +9347,7 @@ const DASH_GROUPS = [
   ["البانر والفلاتر", ["banner", "periodFilter"]],
   ["الأرقام والبطاقات", ["stats", "exKpis", "opsCounts", "opsKpis", "achieve", "yearCompare", "recent"]],
   ["الرسوم والخرائط", ["bars", "trend", "exHeat", "exHeatGoal", "unitsCmp", "opsDeptCompliance"]],
-  ["الجداول والإدارة", ["indBoard", "programs", "statsCmp", "sharedInd", "opsSections", "opsAggReports", "opsRecent", "opsRoles"]],
+  ["الجداول والإدارة", ["indBoard", "programs", "statsCmp", "cuStats", "sharedInd", "opsSections", "opsAggReports", "opsRecent", "opsRoles"]],
   ["التحليل والمتابعة", ["*"]],
 ];
 function dashGroupOf(key) {
@@ -9486,7 +9494,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashRoleBoardAddHtml(kid)}${dashRuleEditorHtml(kid)}${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج.</div>` : ""}${dashViewsMergedHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body ? "" : ""}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashRoleBoardAddHtml(kid)}${dashRuleEditorHtml(kid)}${pcChartsPickerHtml("dash")}${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج.</div>` : ""}${dashViewsMergedHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body ? "" : ""}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
@@ -10137,7 +10145,7 @@ function aggReportData(s, opt) {
     nextTasks: nextTasks.slice(0, lim * 2),
     goalsHtml: () => aggGoalsChapterBody(secStrict ? flat.filter((x) => upPicked(curationKey("goals", x.report.id, "all"))) : flat), hasGoals: () => aggGoalsRows(secStrict ? flat.filter((x) => upPicked(curationKey("goals", x.report.id, "all"))) : flat).length > 0,
     yearCompareHtml: () => cmpChapterBody(finalUnits),
-    statsAllHtml: () => statsCmpCardHtml(finalUnits, "admin", true) || emptyHint("لا توجد إحصاءات أو مقارنات مُدخلة بعد."),
+    statsAllHtml: () => { const m = {}; flat.forEach((x) => { m[x.unit.id] = x.report; }); STATS_REPS = m; try { return statsCmpCardHtml(finalUnits.filter((u) => m[u.id]), "admin", true) || emptyHint("لا توجد إحصاءات أو مقارنات في التقارير المعتمدة."); } finally { STATS_REPS = null; } }, /* b551: من التقارير المعتمدة بنفس السنة والفترة والوحدات */
     programsHtml: () => programsReportChapterBody(finalUnits, year, !pv),
     /* b312: الأعمال والبرامج المختارة كاملة بما يتبعها (مؤشرات، أدوات قياس، تحليل، شواهد) */
     selectedProgramsHtml: () => {
@@ -11242,7 +11250,7 @@ function rmTplHtml() {
     rmAcc("tpl-color", "الألوان", "اللون الرئيسي، الحالات، الرسوم", G(colors), false) +
     rmAcc("tpl-table", "الجداول", "رأس الجدول، الحدود، المحاذاة", G(tables), false) +
     rmAcc("tpl-page", "الصفحة", "الحجم والاتجاه والترقيم والفصول في كل صفحة", G(page) + rmGenHtml(st, "pages"), false) +
-    rmAcc("tpl-shapes", "الأقسام والأشكال والتحليل", "شكل كل قسم والشواهد، وعرض التحليل، وإعدادات الرسوم", rmGenHtml(st, "charts") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]])) + rmFieldHtml("شكل «المقارنة بالفترة السابقة»", rmPills("cmpShape", st.draft.cmpShape || "", CMP_SHAPES), "«خط لعدة فترات» يطلع للبند اللي له ٣ فترات أو أكثر، والباقي أعمدة.") + rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) + `<div class="rm-hint" style="margin:10px 0 6px">شكل كل قسم — ومنها الشواهد والمرفقات (واحد لكل التقارير):</div>` + rmPanelHtml0({ ...st, sel: "unit", draft: st.sel === "unit" ? st.draft : rptSettings("unit"), tab: "chapters", part: "shapes" }), false) +
+    rmAcc("tpl-shapes", "الأقسام والأشكال والتحليل", "شكل كل قسم والشواهد، وعرض التحليل، وإعدادات الرسوم", pcChartsPickerHtml("rep") + rmGenHtml(st, "charts") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]])) + rmFieldHtml("شكل «المقارنة بالفترة السابقة»", rmPills("cmpShape", st.draft.cmpShape || "", CMP_SHAPES), "«خط لعدة فترات» يطلع للبند اللي له ٣ فترات أو أكثر، والباقي أعمدة.") + rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) + `<div class="rm-hint" style="margin:10px 0 6px">شكل كل قسم — ومنها الشواهد والمرفقات (واحد لكل التقارير):</div>` + rmPanelHtml0({ ...st, sel: "unit", draft: st.sel === "unit" ? st.draft : rptSettings("unit"), tab: "chapters", part: "shapes" }), false) +
     `</div>${preview}</div>`;
 }
 function rmPanelHtml(st) {
@@ -12457,12 +12465,12 @@ function renderOfficeArchive() {
     const n = x.steps.length, pc = Math.round((x.done / n) * 100), full = x.done === n;
     return `<div class="arx-card${full ? " done" : ""}" data-search="${x.search}">
       <div class="arx-t"><div><b>${esc(x.title)}</b><div class="arx-u">${esc(x.unit.name)}${x.per ? " · " + esc(x.per) : ""}</div></div><div class="arx-ring" style="background:conic-gradient(${full ? "#1f8a5b" : "#6b2337"} 0 ${pc}%,#f3eef0 0);${full ? "color:#1f8a5b;" : ""}"><span>${x.done}/${n}</span></div></div>
-      <div class="arx-u" style="margin-top:6px;">${ico("cal", 13)} اعتُمد ${esc(x.dateStr)}</div>
+      <div class="arx-u" style="margin-top:6px;">${ico("cal", 13)} اعتُمد ${esc(x.dateStr)}</div>${x.dr && x.dr.ok && x.report.archive && x.report.archive.at ? `<div class="arx-u" style="margin-top:3px;color:#1f8a5b;">${ico("cloud", 13)} تأرشف في Drive ${esc(arcAtStr(x.report.archive.at))}</div>` : ""}
       <div class="arx-steps">${x.steps.map((st) => `<div class="arx-stp${st[1] ? " on" : ""}"><span class="arx-d">${ico("check")}</span>${esc(st[0])}<span class="arx-x">${st[3] ? "جارٍ…" : st[1] ? (st[0] === "الاعتماد" ? esc(x.meta.label) : "مرفوع") : "لم يُرفع"}${st[1] && st[2] && st[0] !== "الاعتماد" ? ` <a href="${esc(st[2])}" target="_blank" rel="noopener" class="arc-lnk">فتح ↗</a>` : ""}</span></div>`).join("")}</div>
       <div class="arx-f">${x.acts(true)}</div></div>`;
   };
   const rowHtml = (x) => `<div class="arx-row" data-search="${x.search}"><div class="arx-doc">${ico("file", 22)}</div>
-      <div class="arx-m"><b>${esc(x.title)}</b><div class="arx-l"><span>${ico("unit", 13)} ${esc(x.unit.name)}</span>${x.per ? `<span>${esc(x.per)}</span>` : ""}<span>${ico("cal", 13)} ${esc(x.dateStr)}</span></div></div>
+      <div class="arx-m"><b>${esc(x.title)}</b><div class="arx-l"><span>${ico("unit", 13)} ${esc(x.unit.name)}</span>${x.per ? `<span>${esc(x.per)}</span>` : ""}<span>${ico("cal", 13)} ${esc(x.dateStr)}</span>${x.dr && x.dr.ok && x.report.archive && x.report.archive.at ? `<span style="color:#1f8a5b;">${ico("cloud", 13)} تأرشف ${esc(arcAtStr(x.report.archive.at))}</span>` : ""}</div></div>
       <div class="arx-st"><span class="arx-b ap" style="background:${x.meta.bg};color:${x.meta.color};">${ico("check", 13)}${esc(x.meta.label)}</span>${x.steps.slice(1).map((st) => x.stB(st[0], st[1] ? true : (x.dr && x.dr.ok === false ? false : null), st[2], st[3])).join("")}</div>
       <div class="arx-acts">${x.acts(false)}</div></div>`;
   const infos = items.map(rowInfo);
@@ -12816,11 +12824,13 @@ function svgYearGroupedBars(summary) {
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:100%;height:auto;">${grid}${bars}</svg>${legend}`;
 }
 
+let STATS_REPS = null; /* b551: unitId → التقرير المسموح (التقرير الإداري النهائي) */
+function statsRepOf(uid) { if (STATS_REPS) return STATS_REPS[uid] || null; return latestReportForUnit(uid); }
 function statsCmpCardHtml(units, kind, bare) {
   try { sdEnsureCss(); } catch (e) {}
   const list = (units || []).slice(0, 20); let out = "", n = 0, nT = 0, nC = 0, pMax = 0; const ent = [];
   list.forEach((u) => {
-    let r = null; try { r = latestReportForUnit(u.id); } catch (e) {}
+    let r = null; try { r = statsRepOf(u.id); } catch (e) {}
     if (!r || !r.sections) return;
     let h = "";
     try { const d = (r.sections.stats || {}).data; if (d) h += statsReportHtml(d, { dash: true }); } catch (e) {}
@@ -12850,7 +12860,7 @@ function statsCmpCardHtml(units, kind, bare) {
   const openE = entF.find((e) => e.k === scI);
   const bodyH = chipsH + (openE ? `<div style="margin-top:4px">${openE.h}</div>` : (entF.length ? `<div class="hint">اضغطي على اسم الجدول أو المقارنة لعرض تفاصيله.</div>` : ""));
   const scSel = "", scHd = ddHd("sc", scAllow, scv, "sc-view-pick", unitSelH);
-  const miss = list.filter((u) => { let r = null; try { r = latestReportForUnit(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
+  const miss = list.filter((u) => { let r = null; try { r = statsRepOf(u.id); } catch (e) {} if (!r || !r.sections) return true; let h = ""; try { const dd = (r.sections.stats || {}).data; if (dd) h += statsReportHtml(dd); } catch (e) {} try { h += cmpSeriesHtml((((r.sections.analysis || {}).data || {}).comparisons || []).map((it) => ({ ...it, series: cmpSeriesOf(u, r, it) }))); } catch (e) {} return !h; });
   return `<div class="card sc-v-${scv}" style="margin-bottom:14px"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:8px">الإحصاءات والمقارنات${scHd}</div>${scSel}${tiles}<div class="hint" style="margin:0 0 10px">تُسحب من آخر تقرير لكل وحدة (قسم «الإحصاءات والرسوم» وجداول المقارنات)، وتظهر الوحدة التي أُدخلت فيها بيانات فقط.</div>${bodyH}${cmH && scv !== "chart" ? `<div class="pbq-dst" style="margin:12px 0 6px;font-weight:800;color:${ROSE}">مقارنات بالتنفيذات السابقة</div>${cmH}` : ""}${miss.length ? `<div class="hint" style="margin-top:8px">لم تُدخل إحصاءات أو مقارنات بعد: ${miss.slice(0, 12).map((u) => esc(u.name || "")).join("، ")}${miss.length > 12 ? "…" : ""}</div>` : ""}</div>`;
 }
 function yearCompareCardHtml(units) {
@@ -12927,8 +12937,8 @@ function pcCountBlockHtml(item, d) {
   const open = S.ui && S.ui.pcOpen === item.id;
   const sum = cur.length ? cur.map((x) => esc(x.unit)).join("، ") : "اختاري وحدة أو أكثر";
   const menu = open ? `<div class="pc-menu">${all.map((u) => { const on = cur.some((x) => x.unit === u); return `<button type="button" class="pc-opt${on ? " on" : ""}" data-action="pc-toggle" data-id="${esc(item.id)}" data-unit="${esc(u)}"><span class="bx">${on ? "✓" : ""}</span>${esc(u)}</button>`; }).join("")}<div class="pc-add"><input class="input" id="pc-new-${esc(item.id)}" placeholder="وحدة أخرى، مثال: مدرسة" /><button type="button" class="pill-btn pill-ghost" data-action="pc-add-custom" data-id="${esc(item.id)}">＋ إضافة</button></div><button type="button" class="pill-btn pc-done" data-action="pc-menu" data-id="${esc(item.id)}">تم</button></div>` : "";
-  const rows = cur.map((x) => `<div class="pc-row"><div class="pc-u">${esc(x.unit)}</div>${inpSub("programs", item.id, "counts", x.id, "target", x.target, "0", "number")}${inpSub("programs", item.id, "counts", x.id, "done", x.done, "0", "number")}<div class="pc-pct">${(() => { const r = progPct(x.done, x.target); return r == null ? "—" : r + "٪"; })()}</div><div><button type="button" class="pc-bx${progBenOn(x) ? " on" : ""}" data-action="pc-ben" data-id="${esc(item.id)}" data-cid="${esc(x.id)}" aria-pressed="${progBenOn(x)}" title="تُحسب ضمن عدد المستفيدات">${progBenOn(x) ? "✓" : ""}</button></div></div>${pcIndHtml(item, x)}${pcNamesHtml(item, x)}`).join("");
-  const table = cur.length ? `<div class="pc-table"><div class="pc-row pc-head"><div>ماذا نعدّ؟</div><div>العدد المستهدف</div><div>العدد المنجز الفعلي</div><div>نسبة الإنجاز</div><div>ضمن المستفيدات</div></div>${rows}</div>` : "";
+  const rows = cur.map((x) => `<div class="pc-row"><div class="pc-u">${esc(x.unit)}</div>${inpSub("programs", item.id, "counts", x.id, "target", x.target, "0", "number")}${inpSub("programs", item.id, "counts", x.id, "done", x.done, "0", "number")}<div class="pc-pct">${(() => { const r = progPct(x.done, x.target); return r == null ? "—" : r + "٪"; })()}</div></div>${pcIndHtml(item, x)}${pcNamesHtml(item, x)}${pcResHtml(item, x)}`).join("");
+  const table = cur.length ? `<div class="pc-table"><div class="pc-row pc-head"><div>ماذا نعدّ؟</div><div>العدد المستهدف</div><div>العدد المنجز الفعلي</div><div>نسبة الإنجاز</div></div>${rows}</div>` : "";
   return `<div class="field"><label class="field-label">ماذا نعدّ؟ (يمكن اختيار أكثر من وحدة)</label><button type="button" class="pc-dd input" data-action="pc-menu" data-id="${esc(item.id)}"><span>${sum}</span><span>${open ? "▴" : "▾"}</span></button>${menu}</div>${table}`;
 }
 /* ===== إحصائية الإنجاز: جدول في آخر «الأعمال والبرامج» + قائمة الأسماء + المؤشر المرتبط ===== */
@@ -12957,15 +12967,15 @@ function pcNameSet(el) {
   if (typeof autoSaveSchedule === "function") autoSaveSchedule(); render();
 }
 function pcNamesHtml(item, x) {
-  const key = item.id + "|" + x.id, open = S.ui && S.ui.pcNamesOpen === key, names = x.names || [];
-  const sum = names.length ? `${names.length} بالأسماء` : "إضافة بالأسماء (اختياري)";
-  let h = `<div class="pc-nm"><button type="button" class="pill-btn pill-ghost pc-nmb" data-action="pc-names" data-id="${esc(item.id)}" data-cid="${esc(x.id)}">${esc(x.unit)}: ${esc(sum)} ${open ? "▴" : "▾"}</button>`;
+  const key = item.id + "|" + x.id, names = x.names || [], tgm = (S.ui && S.ui.pcNamesTg) || {}, open = Object.prototype.hasOwnProperty.call(tgm, key) ? !!tgm[key] : !!(names.length || pcDefCols(x.unit).length);
+  const sum0 = names.length ? `${names.length} بالأسماء` : "إضافة بالأسماء (اختياري)";
+  let h = `<div class="pc-nm"><button type="button" class="pill-btn pill-ghost pc-nmb" data-action="pc-names" data-id="${esc(item.id)}" data-cid="${esc(x.id)}">إحصائية «${esc(x.unit)}»${names.length ? " (" + names.length + ")" : open ? "" : " (اختياري)"} ${open ? "▴" : "▾"}</button>`;
   if (open) {
-    const ds = `data-id="${esc(item.id)}" data-cid="${esc(x.id)}"`, mode = pcNmMode(x), sibs = pcSibs(item, x), cols = x.cols || [];
-    const ex = [...sibs.map((q) => ({ key: "u:" + q.id, name: String(q.unit).trim(), kind: "عدد" })), ...cols.map((c) => ({ key: "c:" + c.id, name: c.name, kind: c.kind || "عدد", id: c.id }))];
+    const ds = `data-id="${esc(item.id)}" data-cid="${esc(x.id)}"`, mode = pcNmMode(x), sibs = pcSibs(item, x), cols = pcEffCols(x);
+    const ex = [...sibs.map((q) => ({ key: "u:" + q.id, name: String(q.unit).trim(), kind: "عدد" })), ...cols.map((c) => ({ key: "c:" + c.id, name: c.name, kind: c.kind || "عدد", id: c.def ? "" : c.id }))];
     const tpl = "1.5fr " + (mode === "yn" ? "1.1fr " : "1fr 1fr ") + ex.map(() => "1fr ").join("") + "28px";
     const minw = (ex.length + (mode === "yn" ? 2 : 3)) * 112;
-    const cell = (n, e) => { const v = (n.v || {})[e.key], vv = v == null ? "" : v, at = `${ds} data-nid="${esc(n.id)}" data-f="v:${esc(e.key)}" onchange="pcNameSet(this)"`; return e.kind === "نعم/لا" ? `<select class="input" ${at}><option value=""></option><option value="نعم"${vv === "نعم" ? " selected" : ""}>نعم</option><option value="لا"${vv === "لا" ? " selected" : ""}>لا</option></select>` : `<input class="input" type="number" inputmode="decimal" value="${esc(String(vv))}" ${at}>`; };
+    const cell = (n, e) => { const v = (n.v || {})[e.key], vv = v == null ? "" : v, at = `${ds} data-nid="${esc(n.id)}" data-f="v:${esc(e.key)}" onchange="pcNameSet(this)"`; return e.kind === "نص" ? `<input class="input" type="text" value="${esc(String(vv))}" ${at}>` : e.kind === "نعم/لا" ? `<select class="input" ${at}><option value=""></option><option value="نعم"${vv === "نعم" ? " selected" : ""}>نعم</option><option value="لا"${vv === "لا" ? " selected" : ""}>لا</option></select>` : `<input class="input" type="number" inputmode="decimal" value="${esc(String(vv))}" ${at}>`; };
     const rows = names.map((n) => {
       const st = mode === "yn" ? `<button type="button" class="pc-tg ${pcNameD(n) >= 1 ? "y" : "n"}" data-action="pc-name-toggle" ${ds} data-nid="${esc(n.id)}">${pcNameD(n) >= 1 ? "✓ منجزة" : "✕ لم تُنجز"}</button>`
         : `<input class="input" type="number" inputmode="numeric" placeholder="المستهدف" value="${esc(String(n.t != null && n.t !== "" ? n.t : (n.ok != null ? 1 : "")))}" ${ds} data-nid="${esc(n.id)}" data-f="t" onchange="pcNameSet(this)"><input class="input" type="number" inputmode="numeric" placeholder="المنجز" value="${esc(String(n.d != null && n.d !== "" ? n.d : (n.ok ? 1 : (n.ok === false ? 0 : ""))))}" ${ds} data-nid="${esc(n.id)}" data-f="d" onchange="pcNameSet(this)">`;
@@ -12973,11 +12983,11 @@ function pcNamesHtml(item, x) {
     }).join("");
     const head = `<div class="pc-nrh" style="grid-template-columns:${tpl}"><div>${esc(x.unit)}</div>${mode === "yn" ? "<div>منجزة؟</div>" : "<div>المستهدف</div><div>المنجز</div>"}${ex.map((e) => `<div>${esc(e.name)}${e.id ? ` <button type="button" class="pc-cx" data-action="pc-col-del" ${ds} data-colid="${esc(e.id)}" title="حذف العمود">✕</button>` : ""}</div>`).join("")}<div></div></div>`;
     const colOpen = S.ui && S.ui.pcColOpen === x.id;
-    const colForm = colOpen ? `<div class="pc-colf"><div class="field"><label class="field-label">اسم العمود</label><input class="input" id="pc-cn-${esc(x.id)}" placeholder="مثال: نسبة الحضور، عدد الحافظات" /></div><div class="row-flex"><div class="field"><label class="field-label">نوعه</label><select class="input" id="pc-ck-${esc(x.id)}"><option>عدد</option><option>نسبة</option><option>نعم/لا</option></select></div><div class="field"><label class="field-label">الإجمالي في الأسفل</label><select class="input" id="pc-ct-${esc(x.id)}"><option>تلقائي</option><option>مجموع</option><option>متوسط</option><option>بلا إجمالي</option></select></div></div><button type="button" class="pill-btn" data-action="pc-col-add" ${ds}>إضافة العمود</button></div>` : "";
+    const colForm = colOpen ? `<div class="pc-colf"><div class="field"><label class="field-label">اسم العمود</label><input class="input" id="pc-cn-${esc(x.id)}" placeholder="مثال: نسبة الحضور، عدد الحافظات" /></div><div class="row-flex"><div class="field"><label class="field-label">نوعه</label><select class="input" id="pc-ck-${esc(x.id)}"><option>عدد</option><option>نص</option><option>نسبة</option><option>نعم/لا</option></select></div><div class="field"><label class="field-label">الإجمالي في الأسفل</label><select class="input" id="pc-ct-${esc(x.id)}"><option>تلقائي</option><option>مجموع</option><option>متوسط</option><option>بلا إجمالي</option></select></div></div><button type="button" class="pill-btn" data-action="pc-col-add" ${ds}>إضافة العمود</button></div>` : "";
     h += `<div class="pc-md"><span>طريقة تسجيل الإنجاز:</span><button type="button" class="pc-mb${mode === "yn" ? " on" : ""}" data-action="pc-mode" ${ds} data-v="yn">نعم / لا</button><button type="button" class="pc-mb${mode === "num" ? " on" : ""}" data-action="pc-mode" ${ds} data-v="num">أرقام</button></div>
       <div class="pc-nsc"><div style="min-width:${minw}px">${head}${rows}</div></div>
       <div class="pc-add"><input class="input" id="pc-nn-${esc(x.id)}" list="pc-dl-${esc(x.id)}" placeholder="اسم ${esc(x.unit)}، مثال: ${esc(x.unit)} ١" /><datalist id="pc-dl-${esc(x.id)}">${pcNameSuggestions(x.unit).map((q) => `<option value="${esc(q)}">`).join("")}</datalist><button type="button" class="pill-btn pill-ghost" data-action="pc-name-add" ${ds}>＋ إضافة</button></div>
-      <div style="margin:6px 0"><button type="button" class="pill-btn pill-ghost" data-action="pc-col-open" ${ds}>＋ إضافة عمود</button></div>${colForm}
+      <div style="margin:6px 0"><button type="button" class="pill-btn pill-ghost" data-action="pc-col-open" ${ds}>＋ إضافة عمود (نص أو عدد)</button></div>${colForm}
       <div class="hint">${mode === "yn" ? `كل ${esc(x.unit)} تُحسب ١، وتعلّمين «منجزة» أو «لم تُنجز».` : `اكتبي لكل ${esc(x.unit)} المستهدف والمنجز.`} الأعمدة الأخرى (مثل ${sibs.length ? esc(String(sibs[0].unit).trim()) : "الطالبات"}) تُكتب لكل ${esc(x.unit)} وتُجمع تلقائيًا في صفها. والمجموع يُحسب تلقائيًا.</div>`;
   }
   return h + `</div>`;
@@ -12991,7 +13001,7 @@ function pcStatsRows(progs, report) {
     let ind = null; try { const row = dashIndRows(report || {}).find((r) => indLinkedPrograms([p], r).length); if (row) ind = { name: String(row.name).trim(), p: dashIndPct(row) }; } catch (e) {}
     cs.forEach((c, i) => {
       const t = numOrNull(c.target), dn = numOrNull(c.done); if (t == null && dn == null) return;
-      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), cid: c.id, names: c.names || [], cols: c.cols || [], sibs: cs.filter((o) => o !== c && o.id).map((o) => ({ id: o.id, unit: String(o.unit).trim() })), mode: (c.names && c.names.length) ? pcNmMode(c) : "num", topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").replace("__new__", "").trim(), kind: String(c.kind || "").trim(), group: String(c.group || p.targetGroup || "").trim(), ind, first: i === 0 });
+      rows.push({ work: nm, unit: c.unit, t, d: dn, pct: progPct(dn, t), cid: c.id, names: c.names || [], cols: pcEffCols(c), resOn: !!c.resOn, resCols: pcResCols(c), sibs: cs.filter((o) => o !== c && o.id).map((o) => ({ id: o.id, unit: String(o.unit).trim() })), mode: (c.names && c.names.length) ? pcNmMode(c) : "num", topic: String(c.topic || "").trim(), indName: String(c.ind || c.topic || "").replace("__new__", "").trim(), kind: String(c.kind || "").trim(), group: String(c.group || p.targetGroup || "").trim(), ind, first: i === 0 });
     });
   });
   return rows;
@@ -13048,6 +13058,210 @@ function pcNamesRowsHtml(r, head, st) {
   }
   return `<div class="prs-avoid-break">${head}${tbl}${chart}</div>`;
 }
+/* ===== b551: «إحصائية الإنجاز» — ثلاث جداول (ماذا نعدّ، الإحصائية، النتائج) وتسعة أشكال ===== */
+const PC_COLS_SEED = { "مركز": [{ id: "pcd_m1", name: "حلقة", kind: "عدد" }, { id: "pcd_m2", name: "معلمة", kind: "عدد" }, { id: "pcd_m3", name: "عدد الدارسات الكلي", kind: "عدد" }, { id: "pcd_m4", name: "الأمهات", kind: "عدد" }, { id: "pcd_m5", name: "المتعلمات", kind: "عدد" }, { id: "pcd_m6", name: "الناشئة", kind: "عدد" }] };
+const PC_RES_SEED = [{ id: "r_n", name: "عدد الدارسات" }, { id: "r_ex", name: "ممتاز" }, { id: "r_vg", name: "جيد جدًا" }, { id: "r_g", name: "جيد" }, { id: "r_ac", name: "مقبول" }, { id: "r_w", name: "ضعيف" }, { id: "r_at", name: "حضور" }, { id: "r_dr", name: "منقطعة" }];
+const PC_CH = { tgt: [["a", "أ أعمدة متجاورة"], ["b", "ب دوائر نسبة"], ["c", "ج بطاقات أرقام"]], stat: [["d", "د أعمدة مكدّسة لكل صف"], ["e", "هـ دائرة الفئات"], ["f", "و أشرطة أفقية"]], res: [["g", "ز أعمدة التقديرات"], ["h", "ح شريط لكل صف"], ["i", "ط بطاقات الأرقام"]] };
+const PC_CH_DEF = { tgt: ["a"], stat: ["d"], res: ["g"] };
+const PC_PAL8 = ["#6b2337", "#a3405e", "#c9a45c", "#d3bdc3", "#8a7279", "#4a1626", "#e3b6c5", "#b98b5a"];
+function pcTheme() { return ((S.siteSettings || {}).theme) || {}; }
+function pcColsAll() { const v = pcTheme().pcCols; return v && typeof v === "object" ? v : PC_COLS_SEED; }
+function pcResAll() { const v = pcTheme().pcRes; return Array.isArray(v) ? v : PC_RES_SEED; }
+function pcDefCols(unit) { const l = pcColsAll()[String(unit || "").trim()]; return (Array.isArray(l) ? l : []).filter((c) => c && !c.hidden && String(c.name || "").trim()).map((c) => ({ id: c.id, name: c.name, kind: c.kind || "عدد", total: c.kind === "نسبة" ? "متوسط" : "مجموع", def: true })); }
+function pcEffCols(c) { return [...pcDefCols(c && c.unit), ...(((c && c.cols) || []).filter(Boolean))]; }
+function pcResCols(c) { return [...pcResAll().filter((x) => x && !x.hidden && String(x.name || "").trim()).map((x) => ({ id: x.id, name: x.name, def: true })), ...(((c && c.resCols) || []).filter(Boolean))]; }
+function pcChSel(scope, g) { const all = pcTheme()[scope === "dash" ? "pcChartsDash" : "pcCharts"]; const v = all && Array.isArray(all[g]) ? all[g] : PC_CH_DEF[g]; return v; }
+function pcN(v) { const n = typeof stNum === "function" ? stNum(v) : Number(v); return n == null || isNaN(n) ? null : n; }
+function pcF(v) { return v == null ? "—" : indFmtV(Math.round(v * 10) / 10); }
+function pcLeg(names) { return `<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;font-size:11px;margin:6px 0 2px">${names.map((n, j) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PC_PAL8[j % 8]};margin-inline-end:4px"></i>${esc(n)}</span>`).join("")}</div>`; }
+function pcBox(title, body) { return body ? `<div class="prs-avoid-break" style="margin:10px 0 4px;border:1px solid #efe3e7;border-radius:12px;padding:10px 12px;background:#fff"><div style="font-weight:800;font-size:12.5px;color:#6b2337;margin-bottom:6px">${esc(title)}</div>${body}</div>` : ""; }
+/* المنجز مقابل المستهدف: items = [{u,t,d}] */
+function pcTgtChartsHtml(items, keys) {
+  items = (items || []).filter((x) => x.t != null || x.d != null); if (!items.length) return "";
+  let out = "";
+  if (keys.includes("a")) { const T = {}, D = {}, nm = items.map((x) => x.u); items.forEach((x) => { T[x.u] = { v: x.t || 0 }; D[x.u] = { v: x.d || 0 }; }); out += pcBox("المنجز مقابل المستهدف", stBarsSvg(nm, [{ label: "المستهدف", map: T }, { label: "المنجز", map: D }]) + pcLegendHtml()); }
+  if (keys.includes("b")) out += pcBox("نسبة الإنجاز", `<div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center">${items.map((x) => { const p = progPct(x.d, x.t), pv = p == null ? 0 : Math.min(100, p); return `<div style="text-align:center;width:96px"><svg width="84" height="84" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="#f3e6ea" stroke-width="4"/><circle cx="18" cy="18" r="15.9" fill="none" stroke="#6b2337" stroke-width="4" stroke-dasharray="${pv} 100" transform="rotate(-90 18 18)"/><text x="18" y="20.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="#4a1626">${p == null ? "—" : indFmtV(p) + "٪"}</text></svg><div style="font-size:11.5px;font-weight:700">${esc(x.u)}</div><div style="font-size:11px;color:#8a7279">${pcF(x.d)} من ${pcF(x.t)}</div></div>`; }).join("")}</div>`);
+  if (keys.includes("c")) out += pcBox("الأرقام", `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">${items.map((x) => { const p = progPct(x.d, x.t); return `<div style="background:#f8eef1;border-radius:10px;padding:10px"><div style="font-size:11px;color:#a3405e;font-weight:700">${esc(x.u)}</div><div style="font-size:20px;font-weight:900;color:#4a1626">${pcF(x.d)}<span style="font-size:12px;font-weight:600"> / ${pcF(x.t)}</span></div><div style="font-size:11px;color:#a3405e">${p == null ? "—" : indFmtV(p) + "٪"}</div></div>`; }).join("")}</div>`);
+  return out;
+}
+/* الإحصائية: rows = [{name, vals:{col:num}}], cols = أسماء الأعمدة العددية */
+function pcStatChartsHtml(rows, cols, keys, rowLabel) {
+  rows = rows || []; cols = (cols || []).filter((c) => rows.some((r) => r.vals[c] != null)); if (!rows.length || !cols.length) return "";
+  const tot = {}; cols.forEach((c) => { tot[c] = rows.reduce((a, r) => a + (r.vals[c] || 0), 0); });
+  let out = "";
+  if (keys.includes("d")) {
+    const mx = Math.max(1, ...rows.map((r) => cols.reduce((a, c) => a + (r.vals[c] || 0), 0)));
+    out += pcBox("الأعمدة لكل " + (rowLabel || "صف"), `<div style="display:flex;align-items:flex-end;gap:14px;justify-content:center;height:170px;padding-top:14px;overflow-x:auto">${rows.map((r) => { const s = cols.reduce((a, c) => a + (r.vals[c] || 0), 0); return `<div style="width:46px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end"><div style="font-size:10.5px;font-weight:700">${pcF(s)}</div><div style="width:100%;display:flex;flex-direction:column-reverse;height:${Math.round((s / mx) * 130)}px">${cols.map((c, j) => `<div style="flex:${r.vals[c] || 0} 0 0;background:${PC_PAL8[j % 8]}"></div>`).join("")}</div></div>`; }).join("")}</div><div style="display:flex;gap:14px;justify-content:center;overflow-x:auto">${rows.map((r) => `<div style="width:46px;flex-shrink:0;font-size:10.5px;text-align:center;line-height:1.3">${esc(r.name)}</div>`).join("")}</div>${pcLeg(cols)}`);
+  }
+  if (keys.includes("e")) {
+    const S0 = cols.reduce((a, c) => a + tot[c], 0) || 1; let off = 0;
+    const seg = cols.map((c, j) => { const p = (tot[c] / S0) * 100, s = `<circle cx="18" cy="18" r="15.9" fill="none" stroke="${PC_PAL8[j % 8]}" stroke-width="5" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${-off}" transform="rotate(-90 18 18)"/>`; off += p; return s; }).join("");
+    out += pcBox("توزيع الفئات", `<div style="display:flex;align-items:center;gap:18px;justify-content:center;flex-wrap:wrap"><svg width="120" height="120" viewBox="0 0 36 36">${seg}<text x="18" y="20" text-anchor="middle" font-size="6" font-weight="700" fill="#4a1626">${pcF(S0)}</text></svg><div style="font-size:12px;line-height:1.9">${cols.map((c, j) => `<div><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PC_PAL8[j % 8]};margin-inline-end:6px"></i>${esc(c)}: <b>${pcF(tot[c])}</b></div>`).join("")}</div></div>`);
+  }
+  if (keys.includes("f")) {
+    const mx = Math.max(1, ...cols.map((c) => tot[c])), srt = cols.slice().sort((a, b) => tot[b] - tot[a]);
+    out += pcBox("المجموع لكل عمود", srt.map((c) => `<div style="display:grid;grid-template-columns:110px minmax(0,1fr) 54px;gap:8px;align-items:center;margin-bottom:6px;font-size:12px"><div>${esc(c)}</div><div style="height:11px;background:#f3e6ea;border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.round((tot[c] / mx) * 100)}%;background:#6b2337;border-radius:6px"></div></div><div style="text-align:left;font-weight:700">${pcF(tot[c])}</div></div>`).join(""));
+  }
+  return out;
+}
+/* النتائج: نفس الشكل، rows لكل اسم، cols أعمدة النتائج */
+function pcResChartsHtml(rows, cols, keys, rowLabel) {
+  rows = rows || []; cols = (cols || []).filter((c) => rows.some((r) => r.vals[c] != null)); if (!rows.length || !cols.length) return "";
+  const tot = {}; cols.forEach((c) => { tot[c] = rows.reduce((a, r) => a + (r.vals[c] || 0), 0); });
+  const base = /عدد/.test(cols[0]) ? cols[0] : null, gr = base ? cols.slice(1) : cols, baseV = base ? tot[base] : gr.reduce((a, c) => a + tot[c], 0);
+  let out = "";
+  if (keys.includes("g") && gr.length) { const m = {}; gr.forEach((c) => { m[c] = { v: tot[c] }; }); out += pcBox("النتائج", stBarsSvg(gr, [{ label: "العدد", map: m }], ["#6b2337"])); }
+  if (keys.includes("h") && gr.length) out += pcBox("النتائج لكل " + (rowLabel || "صف"), rows.map((r) => { const s = gr.reduce((a, c) => a + (r.vals[c] || 0), 0) || 1; return `<div style="margin-bottom:8px"><div style="font-size:11.5px;margin-bottom:3px">${esc(r.name)}${base && r.vals[base] != null ? ` (${pcF(r.vals[base])})` : ""}</div><div style="display:flex;height:14px;border-radius:5px;overflow:hidden;background:#f3e6ea">${gr.map((c, j) => `<div title="${esc(c)}" style="width:${((r.vals[c] || 0) / s) * 100}%;background:${PC_PAL8[j % 8]}"></div>`).join("")}</div></div>`; }).join("") + pcLeg(gr));
+  if (keys.includes("i")) out += pcBox("أرقام النتائج", `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">${cols.map((c) => `<div style="background:#f8eef1;border-radius:10px;padding:9px"><div style="font-size:11px;color:#a3405e;font-weight:700">${esc(c)}</div><div style="font-size:19px;font-weight:900;color:#4a1626">${pcF(tot[c])}</div>${c !== base && baseV ? `<div style="font-size:11px;color:#a3405e">${indFmtV(Math.round((tot[c] / baseV) * 100))}٪</div>` : ""}</div>`).join("")}</div>`);
+  return out;
+}
+/* جدول الإحصائية في التقرير */
+function pcTable2Html(r) {
+  const names = r.names || [], yn = r.mode === "yn"; if (!names.length) return "";
+  const val = (n, e) => { const v = (n.v || {})[e.key]; return v == null || v === "" ? null : v; };
+  const ex = [...(r.sibs || []).map((q) => ({ key: "u:" + q.id, name: q.unit, kind: "عدد", total: "مجموع" })), ...(r.cols || []).map((c) => ({ key: "c:" + c.id, name: c.name, kind: c.kind || "عدد", total: c.total || (c.kind === "نسبة" ? "متوسط" : "مجموع") }))].filter((e) => e.key.indexOf("c:") === 0 || names.some((n) => val(n, e) != null));
+  const fmt = (v, e) => (v == null ? "—" : e.kind === "نص" ? esc(String(v)) : e.kind === "نعم/لا" ? (v === "نعم" ? "✓" : "✕") : e.kind === "نسبة" ? pcF(pcN(v)) + "٪" : pcF(pcN(v)));
+  const tot = (e) => { if (e.kind === "نص" || e.total === "بلا إجمالي") return ""; if (e.kind === "نعم/لا") return names.filter((n) => val(n, e) === "نعم").length + " من " + names.length; const ns = names.map((n) => pcN(val(n, e))).filter((v) => v != null); if (!ns.length) return "—"; const sm = ns.reduce((a, v) => a + v, 0); return (e.total === "متوسط" ? pcF(sm / ns.length) : pcF(sm)) + (e.kind === "نسبة" ? "٪" : ""); };
+  const P = (p) => (p == null ? "—" : indFmtV(p) + "٪");
+  const hd = `<tr><th style="width:20%">${esc(r.unit || "الاسم")}</th>${yn ? "<th>منجزة؟</th>" : "<th>المستهدف</th><th>المنجز</th><th>النسبة</th>"}${ex.map((e) => `<th>${esc(e.name)}</th>`).join("")}</tr>`;
+  const body = names.map((n) => `<tr><td style="font-weight:700;text-align:right;background:#fdf8f5">${esc(n.name)}</td>${yn ? (pcNameD(n) >= 1 ? `<td style="color:#1f8a5b;font-weight:800">✓ نعم</td>` : `<td style="color:#c0392b;font-weight:800">✕ لا</td>`) : `<td>${pcF(pcNameT(n))}</td><td style="font-weight:800">${pcF(pcNameD(n))}</td><td>${P(progPct(pcNameD(n), pcNameT(n)))}</td>`}${ex.map((e) => `<td>${fmt(val(n, e), e)}</td>`).join("")}</tr>`).join("");
+  const S2 = "background:#efe3e7;color:#6b2337;font-weight:800";
+  const tr = `<tr><td style="${S2};text-align:right">المجموع</td>${yn ? `<td style="${S2}">${pcF(r.d)} من ${pcF(r.t)}</td>` : `<td style="${S2}">${pcF(r.t)}</td><td style="${S2}">${pcF(r.d)}</td><td style="${S2}">${P(r.pct)}</td>`}${ex.map((e) => `<td style="${S2}">${tot(e)}</td>`).join("")}</tr>`;
+  const rows = names.map((n) => { const v = {}; ex.filter((e) => e.kind === "عدد").forEach((e) => { const x = pcN(val(n, e)); if (x != null) v[e.name] = x; }); return { name: String(n.name), vals: v }; });
+  return { html: `<div style="font-weight:800;font-size:12.5px;margin:10px 0 4px">إحصائية «${esc(r.unit || "")}»</div><div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${hd}${body}${tr}</table></div>`, rows, cols: ex.filter((e) => e.kind === "عدد").map((e) => e.name) };
+}
+function pcTable3Html(r) {
+  const names = r.names || [], cols = r.resCols || []; if (!names.length || !cols.length || !r.resOn) return null;
+  const val = (n, c) => pcN((n.r || {})[c.id]);
+  if (!names.some((n) => cols.some((c) => val(n, c) != null))) return null;
+  const S2 = "background:#efe3e7;color:#6b2337;font-weight:800";
+  const hd = `<tr><th style="width:20%">${esc(r.unit || "الاسم")}</th>${cols.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr>`;
+  const body = names.map((n) => `<tr><td style="font-weight:700;text-align:right;background:#fdf8f5">${esc(n.name)}</td>${cols.map((c) => `<td>${pcF(val(n, c))}</td>`).join("")}</tr>`).join("");
+  const tr = `<tr><td style="${S2};text-align:right">المجموع</td>${cols.map((c) => { const ns = names.map((n) => val(n, c)).filter((v) => v != null); return `<td style="${S2}">${ns.length ? pcF(ns.reduce((a, v) => a + v, 0)) : "—"}</td>`; }).join("")}</tr>`;
+  const rows = names.map((n) => { const v = {}; cols.forEach((c) => { const x = val(n, c); if (x != null) v[c.name] = x; }); return { name: String(n.name), vals: v }; });
+  return { html: `<div style="font-weight:800;font-size:12.5px;margin:10px 0 4px">النتائج — «${esc(r.unit || "")}»</div><div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%">${hd}${body}${tr}</table></div>`, rows, cols: cols.map((c) => c.name) };
+}
+/* التقرير: بطاقة لكل عمل = جدول «ماذا نعدّ» + رسومه، ثم لكل وحدة عدّ جدول الإحصائية ورسومه وجدول النتائج ورسومه */
+function pcStatsTableHtml(progs, report) {
+  const rows = pcStatsRows(progs, report); if (!rows.length) return "";
+  const K = { tgt: pcChSel("rep", "tgt"), stat: pcChSel("rep", "stat"), res: pcChSel("rep", "res") };
+  const order = [], by = {}; rows.forEach((r) => { if (!by[r.work]) { by[r.work] = []; order.push(r.work); } by[r.work].push(r); });
+  const P = (p) => `<b style="color:${p == null ? "#8a7279" : p >= 100 ? "#1f8a5b" : p >= 75 ? "#c9831a" : "#c0392b"}">${p == null ? "—" : indFmtV(p) + "٪"}</b>`;
+  return order.map((w) => {
+    const g = by[w], r0 = g[0], topic = r0.indName || (r0.ind && r0.ind.name) || "", lead = [r0.kind, r0.group].filter(Boolean).join(" ");
+    let out = `<div style="margin:14px 0 2px;font-weight:800;font-size:13.5px">${esc(w)}</div>${(topic || lead) ? `<div style="margin-bottom:6px;font-size:12px;color:#7a1f3d;font-weight:700">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}</div>` : ""}`;
+    out += `<div class="rg-tw rg-scope"><table class="rg-rtb ind2" style="width:100%"><tr><th style="width:30%">ماذا نعدّ؟</th><th>المستهدف</th><th>المنجز</th><th>النسبة</th></tr>${g.map((r) => `<tr><td style="font-weight:700;text-align:right;background:#fdf8f5">${esc(r.unit || "—")}</td><td>${pcF(r.t)}</td><td style="font-weight:800">${pcF(r.d)}</td><td>${P(r.pct)}</td></tr>`).join("")}</table></div>`;
+    out += pcTgtChartsHtml(g.map((r) => ({ u: r.unit || r.work, t: r.t, d: r.d })), K.tgt);
+    g.forEach((r) => {
+      const t2 = pcTable2Html(r); if (t2) { out += t2.html + pcStatChartsHtml(t2.rows, t2.cols, K.stat, r.unit); }
+      const t3 = pcTable3Html(r); if (t3) { out += t3.html + pcResChartsHtml(t3.rows, t3.cols, K.res, r.unit); }
+    });
+    try { const pw = (progs || []).find((q) => String(q.name || "").trim() === w); const att = pcAttHtml(pw); const hl = pw && String(pw.highlightResult || "").trim(); const hh = hl ? `<div class="pc-hl"><b>أبرز نتيجة:</b> ${esc(hl)}</div>` : ""; if (att || hh) out += `<div class="pc-foot">${att}${hh}</div>`; } catch (e) {}
+    return `<div class="pc-wk">${out}</div>`;
+  }).join("");
+}
+/* التعبئة: جدول النتائج تحت جدول الإحصائية */
+function pcResHtml(item, x) {
+  const names = x.names || []; const ds = `data-id="${esc(item.id)}" data-cid="${esc(x.id)}"`;
+  if (!x.resOn) return names.length ? `<div style="text-align:center;margin:4px 0 10px"><button type="button" class="pill-btn pill-ghost" data-action="pc-res-on" ${ds}>＋ إضافة جدول النتائج</button></div>` : "";
+  const cols = pcResCols(x), tpl = "1.4fr " + cols.map(() => "1fr ").join("");
+  const head = `<div class="pc-nrh" style="grid-template-columns:${tpl}"><div>${esc(x.unit)}</div>${cols.map((c) => `<div>${esc(c.name)}${c.def ? "" : ` <button type="button" class="pc-cx" data-action="pc-rescol-del" ${ds} data-colid="${esc(c.id)}" title="حذف العمود">✕</button>`}</div>`).join("")}</div>`;
+  const rows = names.map((n) => `<div class="pc-nr" style="grid-template-columns:${tpl}"><div class="pc-nn">${esc(n.name)}</div>${cols.map((c) => { const v = (n.r || {})[c.id]; return `<input class="input" type="number" inputmode="decimal" value="${esc(v == null ? "" : String(v))}" ${ds} data-nid="${esc(n.id)}" data-col="${esc(c.id)}" onchange="pcResSet(this)">`; }).join("")}</div>`).join("");
+  const open = S.ui && S.ui.pcResColOpen === x.id;
+  return `<div class="pc-nm pc-res"><div style="font-weight:800;font-size:13px;color:#6b2337;width:100%;text-align:center;margin:4px 0">النتائج — «${esc(x.unit)}»</div>
+    ${names.length ? `<div class="pc-nsc"><div style="min-width:${(cols.length + 1) * 96}px">${head}${rows}</div></div>` : `<div class="hint">أضيفي أسماء «${esc(x.unit)}» في جدول الإحصائية فوق، وتطلع هنا صفوفها.</div>`}
+    <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;justify-content:center"><button type="button" class="pill-btn pill-ghost" data-action="pc-rescol-open" ${ds}>＋ عمود</button><button type="button" class="pill-btn pill-ghost" data-action="pc-res-off" ${ds}>إخفاء جدول النتائج</button></div>
+    ${open ? `<div class="pc-add"><input class="input" id="pc-rcn-${esc(x.id)}" placeholder="اسم العمود، مثال: متميزة" /><button type="button" class="pill-btn pill-ghost" data-action="pc-rescol-add" ${ds}>＋ إضافة</button></div>` : ""}
+    <div class="hint">الأعمدة الأساسية تتعدّل من «إدارة حقول الأقسام ← الأعمال والبرامج». وإخفاء الجدول ما يحذف الأرقام.</div></div>`;
+}
+function pcResSet(el) {
+  const it = findById(getItemList("programs"), el.dataset.id); if (!it) return;
+  const c = (it.counts || []).find((x) => x.id === el.dataset.cid); if (!c) return;
+  const n = (c.names || []).find((q) => q.id === el.dataset.nid); if (!n) return;
+  n.r = n.r || {}; if (el.value === "") delete n.r[el.dataset.col]; else n.r[el.dataset.col] = el.value;
+  if (typeof autoSaveSchedule === "function") autoSaveSchedule();
+}
+function pcResAction(action, ds) {
+  const it = findById(getItemList("programs"), ds.id); if (!it) return true;
+  const c = (it.counts || []).find((x) => x.id === ds.cid); if (!c) return true;
+  if (action === "pc-res-on") c.resOn = true;
+  else if (action === "pc-res-off") c.resOn = false;
+  else if (action === "pc-rescol-open") S.ui.pcResColOpen = S.ui.pcResColOpen === c.id ? null : c.id;
+  else if (action === "pc-rescol-add") { const e = document.getElementById("pc-rcn-" + c.id), nm = e ? String(e.value || "").trim() : ""; if (!nm) return true; c.resCols = Array.isArray(c.resCols) ? c.resCols : []; if (c.resCols.length < 8) c.resCols.push({ id: uid("pcr"), name: nm }); S.ui.pcResColOpen = null; }
+  else if (action === "pc-rescol-del") { c.resCols = (c.resCols || []).filter((q) => q.id !== ds.colid); (c.names || []).forEach((n) => { if (n.r) delete n.r[ds.colid]; }); }
+  if (typeof autoSaveSchedule === "function") autoSaveSchedule();
+  render(); return true;
+}
+/* اختيار الأشكال: «تصميم التقارير» (rep) و«تصميم اللوحات» (dash) */
+function pcChartsPickerHtml(scope) {
+  if (!S.isAdmin) return "";
+  const grp = (g, title) => `<div style="margin:6px 0"><div style="font-size:12.5px;font-weight:800;margin-bottom:4px">${title}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${PC_CH[g].map(([k, l]) => { const on = pcChSel(scope, g).includes(k); return `<button type="button" class="pill-btn ${on ? "pill-primary" : "pill-ghost"}" style="padding:5px 12px" data-action="pcch" data-sc="${scope}" data-g="${g}" data-k="${k}" aria-pressed="${on}">${esc(l)}</button>`; }).join("")}</div></div>`;
+  return `<div class="card" style="margin:10px 0 14px;border:1px solid ${BORDER}"><div style="font-size:14px;font-weight:800;margin-bottom:2px">رسوم «إحصائية الإنجاز» (وحدات العدّ)${scope === "dash" ? " في اللوحة" : " في التقارير"}</div><div class="hint" style="margin-bottom:6px">${scope === "dash" ? "تطلع في بطاقة «إحصائية الإنجاز — وحدات العدّ» من كل الأعمال اللي تدخل اللوحة." : "تطلع تحت كل عمل في تقرير الوحدة، وتحت الأعمال المختارة في التقرير الإداري النهائي."} تقدرين تختارين أكثر من شكل، وبدون اختيار ما يطلع رسم.</div>
+    ${grp("tgt", "١ ماذا نعدّ — المنجز من المستهدف")}${grp("stat", "٢ جدول الإحصائية")}${grp("res", "٣ جدول النتائج")}</div>`;
+}
+function pcChToggle(ds) {
+  const key = ds.sc === "dash" ? "pcChartsDash" : "pcCharts";
+  saveSiteTheme((th) => { const cur = { ...PC_CH_DEF, ...(((th || {})[key]) || {}) }; const l = (cur[ds.g] || []).slice(); const i = l.indexOf(ds.k); if (i === -1) l.push(ds.k); else l.splice(i, 1); cur[ds.g] = l; return { [key]: cur }; });
+}
+/* «إدارة حقول الأقسام ← الأعمال والبرامج»: الأعمدة الأساسية */
+function pcColsAdminHtml() {
+  const all = pcColsAll(), units = [...new Set([...COUNT_UNITS_BASE, ...Object.keys(all)])];
+  const cu = units.includes(S.ui.pcAdmUnit) ? S.ui.pcAdmUnit : (Object.keys(all)[0] || units[0]);
+  const list = Array.isArray(all[cu]) ? all[cu] : [], res = pcResAll();
+  const KINDS = ["عدد", "نص", "نسبة", "نعم/لا"];
+  const row = (c, scope) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;${c.hidden ? "opacity:.55" : ""}"><input class="input" style="flex:1 1 160px" value="${esc(c.name || "")}" data-sc="${scope}" data-cu="${esc(cu)}" data-cid="${esc(c.id)}" data-f="name" onchange="pcAdmSet(this)" />${scope === "cols" ? `<select class="input" style="width:auto" data-sc="cols" data-cu="${esc(cu)}" data-cid="${esc(c.id)}" data-f="kind" onchange="pcAdmSet(this)">${KINDS.map((k) => `<option${(c.kind || "عدد") === k ? " selected" : ""}>${k}</option>`).join("")}</select>` : ""}<button type="button" class="pill-btn pill-ghost" style="padding:5px 12px" data-action="pcadm-hide" data-sc="${scope}" data-cu="${esc(cu)}" data-cid="${esc(c.id)}">${c.hidden ? "إظهار" : "إخفاء"}</button></div>`;
+  return `<div class="card" style="margin-bottom:16px;border:1px solid ${BORDER}">
+    <div style="font-size:14.5px;font-weight:800;margin-bottom:2px">أعمدة جداول «إحصائية الإنجاز»</div>
+    <div class="hint" style="margin-bottom:10px">الأعمدة الأساسية تطلع في كل الوحدات. تغيير الاسم يبقي الأرقام القديمة تحته. والوحدة تقدر تضيف أعمدة لعملها بس.</div>
+    <div style="font-size:13px;font-weight:800;margin-bottom:6px">٢ جدول الإحصائية — اختاري «ماذا نعدّ»</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${units.map((u) => { const n = (Array.isArray(all[u]) ? all[u] : []).filter((c) => !c.hidden).length; return `<button type="button" class="pill-btn ${u === cu ? "pill-primary" : "pill-ghost"}" style="padding:5px 12px" data-action="pcadm-unit" data-cu="${esc(u)}">${esc(u)}${n ? " (" + n + ")" : ""}</button>`; }).join("")}</div>
+    ${list.map((c) => row(c, "cols")).join("") || `<div class="hint">ما فيه أعمدة أساسية لـ«${esc(cu)}». الجدول يطلع فيه الاسم و«منجزة؟» بس.</div>`}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 14px"><input class="input" id="pcadm-new" style="flex:1 1 160px" placeholder="عمود جديد لـ«${esc(cu)}»" /><select class="input" id="pcadm-kind" style="width:auto">${KINDS.map((k) => `<option>${k}</option>`).join("")}</select><button type="button" class="pill-btn pill-soft" data-action="pcadm-add" data-sc="cols" data-cu="${esc(cu)}">＋ إضافة</button></div>
+    <div style="font-size:13px;font-weight:800;margin-bottom:6px">٣ جدول النتائج (لكل الوحدات)</div>
+    ${res.map((c) => row(c, "res")).join("")}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><input class="input" id="pcadm-rnew" style="flex:1 1 160px" placeholder="عمود نتائج جديد" /><button type="button" class="pill-btn pill-soft" data-action="pcadm-add" data-sc="res">＋ إضافة</button></div>
+  </div>`;
+}
+function pcAdmEdit(sc, cu, fn) {
+  saveSiteTheme((th) => {
+    if (sc === "res") { const l = (Array.isArray((th || {}).pcRes) ? th.pcRes : PC_RES_SEED).map((x) => ({ ...x })); fn(l); return { pcRes: l }; }
+    const all = JSON.parse(JSON.stringify((th && th.pcCols && typeof th.pcCols === "object") ? th.pcCols : PC_COLS_SEED)); const l = Array.isArray(all[cu]) ? all[cu] : (all[cu] = []); fn(l); return { pcCols: all };
+  });
+}
+function pcAdmSet(el) { const d = el.dataset, v = String(el.value || "").trim(); if (d.f === "name" && !v) return; pcAdmEdit(d.sc, d.cu, (l) => { const c = l.find((x) => x.id === d.cid); if (c) c[d.f] = v; }); }
+function pcAdmAction(action, ds) {
+  if (action === "pcadm-unit") { S.ui.pcAdmUnit = ds.cu; render(); return true; }
+  if (action === "pcadm-hide") { pcAdmEdit(ds.sc, ds.cu, (l) => { const c = l.find((x) => x.id === ds.cid); if (c) c.hidden = !c.hidden; }); return true; }
+  if (action === "pcadm-add") {
+    const res = ds.sc === "res", e = document.getElementById(res ? "pcadm-rnew" : "pcadm-new"), nm = e ? String(e.value || "").trim() : ""; if (!nm) return true;
+    const k = res ? "" : ((document.getElementById("pcadm-kind") || {}).value || "عدد");
+    pcAdmEdit(ds.sc, ds.cu, (l) => { l.push(res ? { id: uid("pcr"), name: nm } : { id: uid("pcd"), name: nm, kind: k }); }); return true;
+  }
+  return false;
+}
+/* اللوحة: تجميع كل الأعمال في التقارير اللي تدخل اللوحة */
+function pcDashCardHtml(units, kind) {
+  const tg = {}, tgO = [], st = {}, rs = {};
+  (units || []).forEach((u) => {
+    let reps = []; try { reps = dashRepsOf(u.id) || []; } catch (e) {}
+    reps.forEach((rep) => {
+      let rows = []; try { rows = pcStatsRows((((rep.sections || {}).programs || {}).data || {}).programs || [], rep); } catch (e) {}
+      rows.forEach((r) => {
+        const k = String(r.unit || "").trim(); if (!k) return;
+        if (!tg[k]) { tg[k] = { u: k, t: null, d: null }; tgO.push(k); }
+        if (r.t != null) tg[k].t = (tg[k].t || 0) + r.t; if (r.d != null) tg[k].d = (tg[k].d || 0) + r.d;
+        const t2 = pcTable2Html(r); if (t2 && t2.cols.length) { const S0 = st[k] || (st[k] = { rows: {}, ro: [], cols: [] }); if (!S0.rows[u.name]) { S0.rows[u.name] = {}; S0.ro.push(u.name); } t2.cols.forEach((c) => { if (!S0.cols.includes(c)) S0.cols.push(c); }); t2.rows.forEach((x) => Object.keys(x.vals).forEach((c) => { S0.rows[u.name][c] = (S0.rows[u.name][c] || 0) + x.vals[c]; })); }
+        const t3 = pcTable3Html(r); if (t3) { const R0 = rs[k] || (rs[k] = { rows: {}, ro: [], cols: [] }); if (!R0.rows[u.name]) { R0.rows[u.name] = {}; R0.ro.push(u.name); } t3.cols.forEach((c) => { if (!R0.cols.includes(c)) R0.cols.push(c); }); t3.rows.forEach((x) => Object.keys(x.vals).forEach((c) => { R0.rows[u.name][c] = (R0.rows[u.name][c] || 0) + x.vals[c]; })); }
+      });
+    });
+  });
+  if (!tgO.length) return "";
+  const K = { tgt: pcChSel("dash", "tgt"), stat: pcChSel("dash", "stat"), res: pcChSel("dash", "res") };
+  let body = pcTgtChartsHtml(tgO.map((k) => tg[k]), K.tgt);
+  Object.keys(st).forEach((k) => { const S0 = st[k]; body += `<div style="font-weight:800;font-size:13px;margin:12px 0 2px">إحصائية «${esc(k)}» حسب الوحدة</div>` + pcStatChartsHtml(S0.ro.map((n) => ({ name: n, vals: S0.rows[n] })), S0.cols, K.stat, "وحدة"); });
+  Object.keys(rs).forEach((k) => { const R0 = rs[k]; body += `<div style="font-weight:800;font-size:13px;margin:12px 0 2px">النتائج — «${esc(k)}» حسب الوحدة</div>` + pcResChartsHtml(R0.ro.map((n) => ({ name: n, vals: R0.rows[n] })), R0.cols, K.res, "وحدة"); });
+  return `<div class="card" style="margin-bottom:18px"><div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:6px">إحصائية الإنجاز — وحدات العدّ</div>${body}</div>`;
+}
 function pcLegendHtml() {
   return `<div class="pc-lgd"><span style="background:#d3bdc3;color:#4a1626">المستهدف</span><span style="background:#6b2337;color:#fff">المنجز</span></div>`;
 }
@@ -13063,7 +13277,7 @@ function pcAttHtml(p) {
   const h = k("المسجّلات", reg) + k("الحاضرات", att) + k("نسبة الحضور", rate, "٪", 1) + k("الاستمرار", cont, "٪", 1);
   return h ? `<div class="pc-attbox"><div class="pc-at">مستوى الإنجاز</div>${h}</div>` : "";
 }
-function pcStatsTableHtml(progs, report) {
+function pcStatsTableHtmlOld(progs, report) {
   const rows = pcStatsRows(progs, report); if (!rows.length) return "";
   const col = (p) => (p == null ? "#8a7279" : p >= 100 ? "#1f8a5b" : p >= 75 ? "#c9831a" : "#c0392b");
   const A = (v) => (v == null ? "—" : indFmtV(v));
@@ -13661,6 +13875,7 @@ function renderExecutiveDashboard0(scopeUnits, scopeDepartments, opts) {
     </div>`)}
     ${dashB(xk, "programs", programsCardHtml(units, xk))}
     ${dashB(xk, "statsCmp", statsCmpCardHtml(units, xk))}
+    ${dashB(xk, "cuStats", pcDashCardHtml(units, xk))}
     ${dashFieldBlocksHtml(xk, units)}
     ${dashB(xk, "yearCompare", yearCompareCardHtml(units))}
     ${dashExGrid(xk, `<div class="card"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:12px;">ملخص أداء الأقسام</div>
@@ -14430,7 +14645,7 @@ function renderExecDecisions() {
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">${["processing", "solved", "unsolvable"].map((k) => pillBtn(UP_DEC[k][0], { variant: k === "solved" ? undefined : "ghost", action: "up-decide", data: { id, st: k } })).join("")}</div>` : ""}
     </div>`;
   };
-  return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "ما يحتاج قرار", subtitle: rows.length + " بند مرفوع لإدارة التعليم النسائي" })}
+  return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: execDecTitle(), subtitle: rows.length + " بند مرفوع لإدارة التعليم النسائي" })}
     ${upRefreshBar()}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">${tabs.map(([t, l]) => `<button type="button" class="flt-chip${cur === t ? " on" : ""}" data-action="up-dec-tab" data-tab="${t}">${l} (${cnt(t)})</button>`).join("")}</div>
     ${shown.length ? shown.map(card).join("") : `<div class="card" style="text-align:center;color:${SUBTLE};padding:32px;">لا توجد بنود هنا.</div>`}</div></div>`;
 }
@@ -14847,7 +15062,9 @@ function apAutoPathListHtml(unit, withSkip, period, unitCtl) {
   if (!path || path.status !== "active") return `<div style="font-size:12px;color:${SUBTLE};">المسار التلقائي موقف — تفعّله مديرة النظام من «كل المسارات».</div>`;
   const pv = apAutoPreview(unit, period); if (!pv) return "";
   let n = 0;
-  const rows = pv.rows.filter((r) => r.what !== "none" || r.state === "on").map((r) => {
+  const vis = pv.rows.filter((r) => r.what !== "none" || r.state === "on");
+  const lastOn = vis.filter((r) => r.state === "on" && !(r.pk && apAutoPerm(r.pk).info) && !(period && apUnitSkipList(unit.id).includes(AUTO_PATH_ID + ":" + (r.what === "lvl" ? "lvl:" + r.id : r.id)))).pop() || null;
+  const rows = vis.map((r) => {
     const off = r.state !== "on", pm = r.pk ? apAutoPerm(r.pk) : null, info = !off && pm && pm.info;
     if (!off && !info) n++;
     const lvl = r.what === "lvl" ? olFind(r.id) : null;
@@ -14862,7 +15079,8 @@ function apAutoPathListHtml(unit, withSkip, period, unitCtl) {
     // مفتاح تشغيل لكل مرحلة (كالتصميم): مفتوح = يمر عليها التقرير في هذه الفترة، مطفأ = ما يمر عليها
     const ctl = withSkip && r.state !== "all" && r.state !== "auto" && (unitCtl || (pm && pm.skip && holds));
     const passes = r.state === "on" || info;
-    const subTxt = r.why || (pm && pm.final ? "تعتمد" : pm && pm.info ? "للعلم فقط" : "تراجع وتمرر");
+    const baseTxt = pm && pm.final ? "تعتمد" : pm && pm.info ? "للعلم فقط" : r === lastOn ? "تعتمد — آخر مرحلة، بعدها يصير معتمد" : "تراجع وتمرر";
+    const subTxt = !r.why ? baseTxt : (r.whyOk && r === lastOn) ? baseTxt + " · " + r.why : r.why; /* b550 */
     const sw = ctl ? `<button type="button" data-action="us-skip-toggle" data-key="${esc(key)}" data-on="${passes ? "1" : "0"}" ${period ? `data-pt="${esc(period)}"` : ""} aria-pressed="${passes ? "true" : "false"}" aria-label="${passes ? "يمر عليها — اضغطي لإيقافه" : "ما يمر عليها — اضغطي لتشغيله"}" style="border:none;background:none;cursor:pointer;padding:8px;min-width:48px;min-height:44px;"><span class="sw-tg${passes ? " on" : ""}"><i></i></span></button>` : `<span style="min-width:48px;"></span>`;
     const numEl = `<span style="width:34px;height:34px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;background:${off && !inBase ? "#f1ecee" : "#f3e6ea"};color:${off && !inBase ? "#a99" : ROSE};">${r.state === "auto" || r.state === "all" ? "–" : info ? "ⓘ" : n}</span>`;
     return `<div style="display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid ${BORDER};">
@@ -15327,7 +15545,10 @@ function apAutoPreview(unit, period) {
     const lk = olLinkedEntity(l);
     const r = { what: "lvl", id: l.id, pk: "lvl:" + l.id, name: l.name, sub: "في الهيكل — " + (l.loginId ? "دخول خاص" : lk ? "حساب " + lk.kind + ": " + lk.name : "تنظيم فقط") };
     if (!acc) { r.state = "auto"; r.why = "ما له دخول — ما يمر عليه"; r.what = "none"; }
-    else { n++; if (glob.has(l.id)) { r.state = "all"; r.why = "متخطّى لكل وحداته"; } else if (uSkip.includes(AUTO_PATH_ID + ":lvl:" + l.id)) { r.state = "unit"; r.why = "متخطّى لهذه الوحدة"; } else r.state = "on"; }
+    else { n++; const exT = olLevelIsExec(l) || dashLevelIsExec(l); /* b550: بطاقة «التقارير اللي تمر على إدارة التعليم النسائي» تظهر هنا */
+      if (exT && period && !apExecPeriodOk(period)) { r.state = "all"; r.why = "متخطّاة لكل الوحدات — «" + period + "» مو مختار في بطاقة «التقارير اللي تمر على إدارة التعليم النسائي»"; r.exCard = true; }
+      else if (exT && !period && apExecPeriods().length) { const el = apExecPeriods(); r.state = glob.has(l.id) ? "all" : uSkip.includes(AUTO_PATH_ID + ":lvl:" + l.id) ? "unit" : "on"; r.why = r.state === "all" ? "متخطّى لكل وحداته" : r.state === "unit" ? "متخطّى لهذه الوحدة" : (el.includes("__none") ? "ما يمر عليها ولا نوع (من بطاقة الإدارة)" : "تمر عليها فقط: " + el.join("، ")); if (r.state === "on") r.whyOk = true; if (el.includes("__none") && r.state === "on") { r.state = "all"; r.exCard = true; } }
+      else if (glob.has(l.id)) { r.state = "all"; r.why = "متخطّى لكل وحداته"; } else if (uSkip.includes(AUTO_PATH_ID + ":lvl:" + l.id)) { r.state = "unit"; r.why = "متخطّى لهذه الوحدة"; } else r.state = "on"; }
     rows.push(r);
   }
   const secSt = (path.stages || []).find((st) => st.secStage);
@@ -15554,7 +15775,7 @@ function rmxItems() {
   const pages = SIDEBAR_PAGES.filter((p) => MERGED_DASHBOARD_IDS.indexOf(p.id) === -1 && p.id !== "unit-notifications" && p.id !== "custom-path-inbox");
   const lc = {}; pages.forEach((p) => { lc[p.label] = (lc[p.label] || 0) + 1; });
   pages.forEach((p) => {
-    const it = { id: p.id, kind: "page", label: lc[p.label] > 1 ? p.label + " (" + gname(p.group) + ")" : p.label };
+    const it = { id: p.id, kind: "page", label: lc[p.label] > 1 ? p.label + " (" + gname(p.group) + ")" : (p.tip ? p.label + " (" + p.tip + ")" : p.label) };
     if (SENSITIVE_PAGE_IDS.includes(p.id)) { sens.push(it); return; }
     const nm = "الصفحات — " + gname(p.group); let g = groups.find((x) => x.name === nm); if (!g) { g = { name: nm, items: [] }; groups.push(g); } g.items.push(it);
   });
@@ -16838,7 +17059,7 @@ function renderFieldSchemasManage() {
         ${editingId === "__new__" ? fieldEditFormHtml(draft, true) : ""}
         <div style="font-size:15px;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${iconLayers(18, ROSE)} <span style="flex:1;">حقول «${esc((sections.find((s) => s.id === activeSectionId) || {}).label || activeSectionId)}»</span><span class="badge" style="background:${GRAY_BG};color:${ROSE};">${fields.length} حقل</span><span class="badge" style="background:${DANGER_BG};color:${DANGER};">${fields.filter((f) => f.required).length} إلزامي</span>${editingId === "__new__" || activeSectionId === "goalsEvidence" ? "" : pillBtn("إضافة حقل", { icon: iconPlus(14, "#fff"), action: "start-add-field", data: { section: activeSectionId } })}</div>
         <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
-          ${activeSectionId === "goalsEvidence" ? `<div class="hint" style="margin:0 0 4px;">«الهدف التشغيلي» إلزامي دائمًا، و«مستوى التحقق» ونسبته تُحسب تلقائيًا. هنا تحددين إلزامية أدلة التحقق وتفسير المستوى لكل هدف.</div>` : ""}
+          ${activeSectionId === "programs" ? pcColsAdminHtml() : ""}${activeSectionId === "goalsEvidence" ? `<div class="hint" style="margin:0 0 4px;">«الهدف التشغيلي» إلزامي دائمًا، و«مستوى التحقق» ونسبته تُحسب تلقائيًا. هنا تحددين إلزامية أدلة التحقق وتفسير المستوى لكل هدف.</div>` : ""}
           ${activeSectionId === "kpiDeviation" ? `<div style="font-size:13px;font-weight:800;margin:2px 0 0;">الحقول الأساسية للمؤشر</div><div class="hint" style="margin:0;">«اسم المؤشر» إلزامي دائمًا. خط الأساس إذا جاء من تقرير سابق يُعدّ معبّأ.</div>${KPI_CORE_FIELDS.map((f, i) => fieldSchemaRowHtml({ ...f, type: "number", __core: true, required: !!KPI_CORE_REQ[f.id] }, i, 2, "kpiDeviation")).join("")}<div style="font-size:13px;font-weight:800;margin:8px 0 0;">حقول تحليل الانحراف <span style="font-weight:600;color:${SUBTLE};font-size:11.5px;">(تُطلب فقط للمؤشر اللي فيه انحراف)</span></div>` : ""}
           ${fields.map((f, i) => editingId === f.id ? fieldEditFormHtml(draft, false) : fieldSchemaRowHtml(f, i, fields.length, activeSectionId)).join("") || `<div class="card" style="color:${SUBTLE};font-size:12.5px;">لا توجد حقول بعد.</div>`}
         </div>
@@ -25708,7 +25929,10 @@ function handleReportEditorAction(action, ds) {
     case "pb-mode": { S.ui.pbMode = ds.v === "g" ? "g" : "w"; render(); return; }
     case "pb-tool": { S.ui.pbTool = Number(ds.i) || 0; render(); return; }
     case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
-    case "pc-names": { const key = ds.id + "|" + ds.cid; S.ui.pcNamesOpen = S.ui.pcNamesOpen === key ? null : key; render(); return true; }
+    case "pc-res-on": case "pc-res-off": case "pc-rescol-open": case "pc-rescol-add": case "pc-rescol-del": return pcResAction(action, ds);
+    case "pcch": pcChToggle(ds); return true;
+    case "pcadm-unit": case "pcadm-hide": case "pcadm-add": return pcAdmAction(action, ds);
+    case "pc-names": { const key = ds.id + "|" + ds.cid; const m = (S.ui.pcNamesTg = S.ui.pcNamesTg || {}); const it0 = findById(getItemList("programs"), ds.id), c0 = it0 && (it0.counts || []).find((q) => q.id === ds.cid); const def = !!(c0 && ((c0.names || []).length || pcDefCols(c0.unit).length)); m[key] = !(Object.prototype.hasOwnProperty.call(m, key) ? m[key] : def); render(); return true; }
     case "pc-name-add": case "pc-name-toggle": case "pc-name-del": {
       const it = findById(getItemList("programs"), ds.id); if (!it) return true;
       const c = (it.counts || []).find((x) => x.id === ds.cid); if (!c) return true;
@@ -25728,7 +25952,7 @@ function handleReportEditorAction(action, ds) {
         const g = (id) => { const e = document.getElementById(id + c.id); return e ? String(e.value || "").trim() : ""; };
         const nm = g("pc-cn-"); if (!nm) return true; const kind = g("pc-ck-") || "عدد", tot = g("pc-ct-") || "تلقائي";
         c.cols = Array.isArray(c.cols) ? c.cols : [];
-        if (c.cols.length >= 8) { return true; }
+        if (c.cols.length >= 12) { return true; }
         c.cols.push({ id: uid("pcc"), name: nm, kind, total: tot === "تلقائي" ? (kind === "نسبة" ? "متوسط" : "مجموع") : tot });
         S.ui.pcColOpen = null;
       } else { const id = ds.colid; c.cols = (c.cols || []).filter((q) => q.id !== id); (c.names || []).forEach((n) => { if (n.v) delete n.v["c:" + id]; }); }
