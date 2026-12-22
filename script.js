@@ -3284,6 +3284,14 @@ async function refreshReportSectionsFromDb() {
 // وأيضًا عند تحميل تخصيصات محفوظة) ويسجّل أي حقل "قائمة قابلة للتوسعة" جديد في
 // CUSTOM_OPTION_FIELD_MAP عشان يشتغل زر "أخرى" فيه تلقائيًا بدون كود إضافي.
 function setSectionFieldsLive(sectionId, fields) {
+  // b543: خيارات الحقول اللي يعتمد عليها التوجيه تُفرض من الكود (القيم القديمة المحفوظة في «إدارة حقول الأقسام» ما تطلع)
+  fields = (fields || []).map((f) => {
+    if (!f || typeof f !== "object") return f;
+    if (sectionId === "recommendations" && f.id === "level") return { ...f, options: RECOMMENDATION_LEVELS.slice() };
+    if (sectionId === "challenges" && f.id === "scope") return { ...f, options: CHALLENGE_SCOPE.slice() };
+    const fix = (arr) => { if (!Array.isArray(arr)) return arr; const m = { "تحتاج قرار الإدارة العليا": "تحتاج قرار إدارة التعليم النسائي", "تحتاج قرار إدارة التعليم": "تحتاج قرار إدارة التعليم النسائي", "الإدارة العليا": "إدارة التعليم النسائي", "مساعدة المدير": "مساعدة مدير إدارة التعليم النسائي" }; return [...new Set(arr.map((o) => m[o] || o))]; };
+    return (f.options || f.baseOptions) ? { ...f, ...(f.options ? { options: fix(f.options) } : {}), ...(f.baseOptions ? { baseOptions: fix(f.baseOptions) } : {}) } : f;
+  });
   if (sectionId === "goalsEvidence") fields = (fields || []).map((f) => ({ ...f, label: f.id === "evidenceType" ? "أدلة تحقق الهدف" : f.label }));
   const existing = SECTION_FIELD_SCHEMAS[sectionId];
   const itemLabel = (existing && existing.itemLabel) || (SECTIONS.find((s) => s.id === sectionId) || {}).label || sectionId;
