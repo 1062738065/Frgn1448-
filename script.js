@@ -2248,6 +2248,7 @@ function sectionStatus(report, sectionId) {
   const st = report?.sections?.[sectionId]?.status || "not_started";
   if (sectionId === "comparisons" && st === "not_started") { try { if ((((report.sections.analysis || {}).data || {}).comparisons || []).some(rptHasValue)) return "completed"; } catch (e) {} }
   if (sectionId === "basic" && st === "draft") { try { if (!basicMissing(report.sections.basic.data || {}).length) return "completed"; } catch (e) {} }
+  if ((sectionId === "goals" || sectionId === "kpi") && st !== "completed") { try { const dd = ((report.sections || {})[sectionId] || {}).data; if (!dd || !rptHasValue(dd)) return "completed"; } catch (e) {} } /* b552 */
   return st;
 }
 function esc(v) {
@@ -2343,6 +2344,8 @@ function render0() {
   syncReportTabCatalog();
   syncCustomReportPages();
   if (RETIRED_VIEWS[S.view]) S.view = RETIRED_VIEWS[S.view];
+  if (admLockOn() && (S.view === "unit-reports" || S.view === "unit-report" || S.view === "unit-dashboard")) { const tu = admTestUnit(); if (tu && S.currentUnitId !== tu.id && !S.currentReportId) { S.currentUnitId = tu.id; } }
+  if (admViewLocked(S.view)) { S.view = "dashboard"; S.currentReportId = null; } /* b552 */
   let html = "";
   // صفحة رئيسية غير ممنوحة بالدور: ننقل لأول صفحة مسموحة (لكل الحسابات اللي صفحاتها من الأدوار).
   // مستثنى: محرر التقرير المفتوح من داخل صفحة، وصندوق "بانتظار مراجعتي" لمن هو مرحلة بمسار.
@@ -2591,6 +2594,7 @@ const BUTTON_CATALOG = [
   { id: "share-report", g: "بطاقة التقرير", label: "مشاركة التقرير", sel: '[data-btn="share-report"]' },
   { id: "card-reedit", g: "بطاقة التقرير", label: "إعادة التعديل", sel: '[data-btn="card-reedit"]' },
   { id: "delete-report", g: "بطاقة التقرير", label: "حذف تقرير (مسودة)", sel: '[data-action="confirm-delete-report"],[data-action="delete-report"]' },
+  { id: "delete-returned-report", g: "بطاقة التقرير", label: "حذف تقرير راجع أو مكتمل أو معتمد", sel: '[data-action="confirm-del-ret"],[data-action="delete-returned-report"]' },
   { id: "toggle-report-notes", g: "بطاقة التقرير", label: "عرض ملاحظات التقرير", sel: '[data-action="toggle-report-notes"]' },
   { id: "section-save-draft", g: "داخل التقرير", label: "حفظ القسم كمسودة", sel: '[data-action="section-save-draft"]' },
   { id: "toggle-section-completed", g: "داخل التقرير", label: "تحديد القسم كمكتمل", sel: '[data-action="toggle-section-completed"]' },
@@ -2674,7 +2678,8 @@ function computeVisibleSidebarPages() {
   let out0 = computeVisibleSidebarPages0();
   // b455: «التنبيهات» تظهر في القائمة الجانبية تلقائيًا لكل حساب (بدون صلاحية)
   if (S.currentUser && !S.isAdmin && !out0.some((p) => p.id === "unit-notifications")) { const np = SIDEBAR_PAGES.find((p) => p.id === "unit-notifications"); if (np) out0 = out0.concat([np]); }
-  if (S.isAdmin) out0 = out0.filter((p) => p.id !== "exec-decisions"); // مديرة النظام تمنح الصفحة للأدوار فقط
+  if (S.isAdmin) out0 = out0.filter((p) => p.id !== "exec-decisions");
+  if (admLockOn()) out0 = out0.filter((p) => !ADM_LOCK_VIEWS.includes(p.id) && String(p.id).indexOf("crpt-") !== 0); /* b552 */ // مديرة النظام تمنح الصفحة للأدوار فقط
   if (!upReportsMode()) return out0;
   return out0.map((p) => p.id === "all-reports" ? { ...p, label: "تقارير الوحدات" } : p.id === "unit-reports" && (S.isDepartmentUser || S.isOfficeUser) ? { ...p, label: "تقاريري" } : p);
 }
@@ -2768,7 +2773,7 @@ function renderMainSidebar(mobile) {
       return `
         <div class="nav-group open">
           <div class="nav-list" style="padding-right:0;width:100%;">
-            <button class="nav-item ${active ? "active" : ""}" data-action="${isCreateEntry ? "open-or-create-report" : "nav-to"}" ${isCreateEntry ? "" : `data-view="${page.id}"`}>${sidebarNavIcon(page.icon, 15, iconColor)}<span>${esc(page.label)}</span>${page.id === "unit-notifications" && notifCount > 0 ? `<span style="margin-inline-start:auto;background:#d65b57;color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;">${notifCount > 9 ? "9+" : notifCount}</span>` : ""}</button>
+            <button class="nav-item ${active ? "active" : ""}" data-action="${isCreateEntry ? "open-or-create-report" : "nav-to"}" ${isCreateEntry ? "" : `data-view="${page.id}"`}>${sidebarNavIcon(page.icon, 15, iconColor)}<span>${esc(navPageLabel(page))}${navPageSub(page) ? `<small class="nav-sub">${esc(navPageSub(page))}</small>` : ""}</span>${page.id === "unit-notifications" && notifCount > 0 ? `<span style="margin-inline-start:auto;background:#d65b57;color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;">${notifCount > 9 ? "9+" : notifCount}</span>` : ""}</button>
           </div>
         </div>`;
     }
@@ -3434,7 +3439,66 @@ function applyAdminOrExecRoles(entity, isAdminAccount) {
   const chips = rp.buttons.filter((b) => b.indexOf("notify:") !== 0);
   if (!isAdminAccount && chips.length) S.allowedButtons = chips;
 }
+/* ===== b552: التقارير مقفلة عن حساب مديرة النظام (إقفال في الشاشات، ما ينحذف شي) ===== */
+const ADM_LOCK_VIEWS = ["all-reports", "reports-content", "executive-summary", "executive-final-report", "office-archive", "office-summary", "department-curation", "items-inbox", "exec-decisions", "custom-path-inbox", "unit-all-reports"];
+function admLockOn() { return !!(S.isAdmin && S.currentUser && !(((S.siteSettings || {}).theme || {}).admSeeReports)); }
+function admTestUnit() { return (S.units || []).find((u) => u && u.status !== "disabled" && /التطوع/.test(String(u.name || ""))) || null; }
+function admViewLocked(v) {
+  if (!admLockOn() || !v) return false;
+  if (ADM_LOCK_VIEWS.includes(v) || String(v).indexOf("crpt-") === 0) return true;
+  if (v === "unit-reports" || v === "unit-report" || v === "unit-dashboard") { const t = admTestUnit(); return !t || S.currentUnitId !== t.id; }
+  return false;
+}
+function admHomeHtml() {
+  const t = admTestUnit();
+  const tile = (label, sub, view) => `<button type="button" class="card" data-action="nav-to" data-view="${view}" style="text-align:right;cursor:pointer;border:1px solid ${BORDER};font-family:inherit;padding:16px"><div style="font-size:15px;font-weight:800;color:${ROSE}">${label}</div><div class="hint" style="margin:4px 0 0">${sub}</div></button>`;
+  return `<div class="page-wrap"><div class="page-inner">
+    ${topBarHtml({ title: "لوحة مديرة النظام", subtitle: "إعداد الموقع والمستخدمين والتصميم", icon: typeof iconHome === "function" ? iconHome(18, ROSE) : "", topBarRight: pillBtn("خروج", { variant: "danger", icon: iconLogout(15, DANGER), action: "logout" }) })}
+    <div class="card" style="margin-bottom:14px;background:${GRAY_BG}"><div style="font-weight:800;margin-bottom:4px">🔒 التقارير مقفلة عن حساب مديرة النظام</div><div class="hint" style="margin:0;line-height:1.9">ما تطلع لك التقارير ولا محتواها ولا أرقامها. تقدرين تنقلين تقريرًا من وحدة لوحدة، وترجعينه للوحدة، من «إعدادات الموقع ← الأدوات والصيانة» بدون فتحه.${t ? ` وللتجربة تقدرين تفتحين صفحات «${esc(t.name)}» بس.` : ""}</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">
+      ${tile("إعدادات الموقع", "المظهر، الأرشفة، الأدوات والصيانة (نقل وإرجاع)", "site-settings")}
+      ${tile("المستخدمون", "الهيكل، الحسابات، الأدوار والصلاحيات", "units-manage")}
+      ${tile("تصميم التقارير", "الشكل والمحتوى — المعاينة ببيانات تجريبية", "reports-manage")}
+      ${tile("تصميم اللوحات", "عناصر كل لوحة وأشكالها", "shapes-library")}
+      ${tile("إدارة حقول الأقسام", "الحقول، الإلزامية، أعمدة «إحصائية الإنجاز»", "field-schemas-manage")}
+    </div></div></div>`;
+}
+/* «↩ إرجاع للوحدة» في «الأدوات والصيانة» — بدون فتح التقرير */
+/* b555: «حذف تقرير» في «الأدوات والصيانة» — لمديرة النظام، بدون فتح التقرير */
+function admDelToolHtml() {
+  if (!S.isAdmin) return ""; const st = S.ui.adtT || {}, E = (t) => esc(String(t == null ? "" : t));
+  const units = (S.units || []).filter((u) => u.role !== "admin").slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
+  const u = units.find((x) => x.id === st.unit), reps = u ? (ensureUnitReportsLoaded(u.id) || []).slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)) : [];
+  const rep = reps.find((r) => r.id === st.rep);
+  const dt = (r) => { try { return new Date(r.createdAt || Date.now()).toLocaleDateString("ar-SA-u-ca-islamic", { year: "numeric", month: "long", day: "numeric" }); } catch (e) { return ""; } };
+  const rl = (r) => (r.label || reportPeriodType(r) || "تقرير") + " — " + reportStatusMeta(r.status).label + " — " + dt(r);
+  const lab = (t) => `<div style="font-size:12px;font-weight:700;margin-bottom:4px">${t}</div>`;
+  return `<div class="card" style="margin-bottom:12px"><b>🗑 حذف تقرير</b><div class="hint" style="margin:4px 0 10px">يحذف التقرير نهائيًا من الموقع بأي حالة، مع سجله وملاحظات المراحل. ملفه في Drive (إذا انأرشف) يبقى. الأسلم «إرجاع للوحدة» أو «نقل تقرير» إذا تقدرين.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+      <div>${lab("١. الوحدة")}<select class="input" data-adt="unit"><option value="">اختاري الوحدة</option>${units.map((x) => `<option value="${E(x.id)}"${x.id === st.unit ? " selected" : ""}>${E(x.name)}</option>`).join("")}</select></div>
+      <div>${lab("٢. التقرير")}<select class="input" data-adt="rep"${u ? "" : " disabled"}><option value="">${u ? (reps.length ? "اختاري التقرير" : "ما عندها تقارير") : "اختاري الوحدة أول"}</option>${reps.map((r) => `<option value="${E(r.id)}"${r.id === st.rep ? " selected" : ""}>${E(rl(r))}</option>`).join("")}</select></div>
+    </div>
+    ${rep ? (st.ask ? `<div style="margin-top:10px;background:#fbe9e7;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.9">تحذفين «${E(rep.label || "تقرير")}» من «${E(u.name)}» نهائيًا؟ ما يمكن التراجع.<div style="display:flex;gap:8px;margin-top:8px">${pillBtn("تأكيد الحذف", { variant: "danger", action: "adm-del-do" })}${pillBtn("إلغاء", { variant: "ghost", action: "adm-del-cancel" })}</div></div>` : `<div style="margin-top:10px">${pillBtn("حذف التقرير", { variant: "danger", action: "adm-del-ask" })}</div>`) : ""}
+    ${st.msg ? `<div style="margin-top:8px;color:#2f7a52;font-weight:700">${E(st.msg)}</div>` : ""}</div>`;
+}
+function admRetToolHtml() {
+  if (!S.isAdmin) return ""; const st = S.ui.artT || {}, E = (t) => esc(String(t == null ? "" : t));
+  const units = (S.units || []).filter((u) => u.role !== "admin").slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
+  const u = units.find((x) => x.id === st.unit), reps = u ? (ensureUnitReportsLoaded(u.id) || []).filter((r) => !["draft", "returned", "needs_completion", "not_started"].includes(r.status || "draft")).slice().sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)) : [];
+  const rep = reps.find((r) => r.id === st.rep);
+  const dt = (r) => { try { return new Date(r.createdAt || Date.now()).toLocaleDateString("ar-SA-u-ca-islamic", { year: "numeric", month: "long", day: "numeric" }); } catch (e) { return ""; } };
+  const rl = (r) => (r.label || reportPeriodType(r) || "تقرير") + " — " + reportStatusMeta(r.status).label + " — " + dt(r);
+  const lab = (t) => `<div style="font-size:12px;font-weight:700;margin-bottom:4px">${t}</div>`;
+  return `<div class="card" style="margin-bottom:12px"><b>↩ إرجاع تقرير للوحدة</b><div class="hint" style="margin:4px 0 10px">يرجع التقرير لصاحبته بحالة «بحاجة إلى تعديل» مع ملاحظتك، وينكتب في سجله. ما يتغيّر محتواه ولا ينحذف شي. (للتقارير المرسلة والمكتملة والمعتمدة)</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+      <div>${lab("١. الوحدة")}<select class="input" data-art="unit"><option value="">اختاري الوحدة</option>${units.map((x) => `<option value="${E(x.id)}"${x.id === st.unit ? " selected" : ""}>${E(x.name)}</option>`).join("")}</select></div>
+      <div>${lab("٢. التقرير")}<select class="input" data-art="rep"${u ? "" : " disabled"}><option value="">${u ? (reps.length ? "اختاري التقرير" : "ما عندها تقارير مرسلة") : "اختاري الوحدة أول"}</option>${reps.map((r) => `<option value="${E(r.id)}"${r.id === st.rep ? " selected" : ""}>${E(rl(r))}</option>`).join("")}</select></div>
+    </div>
+    ${rep ? `<div style="margin-top:10px">${lab("٣. الملاحظة (مطلوبة)")}<textarea id="adm-ret-notes" class="input" rows="3" style="width:100%" placeholder="سبب الإرجاع"></textarea><div id="adm-ret-err" class="hint" style="color:${DANGER};margin:6px 0 0"></div><div style="margin-top:8px">${pillBtn("إرجاع للوحدة", { action: "adm-return", data: { unitId: u.id, reportId: rep.id } })}</div></div>` : ""}
+    ${st.msg ? `<div style="margin-top:8px;color:#2f7a52;font-weight:700">${E(st.msg)}</div>` : ""}</div>`;
+}
 function pageAllowedForView(view) {
+  if (admViewLocked(view)) return false;
   if (view === "shapes-library" || view === "rpx-library") return !!S.isAdmin; // b124: لمديرة النظام فقط
   const list = S.allowedPages || [];
   const alias = view === "org-levels" || view === "org-chart" ? "units-manage" : (MERGED_PAGE_MAP[view] || view);
@@ -5303,7 +5367,7 @@ function dashFieldBlockHtml(kind, sid, units) {
 
 const ROUTE_SECS = ["challenges", "recommendations", "improvement", "initiatives"]; // b512: نقاط القوة والأثر رجعت لـ«اعتماد أبرز النتائج»
 const AGG_ROUTE_ONLY = ["challenges", "recommendations", "improvement", "initiatives"]; // b512: تصل للإدارة بـ«يُرفع إلى» بس
-const ROUTE_KIND_LEVEL = { dept: "dept", role_asst: "asst", executive: "exec", level: "lvl" };
+const ROUTE_KIND_LEVEL = { dept: "dept", role_asst: "asst", executive: "exec", level: "lvl", office: "lvl" }; /* b554: المكتب مستوى */
 function routeUnitCtx() { return (S.units || []).find((u) => u.id === S.currentUnitId) || null; }
 function routeChainLevels(unit) { // المستويات فوق الوحدة (لها حسابات) من الأقرب للأبعد
   const out = []; if (!unit) return out;
@@ -5318,6 +5382,7 @@ function myRouteLevelIds() {
   const s = new Set(); if (S.levelScope && S.levelScope.levelId) s.add(S.levelScope.levelId);
   if (S.isDepartmentUser && S.currentDepartmentId) olActive().forEach((l) => { if (l.linkKind === "dept" && l.linkId === S.currentDepartmentId) s.add(l.id); });
   if (S.isExecutive || S.isAdmin) olActive().forEach((l) => { if (olLevelIsExec(l)) s.add(l.id); });
+  if (S.isOfficeUser && S.currentOfficeId) olActive().forEach((l) => { if (l.linkKind === "office" && l.linkId === S.currentOfficeId) s.add(l.id); }); /* b554 */
   return s;
 }
 function routeMine(v, lv) { return v === lv || (typeof v === "string" && v.indexOf("lvl:") === 0 && myRouteLevelIds().has(v.slice(4))); }
@@ -5359,6 +5424,7 @@ function inboxScope() {
   if (S.isExecutive) return { kind: dashRoleKind() === "role_asst" ? "role_asst" : "executive", units: S.units.filter(act) };
   if (S.isAdmin) return { kind: "executive", units: S.units.filter(act) };
   if (S.levelScope && S.levelScope.unitIds) return { kind: "level", units: S.units.filter((u) => act(u) && S.levelScope.unitIds.has(u.id)) };
+  if (S.isOfficeUser && S.currentOfficeId && officeStructLevel(S.currentOfficeId)) { const ids = officeStructUnitIds(S.currentOfficeId); return { kind: "office", units: S.units.filter((u) => act(u) && (ids ? ids.has(u.id) : officeUnits(S.currentOfficeId).some((x) => x.id === u.id))) }; } /* b554 */
   return null;
 }
 function inboxItems(kind, units) {
@@ -5389,7 +5455,7 @@ function renderItemsInbox0() {
       <textarea id="rn-${esc(id)}" rows="2" placeholder="${x.sid === "challenges" ? "الحل الذي تم (إلزامي عند «تم حلها») أو سبب عدم الحل (إلزامي عند «لم تتم»)" : "ملاحظة (إلزامية عند «لم تتم»)"}" style="width:100%;margin-top:8px;border:1px solid #e6dde0;border-radius:10px;padding:8px;font:inherit;font-size:12.5px;"></textarea>
       <div style="display:flex;gap:8px;margin-top:8px;"><button type="button" class="ct-more" data-action="route-decide" data-id="${esc(id)}" data-dec="done" style="background:#6b2139;color:#fff;">${esc(ROUTE_DONE_LABEL[x.sid] || "تمت المعالجة")}</button><button type="button" class="ct-more" data-action="route-decide" data-id="${esc(id)}" data-dec="esc">${lv === "exec" ? "لم تتم — تبقى قائمة" : "لم تتم — تصعيد إلى " + esc(routeNextLabel(x.sid, x.it, lv))}</button></div></div>`;
   };
-  return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "ما يحتاج قرار", subtitle: (routeLvLabel(lv) || ((S.levelScope && olFind(S.levelScope.levelId)) || {}).name || "") + " — " + rows.length + " بند بانتظار قرارك", right })}${rows.length ? rows.map(card).join("") : `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد بنود واردة بانتظارك.</div>`}</div></div>`;
+  return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "ما يحتاج قرار", subtitle: (routeLvLabel(lv) || ((S.levelScope && olFind(S.levelScope.levelId)) || {}).name || (S.isOfficeUser && typeof currentOffice === "function" && currentOffice() ? currentOffice().name : "")) + " — " + rows.length + " بند بانتظار قرارك", right })}${rows.length ? rows.map(card).join("") : `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد بنود واردة بانتظارك.</div>`}</div></div>`;
 }
 function routeDecide(id, dec, note) {
   const [uid_, rid, sid, iid] = String(id).split("|"); const sc = SECTION_FIELD_SCHEMAS[sid], owner = DASH_FLD_OWNER[sid] || sid;
@@ -5402,6 +5468,7 @@ function routeDecide(id, dec, note) {
     const hist = (it.routeHist || []).concat([{ lvl: hl, dec, note: note || "", at: Date.now() }]);
     if (dec === "done") return { ...it, routeHist: hist, routeDone: true, routeCur: hl };
     if (tree) { const nx = routeNextAbove(cur.slice(4)); return nx ? { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id } : { ...it, routeHist: hist, routeCur: "exec", routeCurLevel: "" }; }
+    if (lv === "dept") { try { const u0 = (S.units || []).find((x) => x.id === uid_), ch = routeChainLevels(u0), my = myRouteLevelIds(), i0 = ch.findIndex((l) => my.has(l.id)), nx = i0 >= 0 ? ch[i0 + 1] : null; if (nx && nx.linkKind === "office") return { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id }; } catch (e) {} } /* b554: من القسم للمكتب إذا فوقه في الهيكل */
     return { ...it, routeHist: hist, routeCur: ROUTE_NEXT[lv] || "exec", routeCurLevel: "" };
   });
   saveReportEntry(uid_, { ...entry, sections: { ...entry.sections, [owner]: { ...sec, data: { ...sec.data, [sc.arrayKey]: nextArr } } } });
@@ -6933,7 +7000,7 @@ function renderDashboard() {
     if (rk0 === "role_sec") return renderDashboardBody(S.units.filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive"), { kind: "role_sec" });
     return renderExecutiveDashboard(undefined, undefined, rk0 === "role_asst" ? { kind: "role_asst" } : undefined);
   }
-  const adminDeptPreview = S.isAdmin && S.ui.previewDeptId && (S.departments || []).some((d) => d.id === S.ui.previewDeptId);
+  const adminDeptPreview = S.isAdmin && !admLockOn() && S.ui.previewDeptId && (S.departments || []).some((d) => d.id === S.ui.previewDeptId);
   if ((S.isDepartmentUser && S.currentDepartmentId) || adminDeptPreview) {
     const dept = S.departments.find((d) => d.id === (adminDeptPreview ? S.ui.previewDeptId : S.currentDepartmentId));
     if (!dept) return `<div class="page-wrap"><div class="page-inner"><div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا يوجد قسم مرتبط بهذا الحساب.</div></div></div>`;
@@ -6957,7 +7024,8 @@ function renderDashboard() {
     if (!office) return renderOfficeDashboard();
     // نفس استثناء "وحدة" تقرير القسم/المكتب الذاتي من بطاقات إحصاءات المكتب —
     // تظهر فقط ضمن "جميع التقارير" لمن أعلى من المكتب.
-    const units = officeUnits(office.id).filter((u) => u.role !== "self_report");
+    const sIds = officeStructUnitIds(office.id); /* b554 */
+    const units = (sIds ? (S.units || []).filter((u) => sIds.has(u.id) && u.status === "active") : officeUnits(office.id)).filter((u) => u.role !== "self_report");
     return renderDashboardBody(units, {
       kind: "office",
       title: office.name,
@@ -6987,6 +7055,7 @@ function renderDashboard() {
   // العليا إن وصلت هنا) — نفس السلوك الكامل غير المُقيَّد تمامًا كما كان،
   // باستثناء "وحدات" التقارير الذاتية (self_report) حتى يبقى "عدد الوحدات"
   // صحيحًا ولا تُحتسب هذي التقارير كوحدات فعلية.
+  if (admLockOn()) return admHomeHtml(); /* b552 */
   { const rk = !S.isAdmin ? dashRoleKind() : null;
     if (rk === "role_asst") return renderExecutiveDashboard(undefined, undefined, { kind: "role_asst" });
     return renderDashboardBody(S.units.filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive"), rk ? { kind: rk } : {}); }
@@ -9302,7 +9371,8 @@ function archiveCardHtml(theme) {
   const a = archiveCfg(theme);
   const tog = (key, label) => `<button type="button" data-action="ar-toggle" data-key="${key}" aria-pressed="${a[key] ? "true" : "false"}" style="font-family:inherit;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${a[key] ? GREEN : BORDER};background:${a[key] ? GREEN_BG : "#fff"};color:${a[key] ? GREEN : INK};">${a[key] ? "✓ " : ""}${label}</button>`;
   const fld = (label, inner, hint) => `<div style="margin-bottom:14px;"><div style="font-size:13px;font-weight:700;margin-bottom:6px;">${label}</div>${inner}${hint ? `<div class="hint" style="margin-top:4px;">${hint}</div>` : ""}</div>`;
-  const inp = (key, ph, dir) => `<input type="text" class="input" data-ar="${key}" value="${esc(a[key] || "")}" placeholder="${esc(ph)}" ${dir ? `dir="${dir}"` : ""} style="width:100%;" />`;
+  const svB = (k) => `<button type="button" class="pill-btn ${(S.ui.arSaved || {})[k] ? "pill-ghost" : "pill-primary"}" data-action="ar-save-now" data-key="${esc(k)}" title="حفظ الرابط" aria-label="حفظ الرابط" style="flex-shrink:0;padding:0 14px;min-height:40px;">${(S.ui.arSaved || {})[k] ? "✓ انحفظ" : "💾 حفظ"}</button>`; /* b556: حفظ جنب كل رابط */
+  const inp = (key, ph, dir) => `<div style="display:flex;gap:6px;align-items:center;"><input type="text" class="input" data-ar="${key}" value="${esc(a[key] || "")}" placeholder="${esc(ph)}" ${dir ? `dir="${dir}"` : ""} style="flex:1;min-width:0;" />${svB(key)}</div>`;
   const bad = (v) => v && !/^https:\/\/[^\s]+$/.test(v);
   return `<div class="card" style="margin-bottom:16px;max-width:760px;">
     <div class="subhead" style="margin-top:0;">الأرشفة و Drive</div>
@@ -9314,7 +9384,7 @@ function archiveCardHtml(theme) {
     ${fld("مجلد خاص لكل وحدة", `<div>${tog("unitFolders", a.unitFolders ? "مفعّل" : "متوقف")}</div>`, "داخل المجلد المركزي. يُشارَك المجلد كـ«محرر» مع حساب الإرسال.")}
     ${fld("نسخة Word مع PDF", `<div>${tog("wordCopy", a.wordCopy ? "مفعّل" : "متوقف")}</div>`, "يُحفظ مع كل تقرير معتمد ملف Word قابل للتعديل بجانب الـ PDF، في نفس المجلدات.")}
     ${a.wordCopy ? fld("مصدر ملف PDF في الأرشيف", `<div>${tog("pdfFromWord", a.pdfFromWord ? "من ملف Word" : "من صفحات الموقع")}</div>`, a.pdfFromWord ? "السكربت يحوّل ملف Word إلى PDF (نص حقيقي يُبحث فيه). يحتاج تفعيل خدمة «Drive API» في السكربت مرة واحدة، وإذا تعذّر التحويل يُحفظ PDF الموقع تلقائيًا." : "PDF مصوَّر من صفحات الموقع كما تظهر تمامًا (الطريقة الحالية).") : ""}
-    ${(S.departments || []).length ? fld("مجلد كل قسم في Drive (اختياري)", (S.departments || []).map((dp) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(dp.name)}</div><input type="text" class="input" data-ar-dept="${esc(dp.id)}" value="${esc(((a.deptFolders || {})[dp.id]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join("") + treeParentBoxesNoDept().map((b) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(b.name)}</div><input type="text" class="input" data-ar-dept="${esc(b.key)}" value="${esc(((a.deptFolders || {})[b.key]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join(""), "تُحفظ فيه نسخة من تقارير وحدات القسم المعتمدة. شاركيه «محرر» مع حساب الإرسال. أما مجلد الوحدة فيُضبط من «إعدادات الوحدة ← الأرشفة».") : ""}
+    ${(S.departments || []).length ? fld("مجلد كل قسم في Drive (اختياري)", (S.departments || []).map((dp) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(dp.name)}</div><div style="display:flex;gap:6px;align-items:center;"><input type="text" class="input" data-ar-dept="${esc(dp.id)}" value="${esc(((a.deptFolders || {})[dp.id]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="flex:1;min-width:0;" />${svB("dept:" + dp.id)}</div></div>`).join("") + treeParentBoxesNoDept().map((b) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(b.name)}</div><input type="text" class="input" data-ar-dept="${esc(b.key)}" value="${esc(((a.deptFolders || {})[b.key]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join(""), "تُحفظ فيه نسخة من تقارير وحدات القسم المعتمدة. شاركيه «محرر» مع حساب الإرسال. أما مجلد الوحدة فيُضبط من «إعدادات الوحدة ← الأرشفة».") : ""}
     ${a.unitFolders ? fld("بريد حساب الإرسال (محرر)", inp("senderEmail", "name@gmail.com", "ltr")) : ""}` : ""}
     ${arcPerCardHtml(a)}
     ${a.drive ? arcReuploadHtml() + arcBackupHtml() + arcRestoreHtml() : ""}
@@ -10800,6 +10870,7 @@ function rptFakeUnitReport() {
     if (!Array.isArray(arr)) return;
     arr.forEach((it, i) => (sc.fields || []).forEach((f) => { if (f && f.id && !rptHasValue(it[f.id])) it[f.id] = rptFakeFieldValue(f, i); }));
   });
+  try { const pp = (((rep.sections || {}).programs || {}).data || {}).programs; if (pp && pp[0] && !(pp[0].counts || []).length) { const cs = pcDefCols("مركز"), rc = pcResCols({}), nm = (n, a) => { const v = {}, r = {}; cs.forEach((c, j) => { v["c:" + c.id] = c.kind === "نص" ? "نموذج" : c.kind === "نعم/لا" ? "نعم" : String(a + j * 3); }); rc.forEach((c, j) => { r[c.id] = String(j ? Math.max(1, Math.round(a / (j + 1))) : a * 2); }); return { id: "fn" + n, name: "مركز " + n, t: 1, d: n < 3 ? 1 : 0, v, r }; }; pp[0].counts = [{ id: "fc1", unit: "مركز", target: "3", done: "2", nmMode: "yn", resOn: true, names: [nm(1, 30), nm(2, 24), nm(3, 18)] }, { id: "fc2", unit: "طالبة", target: "150", done: "132" }]; } } catch (e) {} /* b552: نموذج «إحصائية الإنجاز» للمعاينة */
   return rep;
 }
 function rptFakeFieldValue(f, i) {
@@ -11375,7 +11446,7 @@ function siteToolsHtml() {
     if (!st.scan && !st.msg && au && !empty) S.ui.cln = { scan: au };
     cln = (st.scan || st.msg || !empty) ? clnToolHtml() : "";
   } catch (e) { cln = clnToolHtml(); }
-  return `<div class="hint" style="margin-bottom:12px;">أدوات تخص بيانات الموقع كله: ربط الأدوات والشواهد، نقل تقرير، دمج المؤشرات، وخيارات الفترات.${cln ? "" : " ما فيه بيانات قديمة تحتاج تنظيف ✓"}</div>` + cln + lnkCardHtml() + mvToolHtml() + rptSiteOptsHtml("gen");
+  return `<div class="hint" style="margin-bottom:12px;">أدوات تخص بيانات الموقع كله: ربط الأدوات والشواهد، نقل تقرير، دمج المؤشرات، وخيارات الفترات.${cln ? "" : " ما فيه بيانات قديمة تحتاج تنظيف ✓"}</div>` + cln + lnkCardHtml() + mvToolHtml() + admRetToolHtml() + admDelToolHtml() + rptSiteOptsHtml("gen");
 }
 /* b486: «نقل تقرير من وحدة لوحدة» في إعدادات الموقع (مديرة النظام) — بدل زر «نقل» في «جميع التقارير» */
 function mvToolHtml() {
@@ -11489,7 +11560,7 @@ function rmGenHtml(st, which) {
     rmAcc("gen-lock", "التثبيت ونسخ التنسيق", "تثبيت شكل المعتمدة ونسخ الإعدادات", rptFreezeHtml() + `<div style="margin-top:12px">${rpxPresetsHtml()}</div>`, false);
 }
 function rmRealReports() {
-  const out = [];
+  const out = []; if (admLockOn()) return out; /* b552: معاينة التصميم ببيانات تجريبية */
   try { (S.units || []).filter((u) => u && u.role !== "admin" && u.role !== "executive" && u.status !== "disabled").forEach((u) => (ensureUnitReportsLoaded(u.id) || []).forEach((r) => { if (r && r.sections && Object.keys(r.sections).length) out.push({ unit: u, report: r }); })); } catch (e) {}
   const rank = (x) => (["approved", "completed"].indexOf(x.report.status) >= 0 ? 2 : 0) + (Number(x.report.updatedAt) || 0) / 1e14;
   return out.sort((a, b) => rank(b) - rank(a)).slice(0, 60);
@@ -11537,7 +11608,7 @@ function rmBuildDoc(st, d) {
   let doc = "", info = "", filled = [];
   try {
     if (st.sel === "unit") { if (pick) { const f = rmFillUnitSample(pick.report); filled = f.filled; doc = fullReportOrPreviewBody(pick.unit, f.report, null, { settings: d }); } else doc = fullReportOrPreviewBody(RPT_FAKE_UNIT, rptFakeUnitReport(), null, { settings: d }); info = pick ? "" : "ما فيه تقارير حقيقية بعد — المعاينة ببيانات نموذجية"; }
-    else { let rd = null; try { rd = aggReportData(d, { term: true }); if (!rd || !rd.total) rd = null; } catch (e) { rd = null; } if (rd) { const f = rmFillAggSample(rd, d); filled = f.filled; rd = f.rd; } doc = aggReportDocHtml(d, rd || aggFakeData(d)); info = rd ? "" : "ما فيه تقارير معتمدة بعد — المعاينة ببيانات نموذجية"; }
+    else { let rd = null; try { rd = admLockOn() ? null : aggReportData(d, { term: true }); if (!rd || !rd.total) rd = null; } catch (e) { rd = null; } if (rd) { const f = rmFillAggSample(rd, d); filled = f.filled; rd = f.rd; } doc = aggReportDocHtml(d, rd || aggFakeData(d)); info = rd ? "" : "ما فيه تقارير معتمدة بعد — المعاينة ببيانات نموذجية"; }
   } catch (e) { console.error(e); doc = `<div class="hint">تعذّر عرض المعاينة.</div>`; }
   return { doc, info, filled, pick, realReps };
 }
@@ -11610,7 +11681,7 @@ function renderRmFullPreview() {
   let doc = "", info = "", filled = [];
   try {
     if (st.sel === "unit") { if (pick) { const f = rmFillUnitSample(pick.report); filled = f.filled; doc = fullReportOrPreviewBody(pick.unit, f.report, null, { settings: d }); } else doc = fullReportOrPreviewBody(RPT_FAKE_UNIT, rptFakeUnitReport(), null, { settings: d }); info = pick ? "" : "ما فيه تقارير حقيقية بعد — المعاينة ببيانات نموذجية"; }
-    else { let rd = null; try { rd = aggReportData(d, { term: true }); if (!rd || !rd.total) rd = null; } catch (e) { rd = null; } if (rd) { const f = rmFillAggSample(rd, d); filled = f.filled; rd = f.rd; } doc = aggReportDocHtml(d, rd || aggFakeData(d)); info = rd ? "" : "ما فيه تقارير معتمدة بعد — المعاينة ببيانات نموذجية"; }
+    else { let rd = null; try { rd = admLockOn() ? null : aggReportData(d, { term: true }); if (!rd || !rd.total) rd = null; } catch (e) { rd = null; } if (rd) { const f = rmFillAggSample(rd, d); filled = f.filled; rd = f.rd; } doc = aggReportDocHtml(d, rd || aggFakeData(d)); info = rd ? "" : "ما فيه تقارير معتمدة بعد — المعاينة ببيانات نموذجية"; }
   } catch (e) { console.error(e); doc = `<div class="hint">تعذّر عرض المعاينة.</div>`; }
   const sel = st.sel === "unit" && realReps.length > 1 ? `<select class="input" data-rm-src="1" aria-label="التقرير" style="width:auto;max-width:100%;min-height:40px;border-radius:999px;padding:0 12px;font-size:13px">${realReps.map((x, i) => `<option value="${esc(x.report.id)}"${pick && pick.report.id === x.report.id ? " selected" : ""}>${esc(x.unit.name || "")} — ${esc(x.report.label || "تقرير")}${i === 0 ? " (الأحدث)" : ""}</option>`).join("")}</select>` : "";
   const name = st.sel === "unit" ? "تقرير الوحدة" : st.sel === "final" ? "التقرير الإداري النهائي" : ((rptSettings(st.sel) || {}).name || "تقرير مجمّع");
@@ -12142,6 +12213,17 @@ function scopedUnitSwitcherHtml() {
 // الجهات التي يقدر الحساب الحالي يعتمد لها — تتكيّف مع نطاق الحساب (نفس فكرة
 // "لوحة المعلومات"): مديرة النظام/الإدارة العليا = كل المكاتب والأقسام، المكتب =
 // مكتبه وأقسامه، القسم = قسمه، الوحدة = قسم وحدتها.
+/* b554: نطاق حساب المكتب من الهيكل (null = المكتب ما له مكان في الهيكل → الطريقة القديمة) */
+function officeStructLevel(officeId) { return olActive().find((l) => l.linkKind === "office" && l.linkId === officeId) || null; }
+function officeStructUnitIds(officeId) {
+  const ol = officeStructLevel(officeId); if (!ol) return null; const ids = new Set();
+  olDescendantIds(ol.id).forEach((id) => { const l = olFind(id); if (!l || !l.linkKind || !l.linkId) return;
+    if (l.linkKind === "unit") ids.add(l.linkId);
+    else if (l.linkKind === "dept") (deptUnitsByStructure(l.linkId) || []).forEach((u) => ids.add(u.id));
+    else if (l.linkKind === "office") ((officeTreeUnits(l.linkId) || officeUnitsBase(l.linkId)) || []).forEach((u) => ids.add(u.id)); });
+  return ids.size ? ids : null;
+}
+function officeStructDeptIds(officeId) { const ol = officeStructLevel(officeId); if (!ol) return null; const s = new Set(); olDescendantIds(ol.id).forEach((id) => { const l = olFind(id); if (l && l.linkKind === "dept" && l.linkId) s.add(l.linkId); }); return s; }
 function curationTargets() {
   const depts = (S.departments || []).filter((d) => d.status !== "inactive");
   const offices = (S.offices || []).filter((o) => o.status !== "inactive");
@@ -12152,6 +12234,8 @@ function curationTargets() {
   if (S.currentOfficeId) {
     const o = offices.find((x) => x.id === S.currentOfficeId);
     if (o) addO(o);
+    const sd = officeStructDeptIds(S.currentOfficeId); /* b554: الأقسام اللي تحت المكتب في الهيكل */
+    if (sd) { depts.filter((d) => sd.has(d.id)).forEach(addD); return T; }
     const ids = officeScopeIds(S.currentOfficeId);
     depts.filter((d) => ids.includes(d.officeId)).forEach(addD);
     return T;
@@ -14894,6 +14978,7 @@ function reportCardHtml(unit, entry) {
       ${showManagerNotesToUnit ? `<button class="pill-btn pill-ghost" data-action="toggle-report-notes" data-id="${entry.id}" style="width:100%;">${iconEye(14, INK)} ${showNotes ? "إخفاء الملاحظات" : "عرض الملاحظات"}</button>` : ""}
       ${showManagerNotesToUnit && showNotes ? `<div class="hint" style="text-align:right;">${esc(managerNotes)}</div>` : ""}
       ${pillBtn(entry.status === "returned" ? "إعادة التعديل" : "استكمال التقرير", { icon: iconPencil(14, "#fff"), action: "open-report", data: { unitId: unit.id, reportId: entry.id, btn: "card-reedit" } })}
+      ${actionAllowed("delete-returned-report") ? (S.ui.confirmDelRetId === entry.id ? `<div class="hint bad" style="margin:4px 0 0;">حذف هذا التقرير نهائي ولا يمكن التراجع عنه.</div><div style="display:flex;gap:6px;">${pillBtn("تأكيد الحذف", { variant: "danger", icon: iconTrash(14, "#fff"), action: "delete-returned-report", data: { unitId: unit.id, reportId: entry.id } })}${pillBtn("إلغاء", { variant: "ghost", action: "cancel-del-ret" })}</div>` : `<button type="button" class="pill-btn pill-ghost" data-action="confirm-del-ret" data-id="${entry.id}" style="width:100%;color:${DANGER};">${iconTrash(14, DANGER)} حذف التقرير</button>`) : ""}
     </div>`;
   } else {
     // مكتمل أو معتمد
@@ -14902,6 +14987,7 @@ function reportCardHtml(unit, entry) {
       ${canResend ? pillBtn("إرسال", { icon: iconCheckCircle(14, "#fff"), action: "resend-open", data: { unitId: unit.id, reportId: entry.id } }) : ""}
       ${pillBtn("عرض", { variant: "ghost", icon: iconChevronLeft(14, ROSE), action: "view-report-pdf", data: { unitId: unit.id, reportId: entry.id, btn: "card-view" } })}
       ${pillBtn("تنزيل PDF", { variant: "ghost", icon: iconDownload(14, INK), action: "view-report-pdf", data: { unitId: unit.id, reportId: entry.id, btn: "card-download" } })}
+      ${(entry.status === "completed" || entry.status === "approved") && actionAllowed("delete-returned-report") ? (S.ui.confirmDelRetId === entry.id ? `<div style="width:100%"><div class="hint bad" style="margin:4px 0;">حذف هذا التقرير نهائي ولا يمكن التراجع عنه.${entry.status === "approved" ? " ملفه في Drive يبقى." : ""}</div><div style="display:flex;gap:6px;">${pillBtn("تأكيد الحذف", { variant: "danger", icon: iconTrash(14, "#fff"), action: "delete-returned-report", data: { unitId: unit.id, reportId: entry.id } })}${pillBtn("إلغاء", { variant: "ghost", action: "cancel-del-ret" })}</div></div>` : `<button class="icon-btn" style="border:1px solid ${BORDER}" data-action="confirm-del-ret" data-id="${entry.id}" title="حذف التقرير">${iconTrash(14, DANGER)}</button>`) : ""}
     </div>`;
   }
 
@@ -23438,7 +23524,7 @@ function attachFormListeners() {
       S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
       const th = S.siteSettings.theme || {};
       S.siteSettings = { ...S.siteSettings, theme: { ...th, archive: { ...archiveCfg(th), [el.dataset.ar]: el.value.trim() } } };
-      S.ui.siteSettingsSaved = false;
+      S.ui.siteSettingsSaved = false; if (S.ui.arSaved) { delete S.ui.arSaved[el.dataset.ar]; const b = document.querySelector(`[data-action="ar-save-now"][data-key="${el.dataset.ar}"]`); if (b) { b.textContent = "💾 حفظ"; b.className = "pill-btn pill-primary"; } }
       return;
     }
     if (el.id === "og-q") { S.ui.ogQ = el.value; const q = String(el.value || "").trim().toLowerCase(); document.querySelectorAll("[data-og-row]").forEach((r) => { r.style.display = !q || r.getAttribute("data-og-row").includes(q) ? "" : "none"; }); return; }
@@ -23760,6 +23846,8 @@ function attachFormListeners() {
     if (el.dataset && el.dataset.cb) { const st = cbState(); st[el.dataset.cb] = el.value; if (el.dataset.cb === "sid") st.fields = null; if (el.dataset.cb !== "name") render(); return; }
     if (el.dataset && el.dataset.pwLink && el.value) { const p = pwProg(el.dataset.pwLink), cur = getCurrentReportEntry(); if (p && cur) { const old = (cur.sections || {}).tools || {}, arr = ((old.data || {}).tools || []).map((t) => t.id === el.value ? { ...t, relatedProgram: String(p.name || "").trim(), linkKind: "work", linkIds: [p.id] } : t); saveReportEntry(S.currentUnitId, { ...cur, sections: { ...cur.sections, tools: { ...old, data: { ...(old.data || {}), tools: arr }, updatedAt: Date.now() } }, updatedAt: Date.now() }); } render(); return; }
     if (b480Change(el)) return;
+    if (el.dataset && el.dataset.adt) { const st = S.ui.adtT || (S.ui.adtT = {}); st[el.dataset.adt] = el.value; if (el.dataset.adt === "unit") st.rep = ""; st.ask = false; st.msg = ""; render(); return; }
+    if (el.dataset && el.dataset.art) { const st = S.ui.artT || (S.ui.artT = {}); st[el.dataset.art] = el.value; if (el.dataset.art === "unit") st.rep = ""; st.msg = ""; render(); return; }
     if (el.dataset && el.dataset.mvt) { const st = S.ui.mvT || (S.ui.mvT = {}); const f = el.dataset.mvt; st[f] = el.value; if (f === "from") { st.rep = ""; st.to = ""; } if (f === "rep") st.to = ""; st.ask = false; st.msg = ""; render(); return; }
     if (el.dataset && el.dataset.lnkSel) { const st = S.ui.lnk || {}; (st.sel = st.sel || {})[el.dataset.lnkSel] = el.checked; render(); return; }
     if (el.dataset && el.dataset.lnkCh) { const st = S.ui.lnk || {}; (st.ch = st.ch || {})[el.dataset.lnkCh] = el.value; (st.sel = st.sel || {})[el.dataset.lnkCh] = !!el.value; render(); return; }
@@ -24428,6 +24516,14 @@ function attachClickListener() {
         S.ui.siteSettingsSaved = false; render();
         break;
       }
+      case "ar-save-now": { /* b556: يحفظ الرابط في القاعدة على طول */
+        if (!S.isAdmin) break;
+        const k = ds.key, inEl = k.indexOf("dept:") === 0 ? document.querySelector(`[data-ar-dept="${k.slice(5)}"]`) : document.querySelector(`[data-ar="${k}"]`);
+        const v = inEl ? String(inEl.value || "").trim() : "";
+        if (v && !/^https:\/\//.test(v)) { alert("الرابط لازم يبدأ بـ https://"); break; }
+        saveSiteTheme((th) => { const c = archiveCfg(th || {}); if (k.indexOf("dept:") === 0) { const df = { ...(c.deptFolders || {}) }; if (v) df[k.slice(5)] = v; else delete df[k.slice(5)]; return { archive: { ...c, deptFolders: df } }; } return { archive: { ...c, [k]: v } }; });
+        S.ui.arSaved = { ...(S.ui.arSaved || {}), [k]: true }; render(); break;
+      }
       case "ar-toggle": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب مديرة النظام ثم أعيدي المحاولة."); break; }
         S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
@@ -24986,6 +25082,17 @@ function attachClickListener() {
         S.ui.personConfirmDeleteId = null; render(); break;
       }
       case "confirm-delete-report": S.ui.confirmDeleteReportId = ds.id; render(); break;
+      case "confirm-del-ret": S.ui.confirmDelRetId = ds.id; render(); break;
+      case "cancel-del-ret": S.ui.confirmDelRetId = null; render(); break;
+      case "delete-returned-report": { /* b555: حذف تقرير راجع — صلاحية لحالها */
+        if (!actionAllowed("delete-returned-report")) break;
+        const e0 = (ensureUnitReportsLoaded(ds.unitId) || []).find((r) => r.id === ds.reportId);
+        if (!e0 || !["returned", "needs_completion", "completed", "approved"].includes(e0.status)) break;
+        S.reports[ds.unitId] = dataStore.deleteOneReport(ds.unitId, ds.reportId); S.ui.confirmDelRetId = null; render(); break;
+      }
+      case "adm-del-ask": if (S.ui.adtT) S.ui.adtT.ask = true; render(); break;
+      case "adm-del-cancel": if (S.ui.adtT) S.ui.adtT.ask = false; render(); break;
+      case "adm-del-do": { const st = S.ui.adtT || {}; if (!S.isAdmin || !st.unit || !st.rep) break; const prev = S.__adminAllowWrite; S.__adminAllowWrite = true; try { S.reports[st.unit] = dataStore.deleteOneReport(st.unit, st.rep); } finally { S.__adminAllowWrite = prev; } S.ui.adtT = { unit: st.unit, msg: "انحذف التقرير ✓" }; render(); break; }
       case "cancel-delete-report": S.ui.confirmDeleteReportId = null; render(); break;
       case "toggle-report-notes": S.ui.showReportNotesId = S.ui.showReportNotesId === ds.id ? null : ds.id; render(); break;
       case "mv-open": if (S.isAdmin) { S.ui.mvRep = { unitId: ds.unitId, reportId: ds.reportId, to: "" }; render(); window.scrollTo(0, 0); } break;
@@ -25225,7 +25332,7 @@ function attachClickListener() {
         const notes = ((document.getElementById("adm-ret-notes") || {}).value || "").trim();
         const err = admReturnReport(ds.unitId, ds.reportId, notes);
         if (err) { const e = document.getElementById("adm-ret-err"); if (e) e.textContent = err; break; }
-        S.ui.admRetOpen = null; if (typeof toast === "function") toast("رجع التقرير للوحدة"); render(); break;
+        S.ui.admRetOpen = null; if (S.ui.artT) { S.ui.artT.rep = ""; S.ui.artT.msg = "رجع التقرير للوحدة ✓"; } if (typeof toast === "function") toast("رجع التقرير للوحدة"); render(); break;
       }
       case "rt-delete-ask": S.ui.rtDeleteId = ds.id; render(); break;
       case "rt-delete-cancel": S.ui.rtDeleteId = null; render(); break;
@@ -26324,7 +26431,7 @@ function trySaveSectionWithStatus(status) {
   const auto = autoSectionComplete(S.activeSectionId, S.sectionDraft);
   if (auto !== null) { status = auto ? "completed" : "draft"; S.sectionCompleted = auto; }
   else if (S.activeSectionId === "comparisons") { const has = (S.sectionDraft.comparisons || []).some(rptHasValue); status = has ? "completed" : "draft"; S.sectionCompleted = has; }
-  else if (S.activeSectionId !== "basic" && S.activeSectionId !== "review") { const has = rptHasValue(S.sectionDraft) && !((S.activeSectionId === "goals" || S.activeSectionId === "kpi") && goalsKpiMissing(S.activeSectionId, S.sectionDraft).length); status = has ? "completed" : "draft"; S.sectionCompleted = has; }
+  else if (S.activeSectionId !== "basic" && S.activeSectionId !== "review") { const gk = S.activeSectionId === "goals" || S.activeSectionId === "kpi"; const has = gk ? (!rptHasValue(S.sectionDraft) || !goalsKpiMissing(S.activeSectionId, S.sectionDraft).length) : rptHasValue(S.sectionDraft); status = has ? "completed" : "draft"; S.sectionCompleted = has; } /* b552: الأهداف والمؤشرات اختيارية — الفاضي مكتمل */
   persistSection(S.activeSectionId, S.sectionDraft, status);
   if (S.sectionSaveError) return false;
   return true;
