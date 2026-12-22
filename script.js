@@ -1460,7 +1460,41 @@ const dataStore = {
 function ensureUnitReportsLoaded(unitId) {
   if (!S.reports[unitId]) S.reports[unitId] = dataStore.getReports(unitId);
   const L = S.reports[unitId]; for (let i = 0; i < L.length; i++) { indStampRows(L[i], unitId); anMigSummary(L[i]); }
+  if (S.__dashRule) return L.filter(dashRuleOk); // b538: أثناء رسم لوحة لها «التقارير اللي تدخل اللوحة»
   return L;
+}
+// b538: «التقارير اللي تدخل اللوحة» لكل نوع حساب — المعتمد فقط وأنواع فترات محددة
+const DASH_RULE_DEFAULT = { approvedOnly: true, periods: ["فصلي", "سنوي", "صيفي"] };
+function dashRepRule(kind) {
+  const c = ((dashConfig() || {})[kind]) || {};
+  let r = c.repRule;
+  if (!r && (kind === "executive" || kind === "role_asst")) r = DASH_RULE_DEFAULT;
+  if (!r) return null;
+  const periods = Array.isArray(r.periods) ? r.periods.filter((x) => PERIOD_TYPES.includes(x)) : [];
+  return (r.approvedOnly || periods.length) ? { approvedOnly: !!r.approvedOnly, periods } : null;
+}
+function dashRuleOk(r) {
+  const R = S.__dashRule; if (!R || !r) return true;
+  if (R.approvedOnly && r.status !== "approved") return false;
+  if (R.periods.length && !R.periods.includes(reportPeriodType(r))) return false;
+  if (R.year && R.year !== "all" && !S.__dashNoYear && String(reportHijriYearNum(r) || "") !== R.year) return false; // b541: السنة المختارة تنطبق على اللوحة كلها
+  return true;
+}
+function dashWithRule(kind, fn) {
+  const prev = S.__dashRule; const r0 = dashRepRule(kind); const y = String((S.ui && S.ui.dashYear) || "all");
+  S.__dashRule = (r0 || y !== "all") ? { approvedOnly: !!(r0 && r0.approvedOnly), periods: (r0 && r0.periods) || [], year: y } : null;
+  try { return fn(); } finally { S.__dashRule = prev; }
+}
+function dashRuleEditorHtml(kid) {
+  if (kid === "admin") return "";
+  const r = dashRepRule(kid) || { approvedOnly: false, periods: [] };
+  const pill = (label, on, action, v) => `<button type="button" class="pill-btn ${on ? "pill-primary" : "pill-ghost"}" style="padding:5px 12px;" data-action="${action}" data-kind="${esc(kid)}" data-v="${esc(v)}">${esc(label)}</button>`;
+  return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;padding:12px 14px;margin-bottom:12px;">
+    <div style="font-weight:800;font-size:13.5px;color:${ROSE};margin-bottom:4px;">التقارير اللي تدخل اللوحة</div>
+    <div class="hint" style="margin:0 0 10px;">ينطبق على كل أرقام لوحة هذا الحساب ورسومها وبطاقات نوع الفترة. الأنواع غير المختارة ما تطلع لهم أبدًا، ولا بطاقتها. ما يتأثر «الأرشيف الكامل» ولا «التقرير الإداري النهائي».</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><button type="button" class="sw-tg ${r.approvedOnly ? "on" : ""}" data-action="dash-rr-appr" data-kind="${esc(kid)}" aria-pressed="${r.approvedOnly}"></button><span style="font-size:13.5px;">المعتمد فقط</span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span style="font-size:12.5px;font-weight:800;margin-left:4px;">أنواع الفترات:</span>${pill("الكل", !r.periods.length, "dash-rr-per", "__all")}${PERIOD_TYPES.map((t) => pill(t, r.periods.includes(t), "dash-rr-per", t)).join("")}</div>
+  </div>`;
 }
 function latestReportForUnit(unitId) {
   const list = ensureUnitReportsLoaded(unitId).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -3647,7 +3681,30 @@ function dashLevelKinds() {
     return olActive().filter((l) => l.loginId && !olIsHiddenLevel(l) && !dashLevelIsExec(l)).filter((l) => { const rid = l.roleId || typeRoleOf("level"); return !(rid && (rid === map.role_sec || rid === map.role_asst)); }).filter((l) => olScopeUnitIds(l.id).size > 0).map((l) => ({ id: "lvl:" + l.id, label: l.name }));
   } catch (e) { return []; }
 }
-function syncDashKinds() { for (let i = DASH_KINDS.length - 1; i >= 0; i--) if (/^lvl:/.test(DASH_KINDS[i].id)) DASH_KINDS.splice(i, 1); dashLevelKinds().forEach((k) => DASH_KINDS.push(k)); }
+function syncDashKinds() { for (let i = DASH_KINDS.length - 1; i >= 0; i--) if (/^(lvl|rb):/.test(DASH_KINDS[i].id)) DASH_KINDS.splice(i, 1); dashLevelKinds().forEach((k) => DASH_KINDS.push(k)); dashRoleBoardKinds().forEach((k) => DASH_KINDS.push(k)); }
+// b539: «لوحة خاصة لدور» — مديرة النظام تختار دورًا فتصير له لوحة مستقلة (النوع "rb:<roleId>")
+function dashRoleBoardIds() { const l = (dashConfig() || {})._roleBoards; return Array.isArray(l) ? l.filter((id) => { try { return rolesList().some((r) => r.id === id); } catch (e) { return false; } }) : []; }
+function dashRoleBoardKinds() { try { return dashRoleBoardIds().map((id) => ({ id: "rb:" + id, label: "دور: " + ((rolesList().find((r) => r.id === id) || {}).name || id) })); } catch (e) { return []; } }
+function dashMyRoleBoard() {
+  const ids = [];
+  try { const p = S.currentPersonId ? personsList().find((x) => x.id === S.currentPersonId) : null; if (p && p.roleId) ids.push(p.roleId); } catch (e) { /* تجاهل */ }
+  try { if (S.currentEntryRoleName) rolesList().filter((r) => r.name === S.currentEntryRoleName).forEach((r) => ids.push(r.id)); } catch (e) { /* تجاهل */ }
+  try { if (S.levelScope && S.levelScope.roleId) ids.push(S.levelScope.roleId); } catch (e) { /* تجاهل */ }
+  const set = dashRoleBoardIds(); const hit = ids.find((id) => set.includes(id));
+  return hit ? "rb:" + hit : null;
+}
+function dashRoleBoardAddHtml(kid) {
+  let roles = []; try { roles = rolesList(); } catch (e) { roles = []; }
+  const used = new Set(dashRoleBoardIds());
+  const opts = roles.filter((r) => !used.has(r.id)).map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+  const rm = /^rb:/.test(kid) ? pillBtn("إزالة اللوحة الخاصة لهذا الدور", { variant: "ghost", action: "dash-rb-del", data: { role: kid.slice(3) } }) : "";
+  return `<div style="border:1px dashed ${BORDER};border-radius:14px;background:#fff;padding:10px 14px;margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+    <span style="font-size:13px;font-weight:800;">لوحة خاصة لدور:</span>
+    <select class="input" id="dash-rb-pick" style="max-width:260px;"><option value="">اختاري الدور</option>${opts}</select>
+    ${pillBtn("إضافة", { variant: "ghost", action: "dash-rb-add" })}${rm}
+    <div class="hint" style="margin:0;width:100%;">صاحبة هذا الدور تشوف لوحتها الخاصة بدل لوحة نوع حسابها (القسم، المكتب…). ابدئي بـ«نسخ إعدادات هذه اللوحة إلى…» من لوحة نوع حسابها ثم عدّلي. الإزالة ترجّعها للوحة نوع حسابها، وما تنحذف إعداداتها.</div>
+  </div>`;
+}
 // يُتعرَّف على هذين الحسابين من اسم الدور (يحتوي «سكرتار» / «مساعد» مع «مدير»)
 const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1], ["urank", "نسب الوحدات", 1], ["heat", "خريطة الأداء", 1]];
 /* b149: أشكال المكتبة تظهر ضمن قائمة عروض المؤشرات بجانب العروض الحالية (غير مفعّلة افتراضيًا، وتفعّلها مديرة النظام بعلامة) */
@@ -6104,7 +6161,9 @@ function dashCard(title, sub, body, extra, hd) {
 function dashFiltersHtml(kind, series) { return dashB(kind, "periodFilter", dashFiltersInner(kind, series)); }
 function dashFiltersInner(kind, series) {
   if (dashHidden(kind, "periodFilter")) return "";
+  S.__dashNoYear = true; // b541: قائمة السنوات من كل السنوات
   const years = [...new Set(series.units.flatMap((u) => ensureUnitReportsLoaded(u.id).filter(reportHasContent).map((r) => reportHijriYearNum(r)).filter(Boolean)))].sort();
+  S.__dashNoYear = false;
   const pill = (label, on, action, v) => `<button type="button" class="pill-btn ${on ? "pill-primary" : "pill-ghost"}" data-action="${action}" data-v="${esc(v)}">${esc(label)}</button>`;
   // عدد التقارير اللي فيها بيانات لكل نوع فترة — يوضح وين البيانات
   const per = {};
@@ -6112,7 +6171,7 @@ function dashFiltersInner(kind, series) {
   const ptCard = (p) => { const n = per[p] || 0, on = S.ui.dashPeriod === p; return `<button type="button" class="ptc${on ? " on" : ""}${n ? "" : " z"}" data-action="dash-period" data-v="${esc(on ? "" : p)}"><span class="ptc-l">${esc(p)}</span><span class="ptc-n">${n}</span><span class="ptc-s">${n === 1 ? "تقرير" : "تقارير"}</span></button>`; };
   return `<div style="margin-bottom:18px;">
     <div class="hint" style="margin:0 0 8px;">نوع الفترة: اضغطي بطاقة لعرض لوحة هذا النوع فقط · إعادة الضغط ترجع للكل (الرسوم تعرض النوع الأكثر بيانات)</div>
-    <div class="ptc-row">${PERIOD_TYPES.map(ptCard).join("")}</div>
+    <div class="ptc-row">${PERIOD_TYPES.filter((p) => !(S.__dashRule && S.__dashRule.periods.length) || S.__dashRule.periods.includes(p)).map(ptCard).join("")}</div>
     <div class="card" style="margin:10px 0 0;display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><span style="font-size:12.5px;font-weight:800;">السنة</span>${pill("كل السنوات", series.year === "all", "dash-year", "all")}${years.map((y) => pill(hijriYearLabel(y), series.year === String(y), "dash-year", String(y))).join("")}</div>
       <div class="hint" style="margin:0;">${series.cols.length} ${series.cols.length === 1 ? "فترة" : "فترات"} · التقارير الفاضية لا تُحسب</div>
@@ -6921,6 +6980,10 @@ function renderDashboard() {
 let _dashKindNow = "";
 function dashBlkCfg(kind, key) { const c = ((dashConfig() || {})[kind || _dashKindNow] || {}); const v = (c.blkViews || {})[key], f = (c.blkFirst || {})[key]; return { views: Array.isArray(v) && v.length ? v : null, first: f || "" }; }
 function renderDashboardBody(activeUnits, opts) {
+  if (!S.isAdmin && !(S.ui && S.ui._inDashPrev)) { const rb = dashMyRoleBoard(); if (rb) opts = { ...(opts || {}), kind: rb }; } // b539
+  return dashWithRule((opts && opts.kind) || "admin", () => renderDashboardBody0(activeUnits, opts));
+}
+function renderDashboardBody0(activeUnits, opts) {
   opts = opts || {};
   const dkind = opts.kind || "admin"; _dashKindNow = dkind;
   let totalCompleted = 0, totalSections = 0;
@@ -7103,7 +7166,8 @@ function renderDashboardBody(activeUnits, opts) {
 function unitNotFoundPageHtml() {
   return `<div class="page-wrap"><div class="page-inner">${adminUnitSwitcherHtml()}<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">${(S.units || []).some((u) => u.role === "unit" || u.role === "center") ? "اختاري وحدة أو مركزًا من القائمة أعلاه." : "لا توجد وحدات أو مراكز بعد."}</div></div></div>`;
 }
-function renderUnitDashboard() {
+function renderUnitDashboard() { return dashWithRule("unit", () => renderUnitDashboard0()); } // b540: لوحة الوحدة تلتزم بـ«التقارير اللي تدخل اللوحة»
+function renderUnitDashboard0() {
   const unit = S.units.find((u) => u.id === S.currentUnitId);
   if (!unit && S.isAdmin) return unitNotFoundPageHtml();
   const dept = S.departments.find((d) => d.id === unitDeptId(unit));
@@ -8935,7 +8999,7 @@ function pageTplCardHtml(lite) {
     ${unitLetterheadHtml()}
   </div>`;
 }
-/* ===== الأرشفة وDrive: إعدادات الروابط ومفاتيح التشغيل (تُحفظ مع إعدادات الموقع؛ التنفيذ الفعلي للحفظ في Drive في الدفعة ٤) ===== */
+/* ===== الأرشفة و Drive: إعدادات الروابط ومفاتيح التشغيل (تُحفظ مع إعدادات الموقع؛ التنفيذ الفعلي للحفظ في Drive في الدفعة ٤) ===== */
 /* b338: إعادة أرشفة كل التقارير المعتمدة في Drive الحالي (بعد تغيير حساب Drive أو مجلده) */
 /* b340: نسخة احتياطية كاملة من بيانات الموقع إلى Drive (JSON) عبر السكربت */
 function arcBackupHtml() {
@@ -9220,8 +9284,8 @@ function archiveCardHtml(theme) {
   const inp = (key, ph, dir) => `<input type="text" class="input" data-ar="${key}" value="${esc(a[key] || "")}" placeholder="${esc(ph)}" ${dir ? `dir="${dir}"` : ""} style="width:100%;" />`;
   const bad = (v) => v && !/^https:\/\/[^\s]+$/.test(v);
   return `<div class="card" style="margin-bottom:16px;max-width:760px;">
-    <div class="subhead" style="margin-top:0;">الأرشفة وDrive</div>
-    <div class="hint" style="margin-bottom:14px;">هنا تُضبط الروابط ومفاتيح التشغيل. القاعدة تحفظ دائمًا؛ وDrive والشيت اختياريان، وفشلهما لا يمنع الاعتماد. تعمل مع زر «حفظ وإرسال» داخل «عرض التقرير»، وتلقائيًا عند الاعتماد النهائي إذا فعّلتِ الأرشفة التلقائية.</div>
+    <div class="subhead" style="margin-top:0;">الأرشفة و Drive</div>
+    <div class="hint" style="margin-bottom:14px;">هنا تُضبط الروابط ومفاتيح التشغيل. القاعدة تحفظ دائمًا؛ و Drive والشيت اختياريان، وفشلهما لا يمنع الاعتماد. تعمل مع زر «حفظ وإرسال» داخل «عرض التقرير»، وتلقائيًا عند الاعتماد النهائي إذا فعّلتِ الأرشفة التلقائية.</div>
     ${fld("الأرشفة التلقائية عند الاعتماد النهائي", `<div style="display:flex;gap:8px;flex-wrap:wrap;">${tog("enabled", a.enabled ? "مفعّلة" : "متوقفة")}</div>`)}
     ${fld("أماكن الحفظ", `<div style="display:flex;gap:8px;flex-wrap:wrap;"><span style="min-height:40px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;border:1px solid ${GREEN};background:${GREEN_BG};color:${GREEN};font-size:13px;font-weight:700;">✓ القاعدة (دائمًا)</span>${tog("drive", "Google Drive")}${tog("sheet", "Google Sheet")}</div>`)}
     ${a.drive ? `${fld("رابط سكربت Drive الوسيط (Apps Script)", inp("scriptUrl", "https://script.google.com/macros/s/…/exec", "ltr"), bad(a.scriptUrl) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "الموقع الحقيقي والتجريبي يحتاجان سكربتًا وسيطًا يُنشر مرة واحدة.")}
@@ -9251,6 +9315,7 @@ function dashPreviewHtml(kind) {
     else if (kind === "executive") h = renderExecutiveDashboard();
     else if (kind === "role_asst") h = renderExecutiveDashboard(undefined, undefined, { kind: "role_asst" });
     else if (kind === "role_sec") h = renderDashboardBody(act, { kind: "role_sec" });
+    else if (/^rb:/.test(kind)) h = renderDashboardBody(act, { kind, title: ((DASH_KINDS.find((k) => k.id === kind) || {}).label || "") });
     else if (/^lvl:/.test(kind)) { const lv = olFind(kind.slice(4)); const ids = lv ? olScopeUnitIds(lv.id) : null; const us = ids ? act.filter((u) => ids.has(u.id)) : act; h = renderDashboardBody(us, { kind, title: lv ? lv.name : "" }); }
     else h = renderDashboardBody(act, {});
   } catch (e) { h = `<div class="hint">تعذّرت المعاينة: ${esc(String(e && e.message || e))}</div>`; }
@@ -9408,7 +9473,7 @@ function dashKindPanelHtml() {
     </details>`;
   }).join("");
   return `<div style="width:100%;margin-bottom:10px;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">اختاري نوع الحساب</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج.</div>` : ""}${dashViewsMergedHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body ? "" : ""}</div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${tabs}</div>${dashRoleBoardAddHtml(kid)}${dashRuleEditorHtml(kid)}${dashAnimPickHtml()}${dashCCEditorHtml(kid)}${kid === "admin" ? `<div class="hint" style="margin:0 0 12px;">لوحة مديرة النظام لوحة متابعة وإدارة (سلامة النظام، التقارير الواقفة…) — ما فيها عروض المؤشرات والأهداف والبرامج.</div>` : ""}${dashViewsMergedHtml(kid)}${kid === "admin" ? "" : dashFieldsMergeHtml(kid)}${body ? "" : ""}</div>`;
 }
 function dashSettingsCardHtml() {
   const group = (title, blocks, kindIds) => {
@@ -11277,6 +11342,20 @@ function clnToolHtml() {
     </div>` : pillBtn("افحصي البيانات", { variant: "ghost", action: "cln-scan" })}
     ${st.msg ? `<div style="margin-top:8px;color:#2f7a52;font-weight:700">${esc(st.msg)}</div>` : ""}</div>`;
 }
+// b537: تبويب «الأدوات والصيانة» في إعدادات الموقع — أدوات البيانات اللي كانت في «تصميم التقارير»
+function siteToolsHtml() {
+  if (!S.isAdmin) return `<div class="card hint">هذه الأدوات لمديرة النظام فقط.</div>`;
+  let cln = "";
+  try {
+    const st = S.ui.cln || {};
+    if (!st.scan && !st.msg && !S.ui.clnAuto) S.ui.clnAuto = clnScan();
+    const au = S.ui.clnAuto;
+    const empty = au && !(au.reps || []).length && !au.themeN;
+    if (!st.scan && !st.msg && au && !empty) S.ui.cln = { scan: au };
+    cln = (st.scan || st.msg || !empty) ? clnToolHtml() : "";
+  } catch (e) { cln = clnToolHtml(); }
+  return `<div class="hint" style="margin-bottom:12px;">أدوات تخص بيانات الموقع كله: ربط الأدوات والشواهد، نقل تقرير، دمج المؤشرات، وخيارات الفترات.${cln ? "" : " ما فيه بيانات قديمة تحتاج تنظيف ✓"}</div>` + cln + lnkCardHtml() + mvToolHtml() + rptSiteOptsHtml("gen");
+}
 /* b486: «نقل تقرير من وحدة لوحدة» في إعدادات الموقع (مديرة النظام) — بدل زر «نقل» في «جميع التقارير» */
 function mvToolHtml() {
   if (!S.isAdmin) return ""; const st = S.ui.mvT || {}, E = (t) => esc(String(t == null ? "" : t));
@@ -11385,7 +11464,7 @@ function rmGenHtml(st, which) {
   if (which === "pages") return g(pages);
   return rmAcc("gen-show", "ما يظهر في التقرير", "الأقسام الفارغة وعدد العناصر والمقارنة", g(show), false) +
     (stats ? rmAcc("gen-stats", "صفحة الإحصائيات الأخيرة", "بطاقات تختارينها في آخر التقرير", stats, false) : "") +
-    rmAcc("gen-data", "الفترات والبيانات", "خيارات الفترة، دمج المؤشرات، ربط الأدوات والشواهد، نقل التقارير", clnToolHtml() + lnkCardHtml() + mvToolHtml() + rptSiteOptsHtml("gen"), !!(S.ui.lnk && S.ui.lnk.rows) || !!S.ui.cln) +
+    (S.isAdmin ? `<div class="hint" style="margin:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">أدوات البيانات (التنظيف، ربط الأدوات والشواهد، نقل تقرير، دمج المؤشرات، خيارات الفترات) صارت في «إعدادات الموقع ← الأدوات والصيانة». ${pillBtn("فتحها", { variant: "ghost", action: "nav-to", data: { view: "site-settings", siteTab: "tools" } })}</div>` : "") +
     rmAcc("gen-lock", "التثبيت ونسخ التنسيق", "تثبيت شكل المعتمدة ونسخ الإعدادات", rptFreezeHtml() + `<div style="margin-top:12px">${rpxPresetsHtml()}</div>`, false);
 }
 function rmRealReports() {
@@ -11764,51 +11843,59 @@ function renderSiteSettingsInner() {
   <div class="page-wrap"><div class="page-inner">
     ${topBarHtml({ title: "إعدادات الموقع", subtitle: "تخصيص هوية الموقع — الألوان، الشعار، البانر، والعبارات. التغيير يظهر فورًا هنا، ولازم الضغط على \"حفظ\" ليصير دائمًا" })}
 
-    ${(() => { const T = [["look", "المظهر"], ["brand", "الشعار والشريط"], ["archive", "الأرشفة وDrive"]]; return `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${stTab === id ? " on" : ""}" data-action="site-tab" data-tab="${id}" data-st-btn="${id}">${l}</button>`).join("")}</div>`; })()}
+    ${(() => { const T = [["look", "المظهر"], ["brand", "الشعار والشريط"], ["archive", "الأرشفة و Drive"], ["tools", "الأدوات والصيانة"]]; return `<div class="st-tabs">${T.map(([id, l]) => `<button type="button" class="st-tab${stTab === id ? " on" : ""}" data-action="site-tab" data-tab="${id}" data-st-btn="${id}">${l}</button>`).join("")}</div>`; })()}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start;">
     <div data-st="look" style="${stH("look")}grid-column:1/-1;">
       <div class="hint" style="margin-bottom:10px;">اضغطي على المربع الملوّن لتغيير اللون، أو اكتبي الرمز. التغيير يظهر فورًا ولازم «حفظ».</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;">
+        <div>
         ${(() => {
           const row = (id, label, hint, v, c5) => `<div class="st-row"><label class="st-sw"><input type="color" id="${id}" value="${esc(v)}" /></label><div class="st-tx"><div class="st-lb">${esc(label)}</div>${hint ? `<div class="st-hn">${esc(hint)}</div>` : ""}</div>${c5 ? `<input type="text" class="st-hex" id="${id}-hex" value="${esc(v)}" maxlength="7" dir="ltr" aria-label="رمز اللون" />` : `<span class="st-hex" id="${id}-hex" dir="ltr">${esc(v)}</span>`}</div>`;
           const c5r = (k, label, hint) => row("site-c5-" + k, label, hint, fiveColorValue(k, current, theme) || DEFAULT_SITE_COLORS[k] || "#6a1b25", true);
           const xr = (k, label, hint) => row("site-x-" + k, label, hint, theme[k], false);
           const card = (t, body) => `<div class="card st-card"><div class="st-ct">${t}</div>${body}</div>`;
-          return card("ألوان الهوية", c5r("primary", "اللون الأساسي", "الأزرار والعناوين وترويسة التقارير") + c5r("secondary", "اللون الثاني", "التدرجات والأشرطة") + c5r("accent", "لون التمييز", "إطار الحقل والروابط الصغيرة"))
-          + card("ألوان الحالة", xr("green", "الأخضر", "مكتمل ونجاح") + xr("gold", "الذهبي", "قيد المراجعة") + xr("danger", "الأحمر", "تنبيه وحذف") + xr("blue", "الثانوي", "بنفسجي"))
-          + card("النصوص والحدود", c5r("text", "النصوص الأساسية", "") + xr("subtle", "النصوص الفرعية", "") + xr("border", "الحدود والخطوط", "") + c5r("background", "خلفية الصفحة", ""));
+          return card("ألوان الهوية", c5r("primary", "اللون الأساسي", "الأزرار والعناوين وترويسة التقارير") + c5r("secondary", "اللون الثاني", "التدرجات والأشرطة") + c5r("accent", "لون التمييز", "إطار الحقل والروابط الصغيرة") + `<div style="margin-top:12px;">${pillBtn("رجوع لألوان الشعار", { variant: "ghost", icon: iconX(14, INK), action: "restore-five-colors" })}</div>`);
         })()}
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:16px;">
+        <details id="st-adv" class="card st-card" style="margin-top:16px;"${S.ui.stAdv ? " open" : ""}>
+          <summary data-action="stadv-toggle" style="cursor:pointer;font-weight:800;font-size:14px;">ألوان متقدمة <span style="font-weight:400;font-size:12px;color:${SUBTLE};">— الحالات، النصوص، الحدود، الشريط الجانبي، الأيقونات</span></summary>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:14px;">
+        ${(() => {
+          const row = (id, label, hint, v, c5) => `<div class="st-row"><label class="st-sw"><input type="color" id="${id}" value="${esc(v)}" /></label><div class="st-tx"><div class="st-lb">${esc(label)}</div>${hint ? `<div class="st-hn">${esc(hint)}</div>` : ""}</div>${c5 ? `<input type="text" class="st-hex" id="${id}-hex" value="${esc(v)}" maxlength="7" dir="ltr" aria-label="رمز اللون" />` : `<span class="st-hex" id="${id}-hex" dir="ltr">${esc(v)}</span>`}</div>`;
+          const c5r = (k, label, hint) => row("site-c5-" + k, label, hint, fiveColorValue(k, current, theme) || DEFAULT_SITE_COLORS[k] || "#6a1b25", true);
+          const xr = (k, label, hint) => row("site-x-" + k, label, hint, theme[k], false);
+          const card = (t, body) => `<div class="card st-card"><div class="st-ct">${t}</div>${body}</div>`;
+          return card("ألوان الحالة", xr("green", "الأخضر", "مكتمل ونجاح") + xr("gold", "الذهبي", "قيد المراجعة") + xr("danger", "الأحمر", "تنبيه وحذف") + xr("blue", "الثانوي", "بنفسجي")) + card("النصوص والحدود", c5r("text", "النصوص الأساسية", "") + xr("subtle", "النصوص الفرعية", "") + xr("border", "الحدود والخطوط", "") + c5r("background", "خلفية الصفحة", ""));
+        })()}
         <div class="card st-card"><div class="st-ct">الشريط الجانبي</div>
           <div class="st-row"><label class="st-sw"><input type="color" id="site-x-sidebarBg" value="${esc(theme.sidebarBg)}" /></label><div class="st-tx"><div class="st-lb">خلفية الشريط</div></div><span class="st-hex" id="site-x-sidebarBg-hex" dir="ltr">${esc(theme.sidebarBg)}</span></div>
           <div class="st-row"><label class="st-sw"><input type="color" id="site-x-navActive" value="${esc(theme.navActive)}" /></label><div class="st-tx"><div class="st-lb">الصفحة المحددة</div><div class="st-hn">مثل «جميع تقارير الوحدة»</div></div><span class="st-hex" id="site-x-navActive-hex" dir="ltr">${esc(theme.navActive)}</span></div>
           <div class="st-lb" style="margin:12px 0 8px;">بطاقات الهيكل (٥)</div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">${theme.bs.map((c, i) => `<label class="st-sw"><input type="color" id="site-bs-${i}" value="${esc(c)}" /></label>`).join("")}</div>
         </div>
-        <div class="card st-card"><div class="st-ct">معاينة مباشرة</div>
-          <div class="st-prev" style="background:${esc(current.primary)};color:#fff;"><div>ترويسة التقرير</div><span style="display:inline-block;margin-top:8px;padding:4px 14px;border-radius:10px;background:${esc(theme.accent || current.primary)};font-weight:800;">زر</span></div>
-          <div class="st-prev" style="background:${esc(current.background)};color:${esc(theme.ink)};border:1px solid ${esc(theme.border)};margin-top:10px;"><div>بطاقة بنص أساسي</div><div style="color:${esc(theme.subtle)};font-size:12px;">نص فرعي</div></div>
-          <div class="st-prev" style="background:${esc(theme.green)}22;color:${esc(theme.green)};margin-top:10px;">حالة: مكتمل</div>
-        </div>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
-        ${pillBtn("رجوع لألوان الشعار", { variant: "ghost", icon: iconX(14, INK), action: "restore-five-colors" })}
-        ${pillBtn("استعادة الألوان المتقدمة الافتراضية", { variant: "ghost", icon: iconX(14, INK), action: "restore-theme-defaults" })}
-      </div>
-    </div>
-
-
-    <div class="card" data-st="look" style="${stH("look")}margin-bottom:16px;">
+          </div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid ${BORDER};">
       <div class="subhead" style="margin-top:0;">ألوان الأيقونات</div>
       ${[["iconColor", "لون كل أيقونات الموقع (القوائم، الأزرار، البطاقات)", current.primary], ["fieldIconColor", "لون أيقونات إدارة حقول الأقسام (تتجاوز اللون العام)", theme.iconColor || current.primary]].map(([k, lb, def]) => `<div style="margin-bottom:14px;">${fieldLabel(lb)}
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><input type="color" id="site-x-${k}" value="${esc(theme[k] || def)}" style="width:46px;height:36px;border:1px solid ${BORDER};border-radius:8px;cursor:pointer;padding:2px;" />
         ${theme[k] ? pillBtn("اللون الأصلي", { variant: "ghost", icon: iconX(14, INK), action: "reset-theme-key", data: { key: k } }) : `<span style="font-size:11.5px;color:${SUBTLE};">(الافتراضي)</span>`}</div></div>`).join("")}
       <div class="hint">ولكل حقل لونه الخاص من نافذة تعديل الحقل بإدارة حقول الأقسام. الأيقونات الحمراء/الخضراء/البيضاء ذات المعنى (حذف، نجاح، على الزر) تبقى كما هي.</div>
+    
+          </div>
+          <div style="margin-top:10px;">${pillBtn("استعادة الألوان المتقدمة الافتراضية", { variant: "ghost", icon: iconX(14, INK), action: "restore-theme-defaults" })}</div>
+        </details>
+        </div>
+        <div style="position:sticky;top:12px;">
+        <div class="card st-card"><div class="st-ct">معاينة مباشرة</div>
+          <div class="st-prev" style="background:${esc(current.primary)};color:#fff;"><div>ترويسة التقرير</div><span style="display:inline-block;margin-top:8px;padding:4px 14px;border-radius:10px;background:${esc(theme.accent || current.primary)};font-weight:800;">زر</span></div>
+          <div class="st-prev" style="background:${esc(current.background)};color:${esc(theme.ink)};border:1px solid ${esc(theme.border)};margin-top:10px;"><div>بطاقة بنص أساسي</div><div style="color:${esc(theme.subtle)};font-size:12px;">نص فرعي</div></div>
+          <div class="st-prev" style="background:${esc(theme.green)}22;color:${esc(theme.green)};margin-top:10px;">حالة: مكتمل</div>
+        </div>
+        </div>
+      </div>
     </div>
 
-    <div class="card" data-st="look" style="${stH("look")}margin-bottom:16px;">
-      <div class="subhead" style="margin-top:0;">النصوص: الألوان والأحجام</div>
+    <div class="card" data-st="brand" style="${stH("brand")}margin-bottom:16px;">
+      <div class="subhead" style="margin-top:0;">أحجام وألوان نصوص الشريط والبانر</div>
       ${TEXT_STYLE_FIELDS.map((f) => `<div style="margin-bottom:16px;">${fieldLabel(f.label)}
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <input type="color" id="site-ts-${f.k}-color" value="${esc(theme[f.k + "Color"] || (f.k === "nav" ? theme.ink : f.k === "bannerSub" ? "#000000" : current.primary))}" style="width:46px;height:36px;border:1px solid ${BORDER};border-radius:8px;cursor:pointer;padding:2px;" />
@@ -11816,7 +11903,7 @@ function renderSiteSettingsInner() {
           <span id="site-ts-${f.k}-size-label" style="font-size:12px;color:${SUBTLE};font-family:monospace;min-width:44px;">${Number(theme[f.k + "Size"]) || f.def}px</span>
           ${theme[f.k + "Color"] ? pillBtn("اللون الأصلي", { variant: "ghost", icon: iconX(14, INK), action: "reset-text-color", data: { key: f.k } }) : ""}
         </div></div>`).join("")}
-      <div class="hint">لون ونص عبارة الشريط الجانبي وحجمها في بطاقة «الشريط الجانبي» أدناه.</div>
+      <div class="hint">لون ونص عبارة الشريط الجانبي وحجمها في بطاقة «الشريط الجانبي».</div>
     </div>
 
     <div class="card" data-st="look" style="${stH("look")}margin-bottom:16px;">
@@ -11950,6 +12037,7 @@ function renderSiteSettingsInner() {
 
 
     <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}</div>
+    <div data-st="tools" style="${stH("tools")}grid-column:1/-1;">${siteToolsHtml()}</div>
 
     </div>
     <div class="card">
@@ -12261,7 +12349,7 @@ function renderOfficeSummary() {
 // الفترة بقسم "البيانات الأساسية") — بدون أي مجلدات تُنشأ أو تُحذف يدويًا، حسب
 // طلب نجود صراحة. البنية: سنة هجرية ← نوع الفترة ← قائمة التقارير.
 /* b353: الفترات الظاهرة في «الأرشيف الكامل» لكل حساب (إدارة التعليم النسائي / مساعدة المدير / السكرتارية)،
-   تُضبط من «إعدادات الموقع ← الأرشفة وDrive». قائمة فارغة = كل الفترات. البداية: الإدارة «فصلي» فقط */
+   تُضبط من «إعدادات الموقع ← الأرشفة و Drive». قائمة فارغة = كل الفترات. البداية: الإدارة «فصلي» فقط */
 const ARC_PER_KINDS = [["exec", "إدارة التعليم النسائي"], ["asst", "مساعدة مدير إدارة التعليم النسائي"], ["sec", "السكرتارية"]];
 function arcPerDefault(kind) { return kind === "exec" ? ["فصلي"] : []; }
 function arcPerList(kind, a) { const m = ((a || archiveCfg(themeOf(S.siteSettings || {}))).periodsBy) || {}; return Array.isArray(m[kind]) ? m[kind] : arcPerDefault(kind); }
@@ -13496,7 +13584,8 @@ function cmpChapterBody(units) {
 
 // معمّمة الآن لتأخذ (وحدات، أقسام) اختياريًا — تُستخدم من الإدارة العليا (كل
 // شي) ومن لوحة معلومات مكتب الإشراف (وحدات/أقسام مكتبه فقط) بنفس الدالة تمامًا.
-function renderExecutiveDashboard(scopeUnits, scopeDepartments, opts) {
+function renderExecutiveDashboard(scopeUnits, scopeDepartments, opts) { const _o = opts; return dashWithRule((_o && _o.kind) || "executive", () => renderExecutiveDashboard0(scopeUnits, scopeDepartments, opts)); }
+function renderExecutiveDashboard0(scopeUnits, scopeDepartments, opts) {
   opts = opts || {};
   const xk = opts.kind || "executive"; _dashKindNow = xk;
   const units = scopeUnits || scopeUnitsFilter(S.units.filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive" && u.role !== "self_report"));
@@ -14538,6 +14627,8 @@ function moveReportToUnit(fromId, reportId, toId) {
   pushReportToDb(toId, moved); // upsert بالمعرّف: يغيّر unit_id فقط ويبقي بقية السجل
   return true;
 }
+// b537: إخفاء/إظهار المعاينة المباشرة بجانب كتابة التقرير (تنحفظ على الجهاز)
+function repLiveOff() { if (S.ui.repLiveOff == null) { try { S.ui.repLiveOff = localStorage.getItem("repLiveOff") === "1"; } catch (e) { S.ui.repLiveOff = false; } } return !!S.ui.repLiveOff; }
 function reportCardHtml(unit, entry) {
   const meta = reportStatusMeta(entry.status);
   const typeMeta = reportTypeMeta(entry.reportType);
@@ -14558,7 +14649,7 @@ function reportCardHtml(unit, entry) {
         ${pillBtn("إلغاء", { variant: "ghost", action: "cancel-delete-report" })}
       </div>`;
   } else if (entry.status === "draft") {
-    actionsHtml = `<div style="display:flex;gap:6px;">
+    actionsHtml = `<div class="rc-acts">
       ${actionAllowed("delete-report") ? `<button class="icon-btn" style="border:1px solid ${BORDER}" data-action="confirm-delete-report" data-id="${entry.id}" title="حذف التقرير">${iconTrash(14, DANGER)}</button>` : ""}
       ${pillBtn("متابعة الكتابة", { variant: "ghost", icon: iconEye(14, INK), action: "open-report", data: { unitId: unit.id, reportId: entry.id, btn: "card-preview" } })}
       ${pillBtn("تعديل", { icon: iconPencil(14, "#fff"), action: "open-report", data: { unitId: unit.id, reportId: entry.id } })}
@@ -14571,7 +14662,7 @@ function reportCardHtml(unit, entry) {
     </div>`;
   } else {
     // مكتمل أو معتمد
-    actionsHtml = `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+    actionsHtml = `<div class="rc-acts">
       ${pillBtn("عرض", { variant: "ghost", icon: iconChevronLeft(14, ROSE), action: "view-report-pdf", data: { unitId: unit.id, reportId: entry.id, btn: "card-view" } })}
       ${pillBtn("تنزيل PDF", { variant: "ghost", icon: iconDownload(14, INK), action: "view-report-pdf", data: { unitId: unit.id, reportId: entry.id, btn: "card-download" } })}
     </div>`;
@@ -14616,6 +14707,8 @@ function renderUnitReportsHub() {
     const chosen = reportTabsList().filter((t) => t.enabled !== false && tabsCfg.tabs.includes(t.id)).map((t) => ({ id: t.id, label: t.label }));
     tabs.length = 0; chosen.forEach((t) => tabs.push(t));
   }
+  // b536: «بانتظار مراجعتي» يطلع بس إذا فيه تقرير ينتظرني (أكبر من صفر)
+  { const mi = tabs.findIndex((t) => t.id === MINE_TAB_ID); if (mi >= 0 && tabs.length > 1) { let n = 0; try { n = apPendingForMe().length; } catch (e) { n = 1; } if (!n) tabs.splice(mi, 1); } }
   if (!tabs.some((t) => t.id === filter)) filter = tabs.length ? tabs[0].id : "all";
   const countFor = (id) => {
     if (tabSpecial(id) === "mine") return apPendingForMe().length;
@@ -14677,7 +14770,7 @@ function renderUnitReportsHub() {
         const pm = apPendingForMe().filter((it) => it.unit.id === unit.id && sorted.some((r) => r.id === it.report.id));
         const pmIds = new Set(pm.map((it) => it.report.id)), rest = sorted.filter((r) => !pmIds.has(r.id));
         return (pm.length ? `<div style="font-size:13px;font-weight:800;color:${ROSE};margin:4px 0 8px;">تحتاج قرارك (${pm.length})</div><div style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px;">${pm.map((item) => apInboxCardHtml(item)).join("")}</div>` + (rest.length ? `<div style="font-size:13px;font-weight:800;color:${SUBTLE};margin:4px 0 8px;">باقي التقارير</div>` : "") : "")
-          + `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;" id="unit-reports-grid">${rest.map((entry) => `<div data-search="${esc((entry.label || "").toLowerCase())}">${reportCardHtml(unit, entry)}</div>`).join("")}</div>`;
+          + `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;" id="unit-reports-grid">${rest.map((entry) => `<div data-search="${esc((entry.label || "").toLowerCase())}">${reportCardHtml(unit, entry)}</div>`).join("")}</div>`;
       })()}
   </div></div>`;
 }
@@ -17150,7 +17243,7 @@ function renderUnitReport() {
     </div>
     ${S.mobilePhaseOpen ? `<div class="mobile-backdrop" data-action="close-mobile-phase-sidebar"></div>` : ""}
     ${phaseSidebarHtml(entry)}
-    ${(() => { if (window.innerWidth < 1500 || lockReason) return ""; try { return `<aside class="rep-live no-print"><div class="rep-live-h">معاينة مباشرة — تتحدّث عند الحفظ والانتقال بين الأقسام</div><div class="rep-live-body">${rptWrap(rptUnitSettingsFor(unit, entry), fullReportOrPreviewBody(unit, entry))}</div></aside>`; } catch (e) { return ""; } })()}
+    ${(() => { if (window.innerWidth < 1500 || lockReason) return ""; if (repLiveOff()) return `<aside class="rep-live-mini no-print"><button type="button" data-action="replive-toggle" title="إظهار المعاينة المباشرة">${iconEye(15, INK)}<span>المعاينة</span></button></aside>`; try { return `<aside class="rep-live no-print"><div class="rep-live-h"><span style="flex:1;">معاينة مباشرة — تتحدّث عند الحفظ والانتقال بين الأقسام</span><button type="button" class="rep-live-x" data-action="replive-toggle" title="إخفاء المعاينة">${iconX(13, INK)} إخفاء</button></div><div class="rep-live-body">${rptWrap(rptUnitSettingsFor(unit, entry), fullReportOrPreviewBody(unit, entry))}</div></aside>`; } catch (e) { return ""; } })()}
   </div>`;
 }
 
@@ -18689,11 +18782,11 @@ function svToolProgName(t) { try { const p = rptProgramList().find((q) => toolIs
 async function svSaveToolFile(id, file) {
   const a = archiveCfg(themeOf(S.siteSettings || {}));
   const t0 = svFindTool(id); if (!t0) return;
-  if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) { svSetMsg(id, "اعتُمدت النتائج، لكن الملف ما انحفظ: رابط سكربت Drive غير مضبوط في «إعدادات الموقع ← الأرشفة وDrive».", "err"); render(); return; }
+  if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) { svSetMsg(id, "اعتُمدت النتائج، لكن الملف ما انحفظ: رابط سكربت Drive غير مضبوط في «إعدادات الموقع ← الأرشفة و Drive».", "err"); render(); return; }
   const unit = (S.units || []).find((u) => u.id === S.currentUnitId) || { id: S.currentUnitId, name: "" };
   let uId = ""; try { const uArc = usArchiveGet(unit.id) || {}; uId = uArc.on === false ? "" : archiveFolderId(uArc.folder); } catch (e) { uId = ""; }
   const rootId = archiveFolderId(a.rootFolder);
-  if (!uId && !rootId) { svSetMsg(id, "اعتُمدت النتائج، لكن الملف ما انحفظ: ما فيه مجلد للوحدة ولا مجلد مركزي في «الأرشفة وDrive».", "err"); render(); return; }
+  if (!uId && !rootId) { svSetMsg(id, "اعتُمدت النتائج، لكن الملف ما انحفظ: ما فيه مجلد للوحدة ولا مجلد مركزي في «الأرشفة و Drive».", "err"); render(); return; }
   S.ui.svUp = S.ui.svUp || {}; S.ui.svUp[id] = 1; render();
   try {
     const data = await blobToBase64(file);
@@ -18737,7 +18830,7 @@ function svSavedFileHtml(t) {
 }
 async function svReadSheetUrl(url) {
   const a = archiveCfg(themeOf(S.siteSettings || {}));
-  if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) throw new Error("رابط سكربت Drive غير مضبوط في «إعدادات الموقع ← الأرشفة وDrive». أو الصقي الجدول مباشرة.");
+  if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) throw new Error("رابط سكربت Drive غير مضبوط في «إعدادات الموقع ← الأرشفة و Drive». أو الصقي الجدول مباشرة.");
   const out = await archivePost(a, { action: "readSheet", url });
   if (!out.rows || !out.rows.length) throw new Error("ما وصلت بيانات من الجدول");
   return out.rows;
@@ -22460,7 +22553,7 @@ function shareReportModalHtml(unit, report) {
       ${row(iconArrowRight(16, ROSE), "بريد إلكتروني", "share-mail", "")}
       ${row(iconLayers(16, ROSE), S.ui.shareQr ? "إخفاء رمز QR" : "رمز QR", "share-qr", "")}
       ${qr}
-      <div class="hint" style="margin-top:10px;line-height:1.8;">ملاحظة: الرابط العام للمشاهدة بدون دخول، مع «إيقاف الرابط»، يحتاج ربطًا بالقاعدة وأضيفه مع بند «الحفظ والأرشيف وDrive».</div>
+      <div class="hint" style="margin-top:10px;line-height:1.8;">ملاحظة: الرابط العام للمشاهدة بدون دخول، مع «إيقاف الرابط»، يحتاج ربطًا بالقاعدة وأضيفه مع بند «الحفظ والأرشيف و Drive».</div>
     </div></div>`;
 }
 
@@ -22960,7 +23053,7 @@ function archiveMeta(unit, report) {
 // ينفّذ جهة واحدة (drive | sheet) ويعيد { ok, url?, error? } — الفشل لا يمنع غيره
 async function archiveRunTarget(target, unit, report, pdfBlob) {
   const a = archiveCfg(themeOf(S.siteSettings || {}));
-  if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) return { ok: false, error: "رابط السكربت غير مضبوط في «الأرشفة وDrive»" };
+  if (!a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) return { ok: false, error: "رابط السكربت غير مضبوط في «الأرشفة و Drive»" };
   const meta = archiveMeta(unit, report);
   try {
     if (target === "drive") {
@@ -23012,7 +23105,7 @@ function archiveModalHtml(unit, report) {
   return `<div class="no-print" data-action="ar-close" style="position:fixed;inset:0;background:rgba(40,20,30,.45);z-index:9000;display:flex;align-items:flex-end;justify-content:center;">
     <div data-stop="1" style="background:#faf6f6;width:min(480px,100%);max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px 24px;">
       <div style="font-size:16px;font-weight:800;margin-bottom:4px;">حفظ وإرسال</div>
-      <div class="hint" style="margin-bottom:8px;">${esc(unit.name)} — ${esc(report.label || "")}. القاعدة تحفظ دائمًا؛ وDrive والشيت حسب الإعدادات، وفشل أحدهما لا يمنع غيره.</div>
+      <div class="hint" style="margin-bottom:8px;">${esc(unit.name)} — ${esc(report.label || "")}. القاعدة تحفظ دائمًا؛ و Drive والشيت حسب الإعدادات، وفشل أحدهما لا يمنع غيره.</div>
       ${line("db", "القاعدة (حفظ دائم)", false).replace(/غير مفعّلة من الإعدادات/, "✓ محفوظ دائمًا").replace(`color:${SUBTLE}`, `color:${GREEN}`)}
       ${line("drive", "Google Drive (نسخة PDF)", !!a.drive)}
       ${line("sheet", "سجل Google Sheet", !!a.sheet)}
@@ -23020,7 +23113,7 @@ function archiveModalHtml(unit, report) {
         ${pillBtn(S.ui.arRun && S.ui.arRun.busy ? "جارٍ التنفيذ…" : "تنفيذ الآن", { icon: iconCheckCircle(15, "#fff"), action: "ar-run", disabled: !!(S.ui.arRun && S.ui.arRun.busy) || (!a.drive && !a.sheet) })}
         ${pillBtn("إغلاق", { variant: "ghost", action: "ar-close" })}
       </div>
-      ${!a.drive && !a.sheet ? `<div class="hint" style="margin-top:10px;">فعّلي Drive أو الشيت من «إعدادات الموقع ← الأرشفة وDrive».</div>` : ""}
+      ${!a.drive && !a.sheet ? `<div class="hint" style="margin-top:10px;">فعّلي Drive أو الشيت من «إعدادات الموقع ← الأرشفة و Drive».</div>` : ""}
     </div></div>`;
 }
 function renderFullReport() {
@@ -23752,6 +23845,7 @@ function attachClickListener() {
     switch (action) {
       /* ---------- navigation & shell ---------- */
       case "nav-to": {
+        if (ds.siteTab) S.ui.siteTab = ds.siteTab; // b537
         // "وحدتي" رابط ثابت لمديرة النظام فقط (بوّابة دخول) — لا يقابله عرض فعلي
         // باسمه، فنحوّله هنا فعليًا لعرض "تقارير" الوحدة (نفس مسار open-unit-preview)
         // بعد التأكد من اختيار وحدة/مركز صالح ووضع دخول افتراضي (الإدارية).
@@ -23995,6 +24089,34 @@ function attachClickListener() {
         S.ui.dashCopyMsg = "✓ نُسخت إلى: " + tg.map((k) => (DASH_KINDS.find((d) => d.id === k) || {}).label || k).join("، ");
         render(); break;
       }
+      case "dash-rb-add": case "dash-rb-del": {
+        if (!S.isAdmin) break;
+        const cfg = JSON.parse(JSON.stringify(dashConfig()));
+        const l = Array.isArray(cfg._roleBoards) ? cfg._roleBoards.slice() : [];
+        let rid = "";
+        if (action === "dash-rb-add") { rid = ((document.getElementById("dash-rb-pick") || {}).value || ""); if (!rid) { alert("اختاري الدور أول."); break; } if (!l.includes(rid)) l.push(rid); S.ui.dashKindTab = "rb:" + rid; }
+        else { rid = ds.role; const i = l.indexOf(rid); if (i !== -1) l.splice(i, 1); S.ui.dashKindTab = "unit"; }
+        cfg._roleBoards = l; S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+        const rn = ((rolesList().find((r) => r.id === rid) || {}).name) || rid;
+        addPermLog("dashboard", "rb:" + rid, rn, action === "dash-rb-add" ? "إضافة لوحة خاصة للدور" : "إزالة اللوحة الخاصة للدور");
+        render(); break;
+      }
+      case "dash-rr-appr": case "dash-rr-per": {
+        if (!S.isAdmin) break;
+        const kind = ds.kind; if (!DASH_KINDS.some((k) => k.id === kind)) break;
+        const cfg = JSON.parse(JSON.stringify(dashConfig()));
+        const cur = dashRepRule(kind) || { approvedOnly: false, periods: [] };
+        let r = { approvedOnly: cur.approvedOnly, periods: cur.periods.slice() };
+        if (action === "dash-rr-appr") r.approvedOnly = !r.approvedOnly;
+        else if (ds.v === "__all") r.periods = [];
+        else { const i = r.periods.indexOf(ds.v); if (i === -1) r.periods.push(ds.v); else r.periods.splice(i, 1); }
+        cfg[kind] = { ...(cfg[kind] || {}), repRule: r };
+        S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg);
+        const kl = (DASH_KINDS.find((k) => k.id === kind) || {}).label || kind;
+        addPermLog("dashboard", kind, kl, "التقارير اللي تدخل اللوحة: " + (r.approvedOnly ? "المعتمد فقط" : "كل الحالات") + " — " + (r.periods.length ? r.periods.join("، ") : "كل الأنواع"));
+        if (S.ui.dashPeriod && r.periods.length && !r.periods.includes(S.ui.dashPeriod)) S.ui.dashPeriod = "";
+        render(); break;
+      }
       case "dash-toggle": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب مديرة النظام ثم أعيدي المحاولة."); break; }
         const kind = ds.kind, key = ds.key;
@@ -24176,6 +24298,8 @@ function attachClickListener() {
       case "us-ar-save": { const u = S.currentUnitId, el = document.getElementById("us-ar-folder"); const v = el ? el.value.trim() : ""; if (!u) break; if (v && !/^https:\/\/[^\s]+$/.test(v)) { S.ui.usArFolder = v; S.ui.usMsg = ""; render(); break; } S.ui.usArFolder = null; usArchiveSet(u, { folder: v }); S.ui.usMsg = v ? "تم حفظ رابط المجلد." : "تم حذف رابط المجلد."; render(); break; }
       case "us-ar-save-entity": { const k = usEntityKind(), el = document.getElementById("us-ar-folder"); const v = el ? el.value.trim() : ""; if (!k) break; if (v && !/^https:\/\/[^\s]+$/.test(v)) { S.ui.usArFolder = v; S.ui.usMsg = ""; render(); break; } S.ui.usArFolder = null; usEntityFolderSet(k, v); S.ui.usMsg = v ? "تم حفظ رابط المجلد." : "تم حذف رابط المجلد."; render(); break; }
       case "us-ar-test": { const el = document.getElementById("us-ar-folder"); const v = el ? el.value.trim() : ""; if (!/^https:\/\/drive\.google\.com\/[^\s]+$/.test(v)) { alert("الرابط لازم يكون رابط مجلد من Drive ويبدأ بـ https://drive.google.com/"); break; } window.open(v, "_blank", "noopener"); break; }
+      case "replive-toggle": { S.ui.repLiveOff = !repLiveOff(); try { localStorage.setItem("repLiveOff", S.ui.repLiveOff ? "1" : "0"); } catch (e) {} render(); break; }
+      case "stadv-toggle": { S.ui.stAdv = !S.ui.stAdv; setTimeout(() => { const d = document.getElementById("st-adv"); if (d) d.open = !!S.ui.stAdv; }, 0); break; }
       case "site-tab": {
         S.ui.siteTab = ds.tab;
         document.querySelectorAll("[data-st]").forEach((el) => { el.style.display = el.getAttribute("data-st") === ds.tab ? "" : "none"; });
@@ -24895,7 +25019,7 @@ function attachClickListener() {
       case "arc-up": {
         if ((S.ui.arcBusy || {})[ds.reportId]) break;
         const a = archiveCfg(themeOf(S.siteSettings || {}));
-        if (!a.drive) { alert("فعّلي Drive من «إعدادات الموقع ← الأرشفة وDrive»."); break; }
+        if (!a.drive) { alert("فعّلي Drive من «إعدادات الموقع ← الأرشفة و Drive»."); break; }
         S.ui.arcBusy = { ...(S.ui.arcBusy || {}), [ds.reportId]: "drive" }; render();
         archiveRun(ds.unitId, ds.reportId, ["drive"]).finally(() => { const m = { ...(S.ui.arcBusy || {}) }; delete m[ds.reportId]; S.ui.arcBusy = m; render(); });
         break;
