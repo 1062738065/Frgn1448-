@@ -2023,8 +2023,9 @@ function apSendPickerHtml(unit, report) {
   return `
   <div class="card" style="margin-top:16px;border:1.5px solid ${ROSE};">
     <div style="font-size:13px;font-weight:800;margin-bottom:6px;">إرسال التقرير</div>
-    ${p ? `<div style="font-size:12px;color:${SUBTLE};margin-bottom:10px;line-height:1.9;">يمر على: ${esc(flow.map((st) => st.name).join(" ← "))}</div>`
-      : `<div class="hint bad" style="margin-bottom:10px;">ما فيه مسار لتقارير هذه الوحدة — كلّمي مديرة النظام.</div>`}
+    ${p && !flow.length ? `<div class="hint bad" style="margin-bottom:10px;line-height:1.9;">ما فيه مرحلة بعدك في مسار هذه الوحدة، فلو أرسلتيه يصير «مكتمل» مباشرة بدون مراجعة ولا اعتماد. كلّمي مديرة النظام تضيف المرحلة اللي بعدك في «المستخدمون ← المسارات».</div>` : ""}
+    ${p && flow.length ? `<div style="font-size:12px;color:${SUBTLE};margin-bottom:10px;line-height:1.9;">يمر على: ${esc(flow.map((st) => st.name).join(" ← "))}</div>`
+      : (p ? "" : `<div class="hint bad" style="margin-bottom:10px;">ما فيه مسار لتقارير هذه الوحدة — كلّمي مديرة النظام.</div>`)}
     <textarea id="ap-send-notes" class="input" style="width:100%;min-height:56px;margin-bottom:10px;" placeholder="ملاحظات (اختياري)..."></textarea>
     <div style="display:flex;gap:8px;">
       ${p ? pillBtn("تأكيد الإرسال", { icon: iconCheckCircle(14, "#fff"), action: "ap-send-confirm" }) : ""}
@@ -14602,6 +14603,13 @@ function opsAtChipHtml(report, unit) {
   } catch (e) { return ""; }
 }
 
+// b542: إرسال تقرير «مكتمل» من جديد على المسار — مثل إرسال المسودة
+function resendPanelHtml() {
+  const m = S.ui.resendRep; if (!m) return "";
+  const unit = (S.units || []).find((u) => u.id === m.unitId); const rep = unit ? ensureUnitReportsLoaded(unit.id).find((r) => r.id === m.reportId) : null;
+  if (!unit || !rep || rep.status !== "completed") return "";
+  return `<div style="margin-bottom:14px;"><div style="font-weight:800;margin-bottom:4px;">إرسال «${esc(rep.label || "تقرير")}» من جديد</div>${apSendPickerHtml(unit, rep).replace('data-action="ap-send-confirm"', 'data-action="resend-confirm"').replace('data-action="ap-send-cancel"', 'data-action="resend-cancel"')}</div>`;
+}
 /* b334: نقل تقرير من وحدة إلى وحدة أخرى (مديرة النظام فقط) */
 function mvPanelHtml() {
   const m = S.ui.mvRep; if (!S.isAdmin || !m) return "";
@@ -14663,7 +14671,9 @@ function reportCardHtml(unit, entry) {
     </div>`;
   } else {
     // مكتمل أو معتمد
+    const canResend = entry.status === "completed" && !(S.isDepartmentUser || S.isOfficeUser || S.isExecutive || S.isAdmin) && actionAllowed("send-report"); // b542
     actionsHtml = `<div class="rc-acts">
+      ${canResend ? pillBtn("إرسال", { icon: iconCheckCircle(14, "#fff"), action: "resend-open", data: { unitId: unit.id, reportId: entry.id } }) : ""}
       ${pillBtn("عرض", { variant: "ghost", icon: iconChevronLeft(14, ROSE), action: "view-report-pdf", data: { unitId: unit.id, reportId: entry.id, btn: "card-view" } })}
       ${pillBtn("تنزيل PDF", { variant: "ghost", icon: iconDownload(14, INK), action: "view-report-pdf", data: { unitId: unit.id, reportId: entry.id, btn: "card-download" } })}
     </div>`;
@@ -14764,6 +14774,7 @@ function renderUnitReportsHub() {
         <select class="input" style="flex:1;min-width:110px;" data-action="filter-unit-reports-year"><option value="">السنة: الكل</option>${yearOptions.map((y) => `<option value="${esc(y)}" ${yearFilter === y ? "selected" : ""}>${esc(y)}</option>`).join("")}</select>
       </div>
     </div>
+    ${resendPanelHtml()}
     <div style="font-size:12px;color:${SUBTLE};margin-bottom:10px;">عدد التقارير: ${mineMode ? apPendingForMe().length : sorted.length}</div>
 
     ${mineMode ? (apPendingForMe().length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;border-style:dashed;">لا توجد تقارير بانتظارك حاليًا.</div>` : `<div style="display:flex;flex-direction:column;gap:12px;">${apPendingForMe().map((item) => apInboxCardHtml(item)).join("")}</div>`) : sorted.length === 0 ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تقارير مطابقة${filter === "all" ? " — ابدئي بإنشاء تقرير جديد من الشريط الجانبي." : "."}</div>` :
@@ -24900,6 +24911,17 @@ function attachClickListener() {
         break;
       }
       case "ap-send": { S.ui.showApSendPicker = true; render(); break; }
+      case "resend-open": { S.ui.resendRep = { unitId: ds.unitId, reportId: ds.reportId }; render(); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {} break; }
+      case "resend-cancel": { S.ui.resendRep = null; render(); break; }
+      case "resend-confirm": {
+        const m = S.ui.resendRep; if (!m) break;
+        const unit = (S.units || []).find((u) => u.id === m.unitId); const entry = unit ? ensureUnitReportsLoaded(unit.id).find((r) => r.id === m.reportId) : null;
+        if (!entry || entry.status !== "completed") { S.ui.resendRep = null; render(); break; }
+        const p0 = matchingApprovalPaths(unit, entry)[0]; if (!p0) break;
+        const notes = ((document.getElementById("ap-send-notes") || {}).value || "").trim();
+        if (!apSendReport(unit.id, entry, p0.id, notes)) break;
+        S.ui.resendRep = null; render(); break;
+      }
       case "ap-send-cancel": { S.ui.showApSendPicker = false; render(); break; }
       case "ap-send-confirm": {
         const entry = getCurrentReportEntry();
