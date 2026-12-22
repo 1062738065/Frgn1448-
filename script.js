@@ -1469,6 +1469,7 @@ function dashRepRule(kind) {
   const c = ((dashConfig() || {})[kind]) || {};
   let r = c.repRule;
   if (!r && (kind === "executive" || kind === "role_asst")) r = DASH_RULE_DEFAULT;
+  if (!r && kind !== "unit" && kind !== "admin") r = { approvedOnly: true, periods: [] }; // b541: الأساس لكل الحسابات فوق الوحدة: المعتمد فقط وكل الأنواع
   if (!r) return null;
   const periods = Array.isArray(r.periods) ? r.periods.filter((x) => PERIOD_TYPES.includes(x)) : [];
   return (r.approvedOnly || periods.length) ? { approvedOnly: !!r.approvedOnly, periods } : null;
