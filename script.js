@@ -3784,7 +3784,7 @@ function dashRoleBoardAddHtml(kid) {
   </div>`;
 }
 // يُتعرَّف على هذين الحسابين من اسم الدور (يحتوي «سكرتار» / «مساعد» مع «مدير»)
-const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1], ["urank", "نسب الوحدات", 1], ["heat", "خريطة الأداء", 1]];
+const IND_VIEWS = [["cards", "بطاقات", 0], ["table", "جدول", 0], ["journey", "رحلة المؤشر", 0], ["map", "مصفوفة الوحدات", 1], ["units", "مؤشر عبر الوحدات", 1], ["path", "المسار", 1], ["prio", "أبراج الفجوات", 1], ["prio2", "خريطة الأولويات", 1], ["trend", "التطور", 1], ["urank", "نسب الوحدات", 1], ["heat", "خريطة الأداء", 1], ["status", "دوائر حسب الحالة", 0]];
 /* b149: أشكال المكتبة تظهر ضمن قائمة عروض المؤشرات بجانب العروض الحالية (غير مفعّلة افتراضيًا، وتفعّلها مديرة النظام بعلامة) */
 let _indShCache = null;
 function indShapeViews() {
@@ -5040,10 +5040,53 @@ function rpxGroupHtml(c, title, ents, multi, ctxwrap) {
   } catch (e) { return ""; }
 }
 
-const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"]];
+const GOAL_VIEWS = [["chart:col", "رسم · أعمدة طولية"], ["chart:bar", "رسم · أشرطة أفقية"], ["table", "جدول"], ["cards", "بطاقات"], ["status", "بطاقات حسب الحالة"]]; /* b557 */
 function dashHeatMig(kid) { try { const c = (dashConfig() || {})[kid]; if (!c) return;
   if (!c._heatMig) { c._heatMig = 1; if (Array.isArray(c.indViews) && c.indViews.length && c.indViews.indexOf("heat") === -1 && !(Array.isArray(c.hidden) && c.hidden.indexOf("exHeat") !== -1)) c.indViews.push("heat"); }
   if (Array.isArray(c.goalViews)) { const gi = c.goalViews.indexOf("heat"); if (gi !== -1) c.goalViews.splice(gi, 1); } } catch (e) {} }
+/* ===== b557: «بطاقات حسب الحالة» للأهداف و«دوائر حسب الحالة» للمؤشرات (اللوحة) ===== */
+function dstMode() { return (((S.siteSettings || {}).theme || {}).dashStatOpen) === "side" ? "side" : "pop"; }
+function dstWrap(g, top, detail) {
+  const modeCtl = S.isAdmin ? `<div class="no-print" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:${SUBTLE};margin-bottom:8px">فتح التفاصيل: ${[["pop", "نافذة تحت"], ["side", "لوحة جانبية"]].map(([v, l]) => `<button type="button" class="pill-btn ${dstMode() === v ? "pill-primary" : "pill-ghost"}" style="padding:3px 10px;font-size:11px" data-action="dst-mode" data-v="${v}">${l}</button>`).join("")}</div>` : "";
+  if (!detail) return modeCtl + top;
+  return dstMode() === "side" ? `${modeCtl}<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 380px;min-width:0">${top}</div><div style="flex:1 1 260px;min-width:0;position:sticky;top:8px">${detail}</div></div>` : modeCtl + top + `<div style="margin-top:10px">${detail}</div>`;
+}
+function dstPanel(title, rowsHtml, n) {
+  return `<div style="border:1px solid #e3cdd5;border-radius:14px;overflow:hidden;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:${ROSE};color:#fff;font-weight:800;font-size:13px"><span>تفاصيل ${esc(title)} (${n})</span><button type="button" data-action="dst-close" aria-label="إغلاق" style="background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:0 4px">✕</button></div><div style="max-height:420px;overflow-y:auto">${rowsHtml || `<div class="hint" style="padding:12px">ما فيه بنود بهذه الحالة.</div>`}</div></div>`;
+}
+const DST_C = { all: ["#7a1f3d", "#f8eef1", "#e3b6c5"], ok: ["#1f7a45", "#e9f6ee", "#9fd3b4"], part: ["#9a6312", "#fbf3e6", "#e8c98f"], no: ["#b23b37", "#fbe9e7", "#efb0aa"] };
+function dstRow(name, sub, pct, k) { const c = DST_C[k] || DST_C.all; return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #f3e8ec"><div style="min-width:0"><div style="font-size:12.5px;font-weight:700">${esc(name)}</div>${sub ? `<div style="font-size:11px;color:${SUBTLE};margin-top:2px">${sub}</div>` : ""}</div><div style="display:flex;gap:6px;align-items:center;flex-shrink:0"><span style="display:inline-block;width:60px;height:6px;border-radius:3px;background:#f1e6ea;overflow:hidden"><i style="display:block;height:100%;width:${pct == null ? 0 : Math.max(0, Math.min(100, pct))}%;background:${c[0]}"></i></span><b style="font-size:11.5px;color:${c[0]};min-width:38px;text-align:left">${pct == null ? "—" : arabicDigits(Math.round(pct)) + "٪"}</b></div></div>`; }
+function gbStatusViewHtml(rows) {
+  const gk = (r) => (r.group === "achieved" ? "ok" : r.group === "partial" ? "part" : "no");
+  const cnt = { all: rows.length, ok: 0, part: 0, no: 0 }; rows.forEach((r) => { cnt[gk(r)]++; });
+  const L = [["all", "كل الأهداف", "إجمالي الأهداف", "🎯"], ["ok", "متحققة", "تم الإنجاز", "✓"], ["part", "متحققة جزئيًا", "قيد الإنجاز", "⏳"], ["no", "لم تتحقق", "غير منجزة", "✕"]];
+  const op = String(S.ui.dstOpen || ""), cur = op.indexOf("goals:") === 0 ? op.slice(6) : "";
+  const top = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">${L.map(([k, l, s, ic]) => { const c = DST_C[k]; return `<button type="button" data-action="dst-open" data-g="goals" data-k="${k}" aria-pressed="${cur === k}" style="font-family:inherit;cursor:pointer;text-align:center;border-radius:14px;padding:12px 8px;border:${cur === k ? 2.5 : 1.5}px solid ${c[2]};background:${c[1]};color:${c[0]}"><div style="font-size:16px">${ic}</div><div style="font-size:12.5px;font-weight:800">${l}</div><div style="font-size:28px;font-weight:900;line-height:1.2">${arabicDigits(cnt[k])}</div><div style="font-size:11px;opacity:.8">${s}</div></button>`; }).join("")}</div>`;
+  if (!cur) return dstWrap("goals", top, "");
+  const list = rows.filter((r) => cur === "all" || gk(r) === cur);
+  const lab = (L.find((x) => x[0] === cur) || [])[1] || "";
+  const det = dstPanel({ all: "كل الأهداف", ok: "الأهداف المتحققة", part: "الأهداف المتحققة جزئيًا", no: "الأهداف غير المتحققة" }[cur], list.map((r) => dstRow(r.name, (r.units || []).map((u) => esc(u.unit.name)).slice(0, 3).join("، ") + ((r.units || []).length > 3 ? " …" : "") + (r.shared ? " · مشترك" : ""), r.avg, gk(r))).join(""), list.length);
+  return dstWrap("goals", top, det);
+}
+function indStatusViewHtml(items, lastSt) {
+  const kk = (st) => (st.key === "achieved" ? "ok" : st.key === "close" || st.key === "needsAction" ? "part" : st.key === "struggling" ? "no" : "");
+  const cnt = { all: items.length, ok: 0, part: 0, no: 0 }; lastSt.forEach((s) => { const k = kk(s); if (k) cnt[k]++; });
+  const L = [["all", "كل المؤشرات", "إجمالي المؤشرات"], ["ok", "مؤشرات متحققة", "تم الإنجاز"], ["part", "متحققة جزئيًا", "قيد الإنجاز"], ["no", "لم تتحقق", "غير منجزة"]];
+  const op = String(S.ui.dstOpen || ""), cur = op.indexOf("ind:") === 0 ? op.slice(4) : "";
+  const ring = (k, l, s) => { const c = DST_C[k], p = cnt.all ? (k === "all" ? 100 : Math.round((cnt[k] / cnt.all) * 100)) : 0; return `<button type="button" data-action="dst-open" data-g="ind" data-k="${k}" aria-pressed="${cur === k}" aria-label="${l}: ${cnt[k]}" style="font-family:inherit;cursor:pointer;background:none;border:0;padding:4px;text-align:center;color:inherit"><svg width="118" height="118" viewBox="0 0 36 36" style="${cur === k ? `filter:drop-shadow(0 0 4px ${c[2]})` : ""}"><circle cx="18" cy="18" r="15.5" fill="${c[1]}" stroke="${c[2]}" stroke-width="2.6" opacity=".9"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="${c[0]}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="${(p * 0.974).toFixed(1)} 100" transform="rotate(-90 18 18)"/><text x="18" y="16.5" text-anchor="middle" font-size="8.5" font-weight="900" fill="${c[0]}">${arabicDigits(cnt[k])}</text><text x="18" y="23" text-anchor="middle" font-size="3.4" font-weight="700" fill="${c[0]}">${esc(l)}</text></svg><div style="font-size:11px;color:${SUBTLE}">${s}</div></button>`; };
+  const top = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;justify-items:center">${L.map(([k, l, s]) => ring(k, l, s)).join("")}</div>`;
+  if (!cur) return dstWrap("ind", top, "");
+  const idx = items.map((_, i) => i).filter((i) => cur === "all" || kk(lastSt[i]) === cur);
+  const lab = (L.find((x) => x[0] === cur) || [])[1] || "";
+  const det = dstPanel({ all: "كل المؤشرات", ok: "المؤشرات المتحققة", part: "المؤشرات المتحققة جزئيًا", no: "المؤشرات غير المتحققة" }[cur], idx.map((i) => { const it = items[i], p = it.pts.slice().reverse().find((x) => x.actual != null) || it.pts[it.pts.length - 1] || {}, r = lastSt[i].ratio; return dstRow(it.name, `المستهدف ${p.target == null ? "—" : esc(String(p.target))} · المتحقق ${p.actual == null ? "—" : esc(String(p.actual))} · ${esc((it.unit || {}).name || "")}`, r == null || !isFinite(r) ? null : r * 100, kk(lastSt[i]) || "all"); }).join(""), idx.length);
+  return dstWrap("ind", top, det);
+}
+function dstAction(action, ds) {
+  if (action === "dst-open") { const k = ds.g + ":" + ds.k; S.ui.dstOpen = S.ui.dstOpen === k ? "" : k; render(); return true; }
+  if (action === "dst-close") { S.ui.dstOpen = ""; render(); return true; }
+  if (action === "dst-mode") { if (S.isAdmin) saveSiteTheme(() => ({ dashStatOpen: ds.v === "side" ? "side" : "pop" })); render(); return true; }
+  return false;
+}
 function dashGoalAllowed(kid) { dashHeatMig(kid); const a = ((dashConfig() || {})[kid] || {}).goalViews; const ids = GOAL_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
 const WORK_VIEWS = [["sum", "ملخص الأرقام"], ["bars", "أعمدة إنجاز العمل ونتيجة القياس"], ["dist", "توزيعات الجودة"], ["analysis", "تحليل النتائج"]];
 function dashWorkAllowed(kid) { const a = ((dashConfig() || {})[kid] || {}).workViews; const ids = WORK_VIEWS.map((v) => v[0]); return Array.isArray(a) && a.length ? ids.filter((x) => a.indexOf(x) !== -1) : ids; }
@@ -5609,7 +5652,7 @@ function dashIndCardsHtml(kind, units) {
   const groups = {}; items.forEach((it, ix) => (groups[it.unit.name] = groups[it.unit.name] || []).push({ it, st: lastSt[ix] }));
   const kDef = ((dashConfig() || {})[kind] || {}).indView || (kind === "executive" ? "map" : "cards");
   const wantV = S.ui.indView || kDef;
-  const allowedV = dashIndAllowed(kind).filter((v) => multi || ["cards", "table", "journey"].indexOf(v) !== -1 || v.indexOf("shape:") === 0);
+  const allowedV = dashIndAllowed(kind).filter((v) => multi || ["cards", "table", "journey", "status"].indexOf(v) !== -1 || v.indexOf("shape:") === 0);
   const view = allowedV.indexOf(wantV) !== -1 ? wantV : (allowedV.indexOf(kDef) !== -1 ? kDef : (allowedV[0] || "cards"));
   const fst = S.ui.indStat || "";
   if (fst) Object.keys(groups).forEach((n) => { groups[n] = groups[n].filter((x) => x.st.key === fst); if (!groups[n].length) delete groups[n]; });
@@ -5618,7 +5661,8 @@ function dashIndCardsHtml(kind, units) {
   if (view === "units" && !multi) { /* لا معنى لمقارنة الوحدات بوحدة واحدة */ }
   const bar = `<div class="ic-vbar"><span>العرض:</span>${selTag("view", indViewsAll().filter((x) => allowedV.indexOf(x[0]) !== -1).map((x) => [x[0], x[1]]), view)}</div>`;
   let body = "";
-  if (view === "heat") {
+  if (view === "status") { body = indStatusViewHtml(items, lastSt); } /* b557 */
+  else if (view === "heat") {
     body = dashHeatBodyHtml(kind, "exHeat", units);
   } else if (view === "urank") {
     const ur = Object.keys(byUnit).map((n) => ({ n, c: byUnit[n].length, a: Math.round(byUnit[n].reduce((t, v) => t + v, 0) / byUnit[n].length * 100) })).sort((x, y) => x.a - y.a);
@@ -6702,6 +6746,8 @@ function dashGoalsBoardHtml(kind, series) {
   let body = "";
   if (cb.grouped && gs.view === "chart" && gs.dir !== "bar") {
     body = gbGroupedHtml(cb.grouped.groups, cb.grouped.legend, tog) + (rows.find((r) => open[r.name]) ? gbPopHtml(rows.find((r) => open[r.name]).name, rows, cb.grouped) : "");
+  } else if (gs.view === "status") {
+    body = gbStatusViewHtml(rows); /* b557 */
   } else if (gs.view === "table") {
     body = `<div class="table-wrap" style="overflow-x:auto;"><table class="prs-table" style="min-width:640px;"><thead><tr><th>الهدف</th><th style="text-align:center">الوحدات</th><th style="text-align:center">المستهدف</th><th style="text-align:center">المتحقق</th><th style="text-align:center">الحالة</th></tr></thead><tbody>${rows.map((r) => `<tr style="cursor:pointer" ${tog(r)}><td style="font-weight:700">${esc(r.name)}${r.shared ? ` <span class="hint" style="margin:0;">(مشترك)</span>` : ""}</td><td style="text-align:center">${r.units.length}</td><td style="text-align:center">${r.target != null ? r.target + "٪" : "—"}</td><td style="text-align:center">${dashPctCell(r.avg)}</td><td style="text-align:center">${badgeHtml(GOAL_GROUP_LABEL[r.group], GB_COLOR[r.group], "#f6f2f3")}</td></tr>${open[r.name] ? `<tr><td colspan="5">${gbUnitsDetailHtml(r)}</td></tr>` : ""}`).join("")}</tbody></table></div>`;
   } else if (gs.view === "cards") {
@@ -26038,6 +26084,7 @@ function handleReportEditorAction(action, ds) {
     case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
     case "pc-res-on": case "pc-res-off": case "pc-rescol-open": case "pc-rescol-add": case "pc-rescol-del": return pcResAction(action, ds);
     case "pcch": pcChToggle(ds); return true;
+    case "dst-open": case "dst-close": case "dst-mode": return dstAction(action, ds);
     case "pcadm-unit": case "pcadm-hide": case "pcadm-add": return pcAdmAction(action, ds);
     case "pc-names": { const key = ds.id + "|" + ds.cid; const m = (S.ui.pcNamesTg = S.ui.pcNamesTg || {}); const it0 = findById(getItemList("programs"), ds.id), c0 = it0 && (it0.counts || []).find((q) => q.id === ds.cid); const def = !!(c0 && ((c0.names || []).length || pcDefCols(c0.unit).length)); m[key] = !(Object.prototype.hasOwnProperty.call(m, key) ? m[key] : def); render(); return true; }
     case "pc-name-add": case "pc-name-toggle": case "pc-name-del": {
