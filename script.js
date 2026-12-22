@@ -9269,7 +9269,7 @@ async function arcReRun() {
   const list = arcReList(); S.ui.arcRe = { busy: true, total: list.length, done: 0, fail: 0 }; render();
   for (const it of list) {
     try {
-      await archiveRun(it.unitId, it.reportId, ["drive"]);
+      await archiveRun(it.unitId, it.reportId, ["drive", "sheet"]); /* b559: يكتب في السجل بعد */
       const rr = (S.ui.arRun && S.ui.arRun.reportId === it.reportId && S.ui.arRun.res && S.ui.arRun.res.drive) || null; // b487: نتيجة الرفع نفسها، مو بس حقل التقرير
       const r = ((S.reports || {})[it.unitId] || []).find((x) => x.id === it.reportId);
       const ok = rr ? !!rr.ok : !!(r && r.archive && r.archive.drive && r.archive.drive.ok);
@@ -25480,7 +25480,7 @@ function attachClickListener() {
         const a = archiveCfg(themeOf(S.siteSettings || {}));
         if (!a.drive) { alert("فعّلي Drive من «إعدادات الموقع ← الأرشفة و Drive»."); break; }
         S.ui.arcBusy = { ...(S.ui.arcBusy || {}), [ds.reportId]: "drive" }; render();
-        archiveRun(ds.unitId, ds.reportId, ["drive"]).finally(() => { const m = { ...(S.ui.arcBusy || {}) }; delete m[ds.reportId]; S.ui.arcBusy = m; render(); });
+        archiveRun(ds.unitId, ds.reportId, ["drive", "sheet"]).finally(() => { const m = { ...(S.ui.arcBusy || {}) }; delete m[ds.reportId]; S.ui.arcBusy = m; render(); });
         break;
       }
       case "arc-wa": {
