@@ -1339,7 +1339,7 @@ function sidebarTaglineBlockHtml(site) {
   return `
     <div class="sidebar-tagline-block" style="position:relative;top:${Number(th.taglineOffset) || 0}px;">
       ${site.sidebarTaglineImage ? `<img src="${esc(site.sidebarTaglineImage)}" class="sidebar-tagline-img" alt="" style="max-height:${Number(th.taglineImgH) || 70}px;" />` : ""}
-      ${site.sidebarTagline ? `<div class="sidebar-tagline" style="font-size:${Number(th.taglineSize) || 13}px;${th.taglineColor ? "color:" + esc(th.taglineColor) + ";" : ""}">${esc(site.sidebarTagline)}</div>` : ""}
+      ${site.sidebarTagline ? `<div class="sidebar-tagline" style="font-size:${Number(th.taglineSize) || 13}px;${th.taglineColor ? "color:" + esc(th.taglineColor) + ";" : ""}">${esc(site.sidebarTagline)}</div>` : ""}<div class="sb-build" style="font-size:10px;color:#b3a2a8;text-align:center;margin-top:6px;direction:ltr">${(() => { try { const m = (document.querySelector('script[src*="script.js"]') || {}).src || ""; const v = (m.match(/v=\d+(b\d+)/) || [])[1]; return v ? "الإصدار " + v : ""; } catch (e) { return ""; } })()}</div>
     </div>`;
 }
 function currentSiteSettings() { return S.siteSettings || dataStore.getSiteSettings(); }
@@ -10320,6 +10320,7 @@ function aggReportData(s, opt) {
   if (!pv && !exDr && !AGG_NO_MERGE) { try { const all = Object.values(upRoot().merges || {}), ms = all.filter((m) => !m.returned); if (all.length) { const ids = new Set(), cov = new Set(), covN = new Set(); ms.forEach((m) => (m.items || []).forEach((i) => ids.add(i.u))); all.forEach((m) => { (m.items || []).forEach((i) => cov.add(i.u)); (m.missing || []).forEach((n) => covN.add(String(n || "").trim())); }); flat = flat.filter((x) => ids.has(x.unit.id) || (!cov.has(x.unit.id) && !covN.has(String(x.unit.name || "").trim()))); } /* b519: الوحدات اللي ترسل بدون تجميع (ما تتبع قسمًا يجمّع) تدخل مثل قبل */ } catch (e) { console.error(e); } } // b512: الوحدات اللي وصلت في حزم الأقسام بس
   let depts = scopeDeptsFilter(S.departments.filter((d) => d.status === "active" && !exD.has(d.id)));
   if (scoped) depts = depts.filter((d) => units.some((u) => unitDeptId(u) === d.id));
+  { const seen = new Map(); flat.forEach((x) => { let k = ""; try { const pt0 = reportPeriodType(x.report); if (/برنامج|مشروع/.test(String(pt0 || ""))) throw 0; k = x.unit.id + "|" + pt0 + "|" + (reportTermInfo(x.report).label || "") + "|" + (reportHijriYearNum(x.report) || ""); } catch (e) { k = x.unit.id + "|" + x.report.id; } const o = seen.get(k); if (!o || (Number(x.report.updatedAt || x.report.createdAt) || 0) >= (Number(o.report.updatedAt || o.report.createdAt) || 0)) seen.set(k, x); }); const keepIds = new Set([...seen.values()].map((x) => x.report.id)); flat = flat.filter((x) => keepIds.has(x.report.id)); } /* b591: تقرير واحد لكل وحدة في نفس الفترة (الأحدث) — كانت الوحدة تتكرر */
   const latest = (uid) => {
     const l = flat.filter((x) => x.unit.id === uid);
     return l.length ? l[l.length - 1].report : emptyReport();
@@ -10737,6 +10738,14 @@ function smCmpChartHtml(pairs, mode) {
     const P = vs.map((q, i) => q == null ? null : [8 + 104 * i / N, mx === mn ? 17 : 28 - 22 * (q - mn) / (mx - mn)]);
     const pts = P.filter(Boolean);
     return `<div class="smg-sc"><span>${E(r.n)}</span><div><b>${smFmt(r.v[0], r.pct)}</b> <em style="color:${ct.col}">${ct.t}</em></div><svg viewBox="0 0 120 34" width="100%" style="direction:ltr"><polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" style="stroke:${SMG.m}" stroke-width="2.5"/>${P.map((p, i) => p ? `<circle cx="${p[0]}" cy="${p[1]}" r="${i === P.length - 1 ? 3.5 : 3}" style="fill:${i === P.length - 1 ? SMG.m : SMG.g}"/>` : "").join("")}</svg><div class="smg-ax">${d.labels.slice().reverse().map((l) => `<i>${E(l)}</i>`).join("")}</div></div>`; }).join("")}</div></div>`;
+}
+/* b591: المقارنات اللي تكتبها الوحدة — بطاقات بألوان الهوية (ورسمها إذا فيها أرقام فترات) */
+function smManualCmpHtml(cm) {
+  const E = (t) => esc(String(t == null ? "" : t)), rows = (cm || []).filter(rptHasValue);
+  let chart = ""; try { const withSe = rows.filter((it) => Array.isArray(it.series) && it.series.filter((x) => x && x.v != null && x.v !== "").length >= 2); if (withSe.length) chart = cmpSeriesHtml(withSe) || ""; } catch (e) { chart = ""; }
+  const vk = (j) => { j = String(j || ""); return /تحسن|تحسّن/.test(j) ? "up" : /تراجع/.test(j) ? "dn" : j ? "eq" : ""; };
+  const cards = rows.map((it) => { const k = vk(it.judgment), t = it.topic || it.topicRef || "مقارنة"; return `<div class="smm-c smm-${k || "na"}"><div class="smm-h"><b>${E(t)}</b>${it.judgment ? `<span class="smm-j">${k === "up" ? "▲ " : k === "dn" ? "▼ " : ""}${E(it.judgment)}</span>` : ""}</div>${it.resultValue ? `<div class="smm-r">${E(it.resultValue)}</div>` : ""}${it.changeReason ? `<div class="smm-w"><em>سبب التغيّر:</em> ${E(it.changeReason)}</div>` : ""}</div>`; }).join("");
+  return `${chart}<div class="smm">${cards}</div>`;
 }
 function smCmpSelHtml() { const cm0 = (rpxCfg().summary || {}).cmp || "", F = "12.5px"; return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><label style="flex:1;min-width:210px;font-size:${F};font-weight:700">شكل الأرقام الآلية (تُحسب من التقارير السابقة)<select class="input" data-rpx-sel="cmp" data-sec="summary" style="width:100%;margin-top:3px;min-height:34px">${[["", "الحالي (أعمدة)"], ["pc-grp", "رسم: أعمدة متجاورة لكل بند"], ["pc-dmb", "رسم: من السابق إلى الحالي"], ["pc-div", "رسم: أشرطة التغيّر"], ["pc-spk", "رسم: خط لكل بند"], ["pc-hub", "الأداء العام بالوسط + الوحدات"], ["pc-tbl", "جدول بالفترات + الاتجاه + الحكم"], ["pc-cards", "بطاقة لكل بند"]].map(([v, l]) => `<option value="${v}"${cm0 === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`; }
 function smCmpHtml(pairs, mode) {
@@ -15173,7 +15182,7 @@ function rptPaginateHost(host, s) {
       const r = c.getBoundingClientRect(); if (!r.height) continue;
       if (r.bottom <= limitY + 0.5) continue;
       if (r.top >= limitY - 6) return c;
-      const atomic = c.matches(KEEP) && r.height < LIM * 0.6;
+      const atomic = (c.matches(KEEP) || c.tagName === "TR" || c.tagName === "THEAD") && r.height < LIM * 0.6; /* b591: الصف ورأس الجدول ما ينقسمون */
       if (!atomic && c.children.length) { const sub = findSplit(c, limitY); if (sub) return sub; }
       return c;
     }
@@ -15205,9 +15214,10 @@ function rptPaginateHost(host, s) {
       const pr = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0;
       const limitY = pr.top + LIM - pb;
       let h = findSplit(P, limitY); if (!h) break;
+      if (h.tagName === "THEAD" || (h.closest && h.closest("thead"))) { const tb0 = h.closest("table"); if (tb0) h = tb0; } else if (/^(TD|TH)$/.test(h.tagName)) { const tr0 = h.closest("tr"); if (tr0) h = tr0; }
       for (let k = 0; k < 4; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 45)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
       if (h.tagName === "TR" && !h.previousElementSibling) { const tb = h.closest("table"); if (tb && tb.getBoundingClientRect().top - pr.top > 150) { h = tb; for (let k = 0; k < 2; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 60)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; } } } /* b503: لا يبقى عنوان الجدول ورأسه وحدهم في آخر الصفحة */
-      { let q = h; while (!q.previousElementSibling && q.parentElement && q.parentElement !== P && !q.parentElement.matches(".rpt-chapter, .rpt-chapter-body, .a4-page")) q = q.parentElement; if (q !== h && q.getBoundingClientRect().top - pr.top > 150) { h = q; for (let k = 0; k < 3; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && pv.matches(HEAD) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; } } } /* b588: عنوان الجدول ما يبقى لحاله آخر الصفحة */
+      { let q = h; while (!q.previousElementSibling && q.parentElement && q.parentElement !== P && !q.parentElement.matches(".rpt-chapter, .rpt-chapter-body, .a4-page")) q = q.parentElement; if (q !== h && q.getBoundingClientRect().top - pr.top > 150) { h = q; for (let k = 0; k < 3; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 70 && !pv.querySelector("table, svg, img") && (pv.textContent || "").trim().length < 90)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; } } } /* b588: عنوان الجدول ما يبقى لحاله آخر الصفحة */
       if (h.getBoundingClientRect().top - pr.top < 230) break;
       P = splitAt(P, h);
     }
@@ -23063,7 +23073,7 @@ function sectionBodyOnly(section, saved, report) {
 
   } else if (section.id === "comparisons") {
     const cm = ((((report.sections || {}).analysis || {}).data || {}).comparisons || []).filter(rptHasValue);
-    body = cm.length ? rptSchemaItemsHtml("analysis", cm) : emptyHint("لا توجد مقارنات مُدخلة.");
+    body = cm.length ? smManualCmpHtml(cm) : emptyHint("لا توجد مقارنات مُدخلة.");
 
   } else if (section.id === "analysis") {
     body = svAnalysisTextBlocks(d, textBlock);
@@ -24994,9 +25004,13 @@ function attachFormListeners() {
     if (e.target && e.target.id === "login-form") { e.preventDefault(); handleLoginSubmit(); }
   });
 
+  window.__lastResW = window.innerWidth;
   window.addEventListener("resize", () => {
+    /* b590: في الآيباد والجوال شريط العنوان يطلع وينزل وقت التمرير فيتغيّر الطول بس — كان يعيد رسم الصفحة كاملة (تعليق ورجوع لفوق). الحين يعيد الرسم إذا تغيّر العرض بس */
+    if (Math.abs(window.innerWidth - (window.__lastResW || 0)) < 2) return;
+    window.__lastResW = window.innerWidth;
     clearTimeout(window.__prsResizeT);
-    window.__prsResizeT = setTimeout(() => { if (S.currentUser) render(); }, 150);
+    window.__prsResizeT = setTimeout(() => { if (S.currentUser) render(); }, 250);
   });
 }
 
@@ -27505,7 +27519,7 @@ function dashFillGaps() {
     }
   } catch (e) {}
 }
-window.addEventListener("resize", () => { clearTimeout(window.__dfg); window.__dfg = setTimeout(dashFillGaps, 200); });
+window.addEventListener("resize", () => { if (Math.abs(window.innerWidth - (window.__lastDfgW || 0)) < 2) return; window.__lastDfgW = window.innerWidth; clearTimeout(window.__dfg); window.__dfg = setTimeout(dashFillGaps, 200); });
 /* b498: صفحات التقرير على الشاشة = نفس صفحات الطباعة وWord (مقاس واتجاه وهوامش)، مصغّرة لتناسب الشاشة */
 function rptScreenPaginate() {
   const v = String(S.view || ""), isUnitV = v === "full-report";

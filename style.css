@@ -2633,3 +2633,17 @@ html body table.smc-t td{padding:6px 8px!important;text-align:center!important;b
 html body table.smc-t tr{display:table-row!important;background:transparent!important;box-shadow:none!important}
 html body table.smc-t td:first-child,html body table.smc-t th:first-child{text-align:start!important}
 html body table.smc-t tbody tr:nth-child(even) td{background:var(--rpt-t0,#fbf6f8)!important}
+
+/* b591: بطاقات المقارنات المكتوبة */
+html body .smm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 12px}
+html body .smm-c{border:1px solid var(--rpt-line,#eadde2);border-inline-start:4px solid var(--rpt-burgundy,#6b2337);border-radius:12px;padding:8px 12px;background:#fff;break-inside:avoid;color:var(--rpt-ink,#2b1a20)}
+html body .smm-c.smm-dn{border-inline-start-color:#c9a45c}html body .smm-c.smm-eq,html body .smm-c.smm-na{border-inline-start-color:#bfb0b6}
+html body .smm-h{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+html body .smm-h b{font-size:12.5px;line-height:1.6;color:var(--rpt-ink,#2b1a20);font-family:var(--rpt-font-heading,inherit)}
+html body .smm-j{flex:none;font-size:11px;font-weight:800;border-radius:99px;padding:1px 10px;background:var(--rpt-t1,#f3e8ec);color:var(--rpt-burgundy,#6b2337)}
+html body .smm-dn .smm-j{background:#f6ecd8;color:#8a6420}html body .smm-eq .smm-j{background:#f1eef0;color:#5f5257}
+html body .smm-r{font-size:12px;line-height:1.8;margin-top:4px;color:var(--rpt-ink,#2b1a20)}
+html body .smm-w{font-size:11px;line-height:1.7;margin-top:4px;color:var(--rpt-gray,#7d6b72)}html body .smm-w em{font-style:normal;font-weight:700}
+/* b591: شارات الحكم بألوان الهوية */
+html body .smc-chip.smc-up{background:var(--rpt-t1,#f3e8ec)!important;color:var(--rpt-burgundy,#6b2337)!important}
+html body .smc-chip.smc-dn{background:#f6ecd8!important;color:#8a6420!important}
