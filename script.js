@@ -10818,6 +10818,7 @@ function rptDropEmptyChapters(html) {
   return root.querySelector("section.rpt-chapter") ? root.innerHTML : null;
 }
 function aggUnitStylePages(data) { window.__rptAgg = true; try { return aggUnitStylePages0(data); } finally { window.__rptAgg = false; } }
+const AGG_MERGE_SECS = ["strengths", "challenges", "improvement", "initiatives", "impact", "recommendations"];
 function aggUnitStylePages0(data) {
   let ents = (data.flat || []).filter((e) => e && e.unit && e.report); if (!ents.length) return [];
   { const best = new Map(); ents.forEach((e) => { const k = e.unit.id, t = Number(e.report.updatedAt || e.report.createdAt || 0), cur = best.get(k); if (!cur || t >= cur.t) best.set(k, { e, t }); }); ents = ents.filter((e) => best.get(e.unit.id).e === e); }
@@ -10847,6 +10848,29 @@ function aggUnitStylePages0(data) {
       if (wkOn()) { let wh = ""; try { wh = wkPageHtml(ents.filter((x) => sectionHasData(x.report, "programs"))); } catch (e) { console.warn("wk", e); } if (wh) { out.push(execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), wh)); return; } }
       if (list.length) out.push(execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), rptJourneyCompose(list)));
       return;
+    }
+    /* b574: البنود (نقاط القوة، الصعوبات، فرص التحسين، المبادرات، الأثر، التوصيات) من كل الوحدات في عرض واحد مع عمود «الوحدة» — بدل تكرار الملخص والجدول لكل وحدة */
+    if (secs.length === 1 && !c.group && AGG_MERGE_SECS.indexOf(secs[0]) !== -1 && ents.length > 1) {
+      try {
+        const sid = secs[0], sc = SECTION_FIELD_SCHEMAS[sid], owner = DASH_FLD_OWNER[sid] || sid, items = [], uOf = [];
+        const tf = ["name", "title", "text"];
+        ents.forEach(({ unit, report }) => { const d = ((((report.sections || {})[owner]) || {}).data) || {}; (d[sc.arrayKey] || []).forEach((it) => { if (!it) return; const k = tf.find((f) => typeof it[f] === "string" && it[f].trim()); const cp = { ...it }; if (k) cp[k] = "⟦u" + uOf.length + "⟧" + it[k]; items.push(cp); uOf.push(unit.name); }); });
+        const be = ents.find((e) => sectionHasData(e.report, sid));
+        if (items.length && be && sc && sc.arrayKey) {
+          const base = be.report, so = (base.sections || {})[owner] || {};
+          const mrep = { ...base, sections: { ...(base.sections || {}), [owner]: { ...so, status: "completed", data: { ...(so.data || {}), [sc.arrayKey]: items } } } };
+          const h = rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: be.unit.id }, () => rvApply(tvApply(reportChapterHtml(rptIcon(c.icon), rptChapterTitle(c, us), secs, mrep, rptCustomChartsFor(us, c.key, ents, false)), "ur:" + c.key, rptShapeOf(secs)), us, c.key));
+          const root = document.createElement("div"); root.innerHTML = h;
+          root.querySelectorAll("table").forEach((tb) => {
+            const rows = [...tb.querySelectorAll("tbody tr")].filter((tr) => /⟦u\d+⟧/.test(tr.textContent)); if (!rows.length) return;
+            const hr = tb.querySelector("thead tr") || tb.querySelector("tr"); if (hr && !hr.querySelector(".agg-uth")) { const th = document.createElement("th"); th.className = "agg-uth"; th.textContent = "الوحدة"; hr.insertBefore(th, hr.firstChild); }
+            [...tb.querySelectorAll("tbody tr")].forEach((tr) => { const m = tr.textContent.match(/⟦u(\d+)⟧/), td = document.createElement("td"); td.className = "agg-utd"; td.textContent = m ? uOf[Number(m[1])] : ""; tr.insertBefore(td, tr.firstChild); });
+          });
+          const sec = root.querySelector(".rpt-chapter"); if (sec) sec.classList.remove("prs-avoid-break");
+          out.push(root.innerHTML.replace(/⟦u\d*⟧?/g, ""));
+          return;
+        }
+      } catch (e) { console.warn("agg-merge", e); }
     }
     ents.forEach(({ unit, report }) => {
       if (!secs.some((sid) => sectionHasData(report, sid))) return;

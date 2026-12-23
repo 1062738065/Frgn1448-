@@ -2549,3 +2549,10 @@ html body .rpt-wrap.rpt-tb-b6 table.tbs:not(#z):not(#y) tr.tb-r td.tb-i::after{d
 /* b558 */
 .up-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
 .up-grid>.card{margin-bottom:0!important}
+
+/* b574: تنسيق التقرير الإداري النهائي وتقرير الوحدة */
+.a4-page .rpt-gl:has(+ .rpt-an-grid) .rpt-gl-b{display:none}
+.a4-page .agg-utd{white-space:nowrap;font-weight:700;color:#7a1f3d;text-align:right}
+.a4-page .table-wrap{border:0!important;box-shadow:none!important}
+.pc-sbs-c .pc-wk{border:0;padding:0;margin:0;background:none}
+.a4-page .pc-sbs{display:grid;gap:12px}.a4-page .pc-sbs-c{border:1px solid #ecdfe3;border-radius:16px;padding:12px 14px;background:#fff}
