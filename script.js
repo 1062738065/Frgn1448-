@@ -10636,7 +10636,8 @@ function smVizHtml(data, s, mode) {
 }
 /* المقارنة بالفترة السابقة: pc-tbl جدول بالفترات + اتجاه + حكم · pc-cards بطاقة لكل بند */
 function smCmpRows(pairs) {
-  const ch = smChain(pairs, 3), P = ch.map(smStatsOf), used = P.filter((x, i) => i === 0 || ch[i].length);
+  const ch = smChain(pairs, 3), P = ch.map(smStatsOf); let used = P.filter((x, i) => i === 0 || ch[i].length);
+  if (used.length < 2 && window.__rmPvBuild && used[0]) { /* b594: المعاينة بدون تقارير سابقة — أرقام نموذجية عشان يبان الشكل */ const c = used[0], sc = (o, f, lb) => ({ ...o, label: lb, works: Math.max(0, Math.round(o.works * f)), benef: Math.round(o.benef * f), goals: o.goals == null ? 60 : Math.round(o.goals * f), wpct: o.wpct == null ? 55 : Math.round(o.wpct * f), indN: o.indN || 4, indOk: Math.max(0, Math.round((o.indN ? o.indOk : 3) * f)), ac: (o.ac || []).map((a) => ({ ...a, achieved: Math.round((a.achieved || 0) * f) })) }); used = [c, sc(c, 0.82, "السابقة (نموذج)"), sc(c, 0.7, "قبلها (نموذج)")]; }
   if (used.length < 2) return null;
   const ip = (x) => (x.indN ? Math.round(x.indOk / x.indN * 100) : null);
   const rows = [
@@ -10747,7 +10748,7 @@ function smManualCmpHtml(cm) {
   const cards = rows.map((it) => { const k = vk(it.judgment), t = it.topic || it.topicRef || "مقارنة"; return `<div class="smm-c smm-${k || "na"}"><div class="smm-h"><b>${E(t)}</b>${it.judgment ? `<span class="smm-j">${k === "up" ? "▲ " : k === "dn" ? "▼ " : ""}${E(it.judgment)}</span>` : ""}</div>${it.resultValue ? `<div class="smm-r">${E(it.resultValue)}</div>` : ""}${it.changeReason ? `<div class="smm-w"><em>سبب التغيّر:</em> ${E(it.changeReason)}</div>` : ""}</div>`; }).join("");
   return `${chart}<div class="smm">${cards}</div>`;
 }
-function smCmpSelHtml() { const cm0 = (rpxCfg().summary || {}).cmp || "", F = "12.5px"; return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><label style="flex:1;min-width:210px;font-size:${F};font-weight:700">شكل الأرقام الآلية (تُحسب من التقارير السابقة)<select class="input" data-rpx-sel="cmp" data-sec="summary" style="width:100%;margin-top:3px;min-height:34px">${[["", "الحالي (أعمدة)"], ["pc-grp", "رسم: أعمدة متجاورة لكل بند"], ["pc-dmb", "رسم: من السابق إلى الحالي"], ["pc-div", "رسم: أشرطة التغيّر"], ["pc-spk", "رسم: خط لكل بند"], ["pc-hub", "الأداء العام بالوسط + الوحدات"], ["pc-tbl", "جدول بالفترات + الاتجاه + الحكم"], ["pc-cards", "بطاقة لكل بند"]].map(([v, l]) => `<option value="${v}"${cm0 === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`; }
+function smCmpSelHtml() { const cm0 = (rpxCfg().summary || {}).cmp || "", F = "12.5px"; return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><label style="flex:1;min-width:210px;font-size:${F};font-weight:700">شكل «المقارنة بالفترة السابقة»<select class="input" data-rpx-sel="cmp" data-sec="summary" style="width:100%;margin-top:3px;min-height:34px">${[["", "الحالي (أعمدة)"], ["pc-grp", "رسم: أعمدة متجاورة لكل بند"], ["pc-dmb", "رسم: من السابق إلى الحالي"], ["pc-div", "رسم: أشرطة التغيّر"], ["pc-spk", "رسم: خط لكل بند"], ["pc-hub", "الأداء العام بالوسط + الوحدات"], ["pc-tbl", "جدول بالفترات + الاتجاه + الحكم"], ["pc-cards", "بطاقة لكل بند"]].map(([v, l]) => `<option value="${v}"${cm0 === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`; }
 function smCmpHtml(pairs, mode) {
   if (/^pc-(grp|dmb|div|spk)$/.test(mode)) { const h = smCmpChartHtml(pairs, mode); return h ? (window.__smCmpPage ? h : `<div class="rpt-subheading">المقارنة بالفترة السابقة</div>${h}`) : ""; }
   if (mode === "pc-hub") { const h = smCmpHubHtml(pairs); return h ? (window.__smCmpPage ? h : `<div class="rpt-subheading">المقارنة بالفترة السابقة</div>${h}`) : ""; }
@@ -11108,7 +11109,7 @@ function smAutoCmpHtml(pairs) {
     return String(prevCmpHtml(pairs) || "").replace('<div class="rpt-subheading">المقارنة بالفترة السابقة</div>', "");
   } catch (e) { console.error(e); return ""; } finally { window.__smCmpAuto = 0; window.__smCmpPage = 0; }
 }
-function smHasPrev(unit, report) { try { return !!(unit && report && cuPrevReport(unit, report)); } catch (e) { return false; } }
+function smHasPrev(unit, report) { if (window.__rmPvBuild) return true; try { return !!(unit && report && cuPrevReport(unit, report)); } catch (e) { return false; } }
 function smInjectCmp(c, out, n0, ents, us) {
   const secs = c.sections || [c.key]; if (secs.indexOf("comparisons") === -1) return;
   const h = smAutoCmpHtml(ents); if (!h) return;
@@ -11781,7 +11782,7 @@ function rmTplHtml(only) {
     rmAcc("tpl-page", "الصفحة", "الحجم والاتجاه والترقيم والفصول في كل صفحة", G(page) + rmGenHtml(st, "pages") + `<div class="rm-hint" style="margin:10px 0 4px">رسوم الأسماء في كل الأقسام:</div>` + rmGenHtml(st, "charts"), false) +
     `</div>${preview}</div>`;
   const shOp = S.ui.shpOpen || {}; void shOp;
-  const shpExtras = { programs: pcChartsPickerHtml("rep") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]]))), comparisons: G(rmFieldHtml("شكل المقارنات اللي تكتبها الوحدة", rmPills("cmpShape", st.draft.cmpShape || "", CMP_SHAPES), "«خط لعدة فترات» يطلع للبند اللي له ٣ فترات أو أكثر، والباقي أعمدة.")) + smCmpSelHtml(), stats: G(rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) };
+  const shpExtras = { programs: pcChartsPickerHtml("rep") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]]))), comparisons: smCmpSelHtml(), stats: G(rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) };
   const shapesBody = rmPanelHtml0({ ...st, sel: "unit", draft: st.sel === "unit" ? st.draft : rptSettings("unit"), tab: "chapters", part: "shapes", extras: shpExtras });
   if (only === "shapes") return `<div class="rm-tpl"><div class="rm-tpl-set rm-vert"><div class="rm-hint" style="margin-bottom:8px">شكل كل قسم واحد لكل التقارير (تقرير الوحدة والتقرير الإداري النهائي والمجمّعة). الافتراضي: الملخص والجدول. والمعاينة جنبها تتغيّر مع كل اختيار.</div>${shapesBody}</div>${preview}</div>`;
   return set;
@@ -12071,6 +12072,9 @@ function rmFillAggSample(rd, d) {
 function rmSampleLabel(k) { try { const sc = (SECTIONS || []).find((x) => x.id === k); if (sc && sc.label) return sc.label; } catch (e) {} return ({ indicators: "المؤشرات", achievements: "الأعمال والإنجازات", strengths: "نقاط القوة", challenges: "الصعوبات", recs: "التوصيات", initiatives: "المبادرات", nextTasks: "الخطة القادمة", unitRows: "الوحدات", deptPerf: "الأقسام", goalsHtml: "الأهداف", programsHtml: "إحصائية الإنجاز", yearCompareHtml: "المقارنة بالسنوات", flat: "" })[k] || ""; }
 /* b470: بناء مستند المعاينة (بيانات حقيقية + نموذجية للأقسام الفارغة) — مشترك بين المعاينة الكاملة ومعاينة «الشكل والألوان» */
 function rmBuildDoc(st, d) {
+  window.__rmPvBuild = 1; try { return rmBuildDoc0(st, d); } finally { window.__rmPvBuild = 0; }
+}
+function rmBuildDoc0(st, d) {
   const realReps = rmRealReports(), pick = realReps.find((x) => x.report.id === st.src) || realReps[0] || null;
   let doc = "", info = "", filled = [];
   try {
