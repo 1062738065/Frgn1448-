@@ -26202,7 +26202,8 @@ function attachClickListener() {
       }
       case "notif-go-rep": { /* b604: التنبيه يوديك لبطاقة التقرير نفسه (مع أزرار القرار) بدل الصفحة العامة */
         S.ui.notifOpen = false;
-        if (ds.hub) { S.ui.unitReportsFilter = MINE_TAB_ID; S.view = "unit-reports"; } else S.view = "custom-path-inbox";
+        if (upReportsMode() && ds.hub) { S.view = "all-reports"; S.ui.allReportsFilter = "mine"; S.ui.allReportsUnit = ""; } /* b605: حساب القسم/المكتب/المستوى: «تقارير الوحدات» (كانت تودي للوحة) */
+        else if (ds.hub) { S.ui.unitReportsFilter = MINE_TAB_ID; S.view = "unit-reports"; } else S.view = "custom-path-inbox";
         if (isMobileViewport()) S.mobileSidebarOpen = false;
         render();
         const rid = ds.reportId; let n = 0;
@@ -26211,7 +26212,8 @@ function attachClickListener() {
         break;
       }
       case "goto-report-tab": {
-        S.ui.unitReportsFilter = ds.filter; S.view = "unit-reports";
+        if (upReportsMode() && ds.filter === MINE_TAB_ID) { S.view = "all-reports"; S.ui.allReportsFilter = "mine"; S.ui.allReportsUnit = ""; } else { /* b605 */
+        S.ui.unitReportsFilter = ds.filter; S.view = "unit-reports"; }
         if (isMobileViewport()) S.mobileSidebarOpen = false;
         render();
         break;
