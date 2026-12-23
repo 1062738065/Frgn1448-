@@ -2047,7 +2047,7 @@ function apDecisionHtml(item) {
   const advLabel = stage.finalApprove ? "اعتماد نهائي" : stage.canApprove ? (next ? "اعتماد وإرسال" : "اعتماد نهائي") : (next ? "إرسال" : "إنهاء المرحلة");
   const cand = stage.canCurate ? collectCurationCandidatesForUnits([unit]) : null;
   const curated = ((report.shared || {}).curatedKeys) || [];
-  const curList = cand ? [["أبرز الإنجازات", cand.achievements], ["نقاط القوة", cand.strengths], ["التوصيات", cand.recommendations], ["التحديات", cand.challenges]]
+  const curList = cand ? [["نقاط القوة", cand.strengths], ["التوصيات", cand.recommendations], ["التحديات", cand.challenges]]
     .map(([t, items]) => [t, items.filter((it) => String(it.key).split(":")[1] === report.id)]).filter(([, items]) => items.length) : [];
   const rvMine = rvListsAll().filter((l) => l.stageKey === stage.key), rvPend = rvPendingCount(stage.key, report);
   return `
@@ -5545,7 +5545,7 @@ function inboxScope() {
 }
 function inboxItems(kind, units) {
   const lv = ROUTE_KIND_LEVEL[kind], out = [];
-  units.forEach((u) => ensureUnitReportsLoaded(u.id).forEach((r) => ROUTE_SECS.forEach((sid) => {
+  units.forEach((u) => reachedMeReps(u).forEach((r) => ROUTE_SECS.forEach((sid) => {
     const sc = SECTION_FIELD_SCHEMAS[sid]; if (!sc) return; const owner = DASH_FLD_OWNER[sid] || sid;
     const arr = r.sections && r.sections[owner] && r.sections[owner].data && r.sections[owner].data[sc.arrayKey];
     if (Array.isArray(arr)) arr.forEach((it) => { if (it && it.id && routeMine(routeLevelOf(sid, it), lv)) out.push({ u, r, sid, it }); });
@@ -10343,7 +10343,7 @@ function aggReportData(s, opt) {
   const indicators = [];
   flat.forEach((x) => (x.report.sections?.kpi?.data?.indicators || []).filter((r) => r.name && (!secStrict || upPicked(curationKey("kpi", x.report.id, "all")))).forEach((row) => indicators.push({ ...row, unitName: x.unit.name, unitId: x.unit.id, _rep: x.report })));
   const achievements = [];
-  flat.forEach((x) => (x.report.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult && (pv || curated(x, "achievement", p.id))).forEach((p) => achievements.push({ unitName: x.unit.name, name: p.name, highlightResult: p.highlightResult, curated: curated(x, "achievement", p.id) })));
+  flat.forEach((x) => (x.report.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult && (pv || curated(x, "achievement", p.id) || curated(x, "program", p.id))).forEach((p) => achievements.push({ unitName: x.unit.name, name: p.name, highlightResult: p.highlightResult, curated: curated(x, "achievement", p.id) })));
   const strengths = [];
   flat.forEach((x) => (x.report.sections?.strengths?.data?.strengths || []).filter((it) => pv || (!it.routeDone && curated(x, "strength", it.id))).forEach((it) => strengths.push({ unitName: x.unit.name, name: it.name, area: it.area, curated: curated(x, "strength", it.id) })));
   const severityRank = { "حرج": 3, "مرتفع": 2, "متوسط": 1, "منخفض": 0 };
@@ -12786,7 +12786,9 @@ function toggleDeptCuration(dept, key) {
 let CUR_ONLY_PERIODS = [];
 let CUR_ONLY_OK = false;
 function upPeriodsOnly() { try { const a = rptSettings("final").periodsOnly; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-function curRepList(u) { return ensureUnitReportsLoaded(u.id).filter((r) => (!CUR_ONLY_PERIODS.length || CUR_ONLY_PERIODS.includes(reportPeriodType(r))) && (!CUR_ONLY_OK || r.status === "approved" || r.status === "completed")); }
+/* b601: «اعتماد أبرز النتائج» و«ما يحتاج قرار»: البنود تطلع بس من التقارير اللي وصلت لمرحلة الحساب (مو وقت ما تختارها الوحدة) */
+function reachedMeReps(u) { let l = ensureUnitReportsLoaded(u.id); try { l = reportsVisibleForMe(u, l); } catch (e) {} if (!S.isAdmin && !S.isDepartmentUser && !S.isOfficeUser && !S.isExecutive && !S.levelScope) l = l.filter((r) => { if (!r || r.status === "draft") return false; try { return reportReachedMe(u, r); } catch (e) { return true; } }); return l; }
+function curRepList(u) { return reachedMeReps(u).filter((r) => (!CUR_ONLY_PERIODS.length || CUR_ONLY_PERIODS.includes(reportPeriodType(r))) && (!CUR_ONLY_OK || r.status === "approved" || r.status === "completed")); }
 function upCurationSection(units, fn, act, data, title) { CUR_ONLY_PERIODS = upPeriodsOnly(); CUR_ONLY_OK = true; try { return curationSectionHtml(units, fn, act, data, title); } finally { CUR_ONLY_PERIODS = []; CUR_ONLY_OK = false; } }
 function collectCurationCandidatesForUnits(units) {
   const achievements = [], recommendations = [], challenges = [], strengths = [], programsL = [], initiativesL = [], tasksL = [], improvementL = [], impactL = [];
@@ -12859,8 +12861,8 @@ function curationSectionHtml(units, isCuratedFn, toggleAction, toggleData, block
   return `
     <div class="card" style="margin-top:18px;">
       <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:6px;">${blockTitle ? esc(blockTitle) : "اعتماد أبرز النتائج والتوصيات"}</div>
-      <div class="hint" style="margin-bottom:12px;">علّمي أهم ما يستحق الوصول لإدارة التعليم النسائي — العناصر المعتمدة تمشي في حزمة القسم وتطلع أولًا في التقرير الإداري النهائي. «أبرز الإنجازات» يطلع سطر أبرز النتيجة بس، و«الأعمال والبرامج» يطلع العمل كامل بتفاصيله.</div>
-      ${achievements.length ? `<div class="subhead">أبرز الإنجازات</div>` : ""}${renderList(achievements, "")}
+      <div class="hint" style="margin-bottom:12px;">علّمي أهم ما يستحق الوصول لإدارة التعليم النسائي — العناصر المعتمدة تمشي في حزمة القسم وتطلع أولًا في التقرير الإداري النهائي. «الأعمال والبرامج» يطلع العمل كامل بتفاصيله.</div>
+      ${"" /* b601: «أبرز الإنجازات» انشالت من الاعتماد — نفس «الأعمال والبرامج»، والمختار قبل يبقى محفوظ */}
       ${strengths.length ? `<div class="subhead">نقاط القوة</div>` : ""}${renderList(strengths, "")}
       ${recommendations.length ? `<div class="subhead">التوصيات</div>` : ""}${renderList(recommendations, "")}
       ${challenges.length ? `<div class="subhead">التحديات</div>` : ""}${renderList(challenges, "")}
@@ -15591,8 +15593,42 @@ function renderReportsContentSec() {
   return `<div class="page-wrap"><div class="page-inner">${topBarHtml({ title: "محتوى التقارير", subtitle: "اختاري ما يدخل التقرير الإداري النهائي — المعتمد فقط" + (per.length ? " — الفترة: " + per.join("، ") : ""), right: pillBtn("خروج", { variant: "danger", icon: iconLogout(15, DANGER), action: "logout" }) })}
     <div class="card" style="margin-bottom:12px;"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b style="font-size:13.5px;">اخترتِ ${picked} عنصرًا</b><span class="hint" style="flex:1;margin:0;">غير المعلَّم لا يدخل التقرير. الأقسام الفارغة لا تظهر.</span>${pillBtn("التقرير النهائي", { action: "rc-go-final" })}</div>${pkgChips}</div>${body}</div></div>`;
 }
+/* b601: بنود عند إدارة التعليم النسائي — «exec» أو مستوى الإدارة في الهيكل (lvl:…). كانت تنقرى حسب مستوى الحساب الحالي، فما تطلع في «متابعة قرارات الإدارة» لغير الإدارة */
+/* b602: «متابعة قرارات الإدارة» لغير الإدارة: البند يطلع بس بعد ما يوصل التقرير لمرحلة إدارة التعليم النسائي (أو يعتمد/يكتمل) */
+function apStageIsExecSt(st, unit) {
+  try {
+    const s = String(st.approver || ""), i = s.indexOf(":"), k = s.slice(0, i), id = s.slice(i + 1);
+    if (k === "unit") return (S.units || []).some((u) => u.id === id && u.role === "executive");
+    if (k === "treeup") return olLevelIsExec(st.levelId ? olFind(st.levelId) : apStageTreeLevel(st, unit));
+    if (k === "level" || k === "lvl") return olLevelIsExec(olFind(id));
+  } catch (e) { /* تجاهل */ }
+  const n = String(st.name || st.label || "");
+  return /إدارة التعليم النسائي|الإدارة العليا/.test(n) && !/مساعد|سكرتار/.test(n);
+}
+function execReachedRep(u, r) {
+  if (!r) return false;
+  if (r.status === "approved" || r.status === "completed") return true;
+  if (r.status !== "custom_pending" && r.status !== "returned" && r.status !== "needs_completion") return false;
+  try {
+    const keys = new Set(); (r.customLog || []).forEach((e) => { if (e && e.to) keys.add(e.to); }); if (r.customStageId) keys.add(r.customStageId);
+    let hit = false;
+    keys.forEach((k) => { const rf = apRefOf(k); const p = rf ? apPathById(rf.pathId) : null; if (!p) return; const all = apStagesNamed(p, u); const ei = all.findIndex((x) => apStageIsExecSt(x, u)); if (ei < 0) return; const ki = all.findIndex((x) => x.key === k); if (ki >= ei) hit = true; });
+    return hit;
+  } catch (e) { return false; }
+}
+function execLevelItems(units) {
+  const isEx = (v) => v === "exec" || (typeof v === "string" && v.indexOf("lvl:") === 0 && (() => { try { return olLevelIsExec(olFind(v.slice(4))); } catch (e) { return false; } })());
+  const out = [];
+  const dir = (() => { try { return !!upIsExecDir(); } catch (e) { return false; } })();
+  units.forEach((u) => (dir ? reachedMeReps(u) : ensureUnitReportsLoaded(u.id).filter((r) => execReachedRep(u, r))).forEach((r) => { if (!r || r.status === "draft") return; ROUTE_SECS.forEach((sid) => {
+    const sc = SECTION_FIELD_SCHEMAS[sid]; if (!sc) return; const owner = DASH_FLD_OWNER[sid] || sid;
+    const arr = r.sections && r.sections[owner] && r.sections[owner].data && r.sections[owner].data[sc.arrayKey];
+    if (Array.isArray(arr)) arr.forEach((it) => { if (it && it.id && (isEx(routeLevelOf(sid, it)) || routeMine(routeLevelOf(sid, it), "exec"))) out.push({ u, r, sid, it }); });
+  }); }));
+  return out;
+}
 function renderExecDecisions() {
-  const units = upRealUnits(S.units), rows = upDecidedRows(inboxItems("executive", units)), dec = upRoot().decisions || {};
+  const units = upRealUnits(S.units), rows = upDecidedRows(execLevelItems(units)), dec = upRoot().decisions || {};
   const stOf = (x) => (dec[upDecKey(x.u.id, x.r.id, x.sid, x.it.id)] || {}).status || "new";
   const tabs = [["new", "بانتظار الرد"], ["processing", "قيد المعالجة"], ["solved", "تم الحل"], ["unsolvable", "تعذّر الحل"]];
   const cur = S.ui.upDecTab || "new";
