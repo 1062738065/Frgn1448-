@@ -2609,3 +2609,17 @@ html body .smv-ring b,html body .smv-ch>b,html body .smv-box b,html body .smv-bo
 html body .smv-hd span,html body .smv-note,html body .smv-more,html body .smh-card span,html body .smh-card em,html body .smh-lg,html body .smc-bc span,html body .smv-rs{color:var(--rpt-gray,#5a474f)!important}
 html body .smv-rs span[style*="color"],html body .smv-dl{color:inherit}
 html body .smv-ring b,html body .smv-ch>b,html body .smv-box b,html body .smh-lst>b,html body .smc-card>b{font-family:var(--rpt-font-heading,inherit)!important}
+
+/* b586: رسوم المقارنة بالفترة السابقة */
+.smg{margin:6px 0 12px;break-inside:avoid}
+.smg-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:10.5px;color:var(--rpt-gray,#5a474f);margin-top:4px}.smg-leg s{display:inline-block;width:9px;height:9px;border-radius:2px;margin-inline-end:4px;vertical-align:middle}
+.smg-dmb{display:grid;gap:10px}
+.smg-dr{display:grid;grid-template-columns:minmax(90px,1.1fr) 2.2fr auto auto;gap:10px;align-items:center;font-size:11.5px;color:var(--rpt-ink,#2b1a20)}
+.smg-v{font-size:10.5px;color:var(--rpt-gray,#5a474f);white-space:nowrap}.smg-dr b{font-size:11px;white-space:nowrap}
+.smg-spk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.smg-sc{border:1px solid var(--rpt-line,#efe4e8);border-radius:10px;padding:6px 8px;break-inside:avoid}
+.smg-sc>span{display:block;font-size:11px;color:var(--rpt-gray,#5a474f)}.smg-sc b{font-size:16px;color:var(--rpt-burgundy,#6b2337)}.smg-sc em{font-style:normal;font-size:10.5px;font-weight:700}
+.smg-ax{display:flex;justify-content:space-between;font-size:9px;color:var(--rpt-gray,#8a7279);direction:ltr}.smg-ax i{font-style:normal}
+
+/* b587 */
+.shp-x{border-bottom:1px dashed #eadde2;padding-bottom:8px;margin-bottom:8px}
