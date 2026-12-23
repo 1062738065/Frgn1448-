@@ -12742,7 +12742,7 @@ function renderCurationUnified() {
     body = curationSectionHtml([u0], (key) => isUnitCurated(u0, key), "toggle-unit-curation", { unit: u0.id }, "اعتماد الوحدة — " + u0.name);
   } else if (cur.kind === "office") {
     const o = (S.offices || []).find((x) => x.id === cur.id);
-    body = curationSectionHtml(officeUnits(o.id), (key) => isOfficeCurated(o, key), "toggle-office-curation", { office: o.id }, "اعتماد المكتب — " + o.name);
+    body = curationSectionHtml(curDirectUnits(officeUnits(o.id), "office", o.id), (key) => isOfficeCurated(o, key), "toggle-office-curation", { office: o.id }, "اعتماد المكتب — " + o.name);
   } else {
     const d = S.departments.find((x) => x.id === cur.id);
     body = deptCurationSectionHtml(d, "اعتماد القسم — " + d.name);
@@ -12759,6 +12759,13 @@ function renderCurationUnified() {
 /* ---- اعتماد القسم لأبرز النتائج: تُستخدم لاحقًا لترتيب أولوية العناصر
    بالملخص التنفيذي والتقرير الإداري النهائي — تُخزَّن كجزء من بيانات القسم
    نفسها، بدون أي جدول أو تبويب جديد بقاعدة البيانات. ---- */
+/* b603: «اعتماد أبرز النتائج»: القسم/المكتب يعتمد بس للوحدات اللي هو أقرب مستوى فوقها — الوحدة اللي لها مديرة قسم (أو مستوى بحساب) تحته تعتمد عندها */
+function curDirectUnits(units, kind, id) {
+  try {
+    const my = olActive().find((l) => l.linkKind === kind && l.linkId === id); if (!my) return units;
+    return (units || []).filter((u) => { const ch = routeChainLevels(u), i = ch.findIndex((l) => l.id === my.id); return i <= 0; });
+  } catch (e) { return units; }
+}
 function curationKey(kind, reportId, itemId) { return `${kind}:${reportId}:${itemId}`; }
 function isDeptCurated(dept, key) { return !!(dept.curation && dept.curation.approvedKeys && dept.curation.approvedKeys.includes(key)); }
 function isOfficeCurated(office, key) { return !!(office.curation && office.curation.approvedKeys && office.curation.approvedKeys.includes(key)); }
@@ -12874,7 +12881,7 @@ function curationSectionHtml(units, isCuratedFn, toggleAction, toggleData, block
     </div>`;
 }
 function deptCurationSectionHtml(dept, blockTitle) {
-  const deptUnits = deptUnitsByStructure(dept.id).filter((u) => u.status === "active");
+  const deptUnits = curDirectUnits(deptUnitsByStructure(dept.id).filter((u) => u.status === "active"), "dept", dept.id);
   return curationSectionHtml(deptUnits, (key) => isDeptCurated(dept, key), "toggle-dept-curation", blockTitle ? { dept: dept.id } : {}, blockTitle);
 }
 function toggleOfficeCuration(office, key) {
