@@ -3655,7 +3655,15 @@ function doLogout() {
 // قائمة تقدّم بأشرطة أفقية: كل وحدة بسطر واحد (اسمها كاملًا + شريط + نسبة) — الشريط
 // الرمادي (المسار) يظهر حتى لو النسبة صفر، فلا تبدو القائمة فارغة، وتُرتَّب من
 // الأعلى إنجازًا للأقل.
+/* b572: «نسبة الإنجاز حسب الوحدة» بمربعات مثل خريطة الأداء — والأشرطة تبقى خيار */
+function pbarModeHtml() { const m = S.ui.pbarMode === "bars" ? "bars" : "tiles"; return `<span style="display:inline-flex;gap:4px;margin-inline-start:10px;vertical-align:middle">${[["tiles", "مربعات"], ["bars", "أشرطة"]].map(([v, l]) => `<button type="button" class="pill-btn ${m === v ? "pill-primary" : "pill-ghost"}" style="padding:2px 10px;font-size:11px;font-weight:700" data-action="pbar-mode" data-v="${v}" aria-pressed="${m === v}">${l}</button>`).join("")}</span>`; }
+function progressTilesHtml(items) {
+  const tile = (it) => { const v = Math.max(0, Math.min(100, Number(it.value) || 0)), has = it.value != null && Number(it.value) > 0, c = has ? pctColor(v) : "#b9adb1";
+    return `<div class="pt-t" style="--c:${c};background:${has ? "color-mix(in srgb," + c + " 14%,#fff)" : "#d8cfd2"}" title="${esc(it.label)}: ${has ? v + "٪" : "لا يوجد"}"><div class="pt-n">${esc(it.label)}</div><div class="pt-v">${has ? arabicDigits(v) + "٪" : "—"}</div>${has ? `<div class="pt-b"><i style="width:${v}%"></i></div>` : ""}</div>`; };
+  return `<style>.pt-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}.pt-t{border-radius:14px;padding:12px 8px 10px;text-align:center;min-height:96px;display:flex;flex-direction:column;justify-content:center;gap:6px;border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}.pt-n{font-size:12.5px;font-weight:700;line-height:1.45;color:#4a3a40}.pt-v{font-size:18px;font-weight:900;color:var(--c)}.pt-b{height:5px;border-radius:3px;background:#fff;overflow:hidden;margin:0 8px}.pt-b i{display:block;height:100%;background:var(--c)}</style><div class="pt-g">${items.map(tile).join("")}</div>`;
+}
 function progressListHtml(items) {
+  if (S.ui.pbarMode !== "bars") return progressTilesHtml(items);
   const rows = items.slice().sort((a, b) => b.value - a.value).map((it) => {
     const v = Math.max(0, Math.min(100, Number(it.value) || 0));
     return `<div style="display:flex;align-items:center;gap:12px;">
@@ -5444,7 +5452,7 @@ function dashFieldBlockHtml(kind, sid, units) {
 
 const ROUTE_SECS = ["challenges", "recommendations", "improvement", "initiatives"]; // b512: نقاط القوة والأثر رجعت لـ«اعتماد أبرز النتائج»
 const AGG_ROUTE_ONLY = ["challenges", "recommendations", "improvement", "initiatives"]; // b512: تصل للإدارة بـ«يُرفع إلى» بس
-const ROUTE_KIND_LEVEL = { dept: "dept", role_asst: "asst", executive: "exec", level: "lvl", office: "lvl" }; /* b554: المكتب مستوى */
+const ROUTE_KIND_LEVEL = { dept: "dept", role_asst: "asst", executive: "exec", level: "lvl", office: "lvl", unit: "unit" }; /* b571: رئيسة الوحدة */ /* b554: المكتب مستوى */
 function routeUnitCtx() { return (S.units || []).find((u) => u.id === S.currentUnitId) || null; }
 function routeChainLevels(unit) { // المستويات فوق الوحدة (لها حسابات) من الأقرب للأبعد
   const out = []; if (!unit) return out;
@@ -5500,6 +5508,7 @@ function inboxScope() {
   if (S.isDepartmentUser && S.currentDepartmentId) return { kind: "dept", units: deptUnitsByStructure(S.currentDepartmentId).filter((u) => u.status === "active") };
   if (S.isExecutive) return { kind: dashRoleKind() === "role_asst" ? "role_asst" : "executive", units: S.units.filter(act) };
   if (S.isAdmin) return { kind: "executive", units: S.units.filter(act) };
+  if (curIsUnitHead()) { const u0 = (S.units || []).find((x) => x.id === S.currentUnitId); if (u0) return { kind: "unit", units: [u0] }; }
   if (S.levelScope && S.levelScope.unitIds) return { kind: "level", units: S.units.filter((u) => act(u) && S.levelScope.unitIds.has(u.id)) };
   if (S.isOfficeUser && S.currentOfficeId && officeStructLevel(S.currentOfficeId)) { const ids = officeStructUnitIds(S.currentOfficeId); return { kind: "office", units: S.units.filter((u) => act(u) && (ids ? ids.has(u.id) : officeUnits(S.currentOfficeId).some((x) => x.id === u.id))) }; } /* b554 */
   return null;
@@ -5545,6 +5554,7 @@ function routeDecide(id, dec, note) {
     const hist = (it.routeHist || []).concat([{ lvl: hl, dec, note: note || "", at: Date.now() }]);
     if (dec === "done") return { ...it, routeHist: hist, routeDone: true, routeCur: hl };
     if (tree) { const nx = routeNextAbove(cur.slice(4)); return nx ? { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id } : { ...it, routeHist: hist, routeCur: "exec", routeCurLevel: "" }; }
+    if (lv === "unit") { try { const u0 = (S.units || []).find((x) => x.id === uid_), nx = routeChainLevels(u0)[0]; if (nx) return olLevelIsExec(nx) ? { ...it, routeHist: hist, routeCur: "exec", routeCurLevel: "" } : { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id }; } catch (e) {} return { ...it, routeHist: hist, routeCur: "dept", routeCurLevel: "" }; } /* b571: من الوحدة لأول مستوى فوقها */
     if (lv === "dept") { try { const u0 = (S.units || []).find((x) => x.id === uid_), ch = routeChainLevels(u0), my = myRouteLevelIds(), i0 = ch.findIndex((l) => my.has(l.id)), nx = i0 >= 0 ? ch[i0 + 1] : null; if (nx && nx.linkKind === "office") return { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id }; } catch (e) {} } /* b554: من القسم للمكتب إذا فوقه في الهيكل */
     return { ...it, routeHist: hist, routeCur: ROUTE_NEXT[lv] || "exec", routeCurLevel: "" };
   });
@@ -7333,7 +7343,7 @@ function renderDashboardBody0(activeUnits, opts) {
       </div>`)}
 
     ${dashBlock(dkind, "bars", `<div class="card" style="margin-bottom:18px;">
-      <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:12px;">نسبة الإنجاز حسب الوحدة</div>
+      <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:12px;">نسبة الإنجاز حسب الوحدة${pbarModeHtml()}</div>
       ${barsHtml}
     </div>`)}
     ${dashPieGrid(dkind, `<div class="card"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:12px;">توزيع حالات المؤشرات</div>${indicatorPieHtml}</div>`, `<div class="card"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:12px;">توزيع مستويات تحقق الأهداف</div>${goalPieHtml}</div>`)}
@@ -12349,6 +12359,7 @@ function curationTargets() {
   const addO = (o) => T.push({ key: "o:" + o.id, kind: "office", id: o.id, label: "مكتب — " + o.name });
   const addD = (d) => T.push({ key: "d:" + d.id, kind: "dept", id: d.id, label: "قسم — " + d.name });
   if (S.isAdmin || S.isExecutive) { offices.forEach(addO); depts.forEach(addD); return T; }
+  if (curIsUnitHead()) { const u0 = (S.units || []).find((x) => x.id === S.currentUnitId); if (u0) { T.push({ key: "u:" + u0.id, kind: "unit", id: u0.id, label: "وحدة — " + u0.name }); return T; } } /* b571: رئيسة الوحدة لوحدتها */
   if (S.currentOfficeId) {
     const o = offices.find((x) => x.id === S.currentOfficeId);
     if (o) addO(o);
@@ -12375,7 +12386,10 @@ function renderCurationUnified() {
     </div>` : "";
   let body;
   if (!cur) body = `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد مكاتب أو أقسام بعد.</div>`;
-  else if (cur.kind === "office") {
+  else if (cur.kind === "unit") {
+    const u0 = (S.units || []).find((x) => x.id === cur.id);
+    body = curationSectionHtml([u0], (key) => isUnitCurated(u0, key), "toggle-unit-curation", { unit: u0.id }, "اعتماد الوحدة — " + u0.name);
+  } else if (cur.kind === "office") {
     const o = (S.offices || []).find((x) => x.id === cur.id);
     body = curationSectionHtml(officeUnits(o.id), (key) => isOfficeCurated(o, key), "toggle-office-curation", { office: o.id }, "اعتماد المكتب — " + o.name);
   } else {
@@ -12428,29 +12442,29 @@ function collectCurationCandidatesForUnits(units) {
   units.forEach((u) => {
     curRepList(u).forEach((r) => {
       (r.sections?.programs?.data?.programs || []).filter((p) => p.highlightResult).forEach((p) => {
-        achievements.push({ key: curationKey("achievement", r.id, p.id), unitName: u.name, text: `${p.name || "عمل"}: ${p.highlightResult}` });
+        achievements.push({ key: curationKey("achievement", r.id, p.id), unitName: u.name, text: `${p.name || "عمل"}: ${p.highlightResult}`, det: () => curWorkFullHtml(r, p), work: 1 });
       });
       (AGG_ROUTE_ONLY.includes("recommendations") ? [] : (r.sections?.recommendations?.data?.recommendations || [])).forEach((rec) => { /* b512: التوصيات بـ«يُرفع إلى» بس */
         if (routeLevelOf("recommendations", rec) !== "unit") return; /* b310: المرفوع تعالجه الواردات */
-        recommendations.push({ key: curationKey("recommendation", r.id, rec.id), unitName: u.name, text: rec.text });
+        recommendations.push({ key: curationKey("recommendation", r.id, rec.id), unitName: u.name, text: rec.text, det: () => curItemDetailsHtml(r, "recommendation", rec.id) });
       });
       (AGG_ROUTE_ONLY.includes("challenges") ? [] : (r.sections?.challenges?.data?.challenges || [])).forEach((c) => {
         if (routeLevelOf("challenges", c) !== "unit") return;
-        challenges.push({ key: curationKey("challenge", r.id, c.id), unitName: u.name, text: c.name, severity: c.severity });
+        challenges.push({ key: curationKey("challenge", r.id, c.id), unitName: u.name, text: c.name, severity: c.severity, det: () => curItemDetailsHtml(r, "challenge", c.id) });
       });
       (r.sections?.strengths?.data?.strengths || []).forEach((s) => {
         if (s && s.routeDone) return;
-        strengths.push({ key: curationKey("strength", r.id, s.id), unitName: u.name, text: s.name });
+        strengths.push({ key: curationKey("strength", r.id, s.id), unitName: u.name, text: s.name, det: () => curItemDetailsHtml(r, "strength", s.id) });
       });
     });
   });
   units.forEach((u) => {
     curRepList(u).forEach((r) => {
-      (r.sections?.programs?.data?.programs || []).filter((p) => p && String(p.name || "").trim()).forEach((p) => programsL.push({ key: curationKey("program", r.id, p.id), unitName: u.name, text: `${p.name}${p.highlightResult ? ": " + p.highlightResult : ""}`, det: () => curWorkDetailsHtml(r, p) }));
-      (AGG_ROUTE_ONLY.includes("initiatives") ? [] : (r.sections?.initiatives?.data?.initiatives || [])).forEach((it) => { if (routeLevelOf("initiatives", it) !== "unit") return; initiativesL.push({ key: curationKey("initiative", r.id, it.id), unitName: u.name, text: it.name }); });
-      (r.sections?.nextplan?.data?.mainTasks || []).forEach((t) => tasksL.push({ key: curationKey("task", r.id, t.id), unitName: u.name, text: t.name }));
-      (AGG_ROUTE_ONLY.includes("improvement") ? [] : (r.sections?.improvement?.data?.opportunities || [])).forEach((it) => { if (routeLevelOf("improvement", it) !== "unit") return; improvementL.push({ key: curationKey("improvement", r.id, it.id), unitName: u.name, text: it.name }); });
-      (r.sections?.impact?.data?.impactStories || []).forEach((it) => { if (it && it.routeDone) return; impactL.push({ key: curationKey("impact", r.id, it.id), unitName: u.name, text: it.title }); });
+      (r.sections?.programs?.data?.programs || []).filter((p) => p && String(p.name || "").trim()).forEach((p) => programsL.push({ key: curationKey("program", r.id, p.id), unitName: u.name, text: `${p.name}${p.highlightResult ? ": " + p.highlightResult : ""}`, det: () => curWorkFullHtml(r, p), work: 1 }));
+      (AGG_ROUTE_ONLY.includes("initiatives") ? [] : (r.sections?.initiatives?.data?.initiatives || [])).forEach((it) => { if (routeLevelOf("initiatives", it) !== "unit") return; initiativesL.push({ key: curationKey("initiative", r.id, it.id), unitName: u.name, text: it.name, det: () => curItemDetailsHtml(r, "initiative", it.id) }); });
+      (r.sections?.nextplan?.data?.mainTasks || []).forEach((t) => tasksL.push({ key: curationKey("task", r.id, t.id), unitName: u.name, text: t.name, det: () => curItemDetailsHtml(r, "task", t.id) }));
+      (AGG_ROUTE_ONLY.includes("improvement") ? [] : (r.sections?.improvement?.data?.opportunities || [])).forEach((it) => { if (routeLevelOf("improvement", it) !== "unit") return; improvementL.push({ key: curationKey("improvement", r.id, it.id), unitName: u.name, text: it.name, det: () => curItemDetailsHtml(r, "improvement", it.id) }); });
+      (r.sections?.impact?.data?.impactStories || []).forEach((it) => { if (it && it.routeDone) return; impactL.push({ key: curationKey("impact", r.id, it.id), unitName: u.name, text: it.title, det: () => curItemDetailsHtml(r, "impact", it.id) }); });
     });
   });
   return { achievements, recommendations, challenges, strengths, programsL, initiativesL, tasksL, improvementL, impactL };
@@ -12489,7 +12503,7 @@ function curationSectionHtml(units, isCuratedFn, toggleAction, toggleData, block
       <button type="button" data-action="${esc(toggleAction)}" data-key="${esc(it.key)}" ${dataAttrs} style="flex-shrink:0;background:none;border:none;cursor:pointer;padding:2px;">
         ${isCuratedFn(it.key) ? iconCheckCircle(18, GREEN) : iconCircle(18, SUBTLE)}
       </button>
-      <div style="flex:1;font-size:12.5px;min-width:0;"><b>${esc(it.unitName)}</b> — ${esc(it.text || "—")}${it.det ? `<div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm" data-action="cur-det" data-key="${esc(it.key)}" style="font-size:11.5px;padding:2px 10px">${((S.ui.curOpen || {})[it.key]) ? "إخفاء التفاصيل ▴" : "تفاصيل العمل ▾"}</button>${((S.ui.curOpen || {})[it.key]) ? it.det() : ""}</div>` : ""}</div>
+      <div style="flex:1;font-size:12.5px;min-width:0;"><b>${esc(it.unitName)}</b> — ${esc(it.text || "—")}${it.det ? `<div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm" data-action="cur-det" data-key="${esc(it.key)}" style="font-size:11.5px;padding:2px 10px">${((S.ui.curOpen || {})[it.key]) ? "إخفاء التفاصيل ▴" : it.work ? "تفاصيل العمل كاملة ▾" : "التفاصيل ▾"}</button>${((S.ui.curOpen || {})[it.key]) ? it.det() : ""}</div>` : ""}</div>
     </div>`).join("");
   return `
     <div class="card" style="margin-top:18px;">
@@ -13564,7 +13578,7 @@ function pcDetTable(p) {
   const statRows = rows0.map((r) => { const v = {}; num.forEach((c) => { const x = pcN((r.v || {})[c.id]); if (x != null) v[c.name] = x; }); return { name: String(r.name || "—"), vals: v }; });
   /* للرسم: فئات الدارسات بس (اللي بعد «الكلي») — وإن ما فيه فالأعمدة العددية كلها */
   const ti = num.findIndex((c) => /الكلي|إجمالي/.test(c.name)), catCols = (ti >= 0 && ti < num.length - 1 ? num.slice(ti + 1) : num).map((c) => c.name);
-  return { html: `<div class="rg-tw rg-scope pc-tblw"><table class="rg-rtb ind2 pc-dtbl">${hd}${body}${tot}</table></div>`, rows: statRows, cols: catCols, allCols: num.map((c) => c.name), lab };
+  return { html: `<div class="rg-scope pc-tblw"><table class="pc-rt pc-dtbl">${hd}${body}${tot}</table></div>`, rows: statRows, cols: catCols, allCols: num.map((c) => c.name), lab };
 }
 function pcDetResTable(p) {
   const d = progDetOf(p), rows0 = (d.rows || []).filter((r) => String(r.name || "").trim()), cols = pcDetResCols(p).filter((c) => rows0.some((r) => pcN((r.r || {})[c.id]) != null)); if (!rows0.length || !cols.length) return null;
@@ -13573,7 +13587,7 @@ function pcDetResTable(p) {
   const body = rows0.map((r) => `<tr><td style="font-weight:700;text-align:right;background:#fdf8f5">${esc(r.name)}</td>${cols.map((c) => `<td>${pcF(pcN((r.r || {})[c.id]))}</td>`).join("")}</tr>`).join("");
   const tot = `<tr><td style="${S2};text-align:right">المجموع</td>${cols.map((c) => { const ns = rows0.map((r) => pcN((r.r || {})[c.id])).filter((v) => v != null); return `<td style="${S2}">${ns.length ? pcF(ns.reduce((a, v) => a + v, 0)) : "—"}</td>`; }).join("")}</tr>`;
   const rows = rows0.map((r) => { const v = {}; cols.forEach((c) => { const x = pcN((r.r || {})[c.id]); if (x != null) v[c.name] = x; }); return { name: String(r.name), vals: v }; });
-  return { html: `<div class="rg-tw rg-scope pc-tblw"><table class="rg-rtb ind2 pc-dtbl">${hd}${body}${tot}</table></div>`, rows, cols: cols.map((c) => c.name), lab };
+  return { html: `<div class="rg-scope pc-tblw"><table class="pc-rt pc-dtbl">${hd}${body}${tot}</table></div>`, rows, cols: cols.map((c) => c.name), lab };
 }
 function pcHasAnyStats(p) { return !!p && (progHasUnits(p) || progDetOf(p).rows.length > 0); }
 /* التقرير: لكل عمل — «ماذا نعدّ» (جدول + رسم جنب بعض)، ثم المستفيدات، ثم النتائج */
@@ -13587,7 +13601,7 @@ function pcStatsTableHtml(progs, report) {
     const topic = r0.indName || (r0.ind && r0.ind.name) || "", lead = [r0.kind, r0.group].filter(Boolean).join(" ");
     let out = `<div class="pc-wh">${esc(w)}</div>${(topic || lead) ? `<div class="pc-wind">المؤشر: ${esc(lead)}${lead && topic ? " — " : ""}${esc(topic)}</div>` : ""}`;
     if (g.length) {
-      const tbl = `<div class="rg-tw rg-scope pc-tblw"><table class="rg-rtb ind2 pc-ttbl"><tr><th style="text-align:right">ماذا نعدّ؟</th><th>المستهدف</th><th>المنجز</th><th>النسبة</th></tr>${g.map((r) => `<tr><td style="font-weight:700;text-align:right;background:#fdf8f5">${esc(r.unit || "—")}</td><td>${pcF(r.t)}</td><td style="font-weight:800">${pcF(r.d)}</td><td>${P(r.pct)}</td></tr>`).join("")}</table></div>`;
+      const tbl = `<div class="rg-scope pc-tblw"><table class="pc-rt pc-ttbl"><tr><th style="text-align:right">ماذا نعدّ؟</th><th>المستهدف</th><th>المنجز</th><th>النسبة</th></tr>${g.map((r) => `<tr><td style="font-weight:700;text-align:right;background:#fdf8f5">${esc(r.unit || "—")}</td><td>${pcF(r.t)}</td><td style="font-weight:800">${pcF(r.d)}</td><td>${P(r.pct)}</td></tr>`).join("")}</table></div>`;
       const ch = pcTgtChartsHtml(g.map((r) => ({ u: r.unit || r.work, t: r.t, d: r.d })), K.tgt);
       out += ch ? `<div class="pc-two">${`<div>${tbl}</div>`}<div class="pc-twoc">${ch}</div></div>` : tbl;
     }
@@ -13600,7 +13614,7 @@ function pcStatsTableHtml(progs, report) {
 const PC3_CSS = `.pc-dsec{margin:10px 0;border:1px solid #ecd6dd;border-radius:12px;overflow:hidden;background:#fff}.pc-dbar{width:100%;display:flex;align-items:center;gap:8px;padding:9px 12px;background:#fbf3f5;border:0;cursor:pointer;font-family:inherit;text-align:right;min-height:0}.pc-dic{flex:none;width:22px;height:22px;border-radius:50%;background:#6b2337;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800}.pc-dtt{font-weight:800;font-size:13px;color:#6b2337}.pc-dhn{flex:1;font-size:11.5px;color:#8a7279}.pc-dch{color:#6b2337}.pc-dbody{padding:10px 12px}.pc-dbtn{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}.pc-tn{display:flex;flex-direction:column;gap:4px}.pc-tot{background:#f8eef1}.pc-dnm{font-weight:700}
 .pc-wh{margin:14px 0 2px;font-weight:800;font-size:14px;color:#4a1626}.pc-wind{margin-bottom:8px;font-size:12px;color:#7a1f3d;font-weight:700}.pc-sub{font-weight:800;font-size:12.5px;color:#6b2337;margin:14px 0 6px;padding-inline-start:8px;border-inline-start:3px solid #c9a24b}
 .pc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}.pc-twoc .prs-avoid-break{margin-top:0!important}.pc-chg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;align-items:start}
-.pc-tblw{overflow-x:auto}.pc-ttbl,.pc-dtbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto!important}.pc-ttbl th,.pc-dtbl th{white-space:nowrap;padding:6px 8px}.pc-ttbl td,.pc-dtbl td{padding:5px 8px;text-align:center}.pc-dtbl th:first-child,.pc-dtbl td:first-child,.pc-ttbl th:first-child,.pc-ttbl td:first-child{min-width:110px;white-space:nowrap;text-align:right}
+.pc-tblw{overflow-x:auto;border:1px solid #ecdfe3;border-radius:12px}.pc-achg>.pc-wk{grid-column:1/-1}.pc-chg svg,.pc-twoc svg{max-height:220px;width:100%}.pc-chg{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important}.pc-wk{border:1px solid #ecdfe3;border-radius:16px;padding:12px 14px;background:#fff;margin:10px 0}.pc-rt{width:100%;border-collapse:collapse;font-size:12px;background:#fff}.pc-rt th{background:#f3e6ea;color:#5a1f33;font-weight:800;padding:8px 10px;white-space:nowrap;text-align:center;border-bottom:1px solid #e6d3da}.pc-rt td{padding:7px 10px;text-align:center;border-bottom:1px solid #f3eaed;white-space:nowrap}.pc-rt tr:last-child td{border-bottom:0}.pc-rt tr:nth-child(even) td{background:#fdf9fa}.pc-rt th:first-child,.pc-rt td:first-child{text-align:right;font-weight:700}.pc-ttbl,.pc-dtbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto!important}.pc-ttbl th,.pc-dtbl th{white-space:nowrap;padding:6px 8px}.pc-ttbl td,.pc-dtbl td{padding:5px 8px;text-align:center}.pc-dtbl th:first-child,.pc-dtbl td:first-child,.pc-ttbl th:first-child,.pc-ttbl td:first-child{min-width:110px;white-space:nowrap;text-align:right}
 .pc-ctbl{display:grid;gap:6px;min-width:720px}.pc-crow{display:grid;grid-template-columns:1fr 0.8fr 0.8fr 0.6fr 1.8fr 1.3fr;gap:6px;align-items:center}.pc-chd{font-size:11.5px;font-weight:800;color:#6b2337;background:#f8eef1;border-radius:8px;padding:6px 8px}.pc-cu{font-weight:800;font-size:13px}.pc-cpc{font-weight:800;text-align:center}`;
 /* اللوحة: «إحصائية الإنجاز» بشكلين — جداول ورسوم، أو بطاقات منبثقة (b570) */
 const CU_VIEWS = [["charts", "جداول ورسوم"], ["cards", "بطاقات منبثقة"]];
@@ -13657,7 +13671,7 @@ function pcCuCardsHtml(D) {
       const hd = [lab, ...(multiU ? ["الوحدة"] : []), "العمل", ...cn, ...(hasTn ? ["المعلمات"] : [])];
       const csv = [hd, ...D.det.map((r) => [r.name, ...(multiU ? [r.unit] : []), r.work, ...cn.map((n) => val(r, n)), ...(hasTn ? [r.tn.join("، ")] : [])])].map((a) => a.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(",")).join("\n");
       const href = "data:text/csv;charset=utf-8," + encodeURIComponent("\uFEFF" + csv);
-      pop = `<div class="cu-pop"><div class="cu-ph"><b>الجدول التفصيلي — ${esc(lab)} (${D.det.length})</b><span style="display:flex;gap:6px"><a class="cu-x" href="${href}" download="إحصائية-${esc(lab)}.csv">⬇ تصدير Excel</a>${close}</span></div><div style="overflow-x:auto;max-height:340px;overflow-y:auto"><table class="pc-dtbl rg-rtb"><tr>${hd.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${D.det.map((r) => `<tr><td style="font-weight:700;text-align:right">${esc(r.name)}</td>${multiU ? `<td>${esc(r.unit)}</td>` : ""}<td style="font-size:11px">${esc(r.work)}</td>${cn.map((n) => `<td>${esc(val(r, n))}</td>`).join("")}${hasTn ? `<td style="font-size:11px">${esc(r.tn.join("، ") || "—")}</td>` : ""}</tr>`).join("")}</table></div></div>`;
+      pop = `<div class="cu-pop"><div class="cu-ph"><b>الجدول التفصيلي — ${esc(lab)} (${D.det.length})</b><span style="display:flex;gap:6px"><a class="cu-x" href="${href}" download="إحصائية-${esc(lab)}.csv">⬇ تصدير Excel</a>${close}</span></div><div class="rg-scope" style="overflow-x:auto;max-height:340px;overflow-y:auto"><table class="pc-rt pc-dtbl"><tr>${hd.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${D.det.map((r) => `<tr><td style="font-weight:700;text-align:right">${esc(r.name)}</td>${multiU ? `<td>${esc(r.unit)}</td>` : ""}<td style="font-size:11px">${esc(r.work)}</td>${cn.map((n) => `<td>${esc(val(r, n))}</td>`).join("")}${hasTn ? `<td style="font-size:11px">${esc(r.tn.join("، ") || "—")}</td>` : ""}</tr>`).join("")}</table></div></div>`;
     } else pop = `<div class="cu-pop"><div class="cu-ph"><b>${esc(op)}</b>${close}</div><div class="hint">ما فيه تفاصيل إضافية لهذا البند. التفاصيل تطلع لما تتعبّى «الإحصائية التفصيلية للمستفيدات» في الأعمال.</div></div>`;
   }
   let res = "";
@@ -13677,7 +13691,7 @@ function pcDashCardHtml(units, kind) {
   const D = pcDashCollect(units);
   if (!D.tgO.length && !D.st.ro.length && !D.rs.ro.length) return "";
   const bc = dashBlkCfg(kind, "cuStats"), allow = (bc.views || CU_VIEWS.map((x) => x[0])).filter((v) => CU_VIEWS.some((x) => x[0] === v));
-  const al = allow.length ? allow : ["charts"], cur = al.indexOf(S.ui.cuView) !== -1 ? S.ui.cuView : (al.indexOf(bc.first) !== -1 ? bc.first : al[0]);
+  const al = allow.length ? allow : ["charts"], cur = al.indexOf(S.ui.cuView) !== -1 ? S.ui.cuView : (al.indexOf(bc.first) !== -1 ? bc.first : (al.indexOf("cards") !== -1 ? "cards" : al[0])); /* b573: البطاقات المنبثقة أول */
   const tg = al.length > 1 ? `<div class="cu-vt">${CU_VIEWS.filter((x) => al.indexOf(x[0]) !== -1).map(([v, l]) => `<button type="button" class="pill-btn ${v === cur ? "pill-primary" : "pill-ghost"}" style="padding:4px 12px;font-size:12px" data-action="cu-view" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join("")}</div>` : "";
   let body = "";
   if (cur === "cards") body = pcCuCardsHtml(D);
@@ -14332,7 +14346,7 @@ function renderExecutiveDashboard0(scopeUnits, scopeDepartments, opts) {
     ${dashExGrid(xk, `<div class="card"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:12px;">ملخص أداء الأقسام</div>
         ${deptPerf.length ? svgBarChart(deptPerf, { height: 180 }) : emptyHint("لا توجد أقسام نشطة بعد.")}</div>`, `<div class="card"><div class="prs-title" style="font-size:13.5px;font-weight:800;margin-bottom:12px;">توزيع حالات التقارير</div>${total ? statusPie : emptyHint("لا توجد تقارير بعد.")}</div>`)}
     ${dashBlock(xk, "exUnitPerf", `<div class="card" style="margin-bottom:18px;">
-      <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:12px;">نسبة الإنجاز حسب الوحدة</div>
+      <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:12px;">نسبة الإنجاز حسب الوحدة${pbarModeHtml()}</div>
       ${unitPerf.length ? progressListHtml(unitPerf) : emptyHint("لا توجد وحدات نشطة بعد.")}
     </div>`)}
     ${dashBlock(xk, "exPeriod", `<div class="card">
@@ -14588,7 +14602,7 @@ function upReviewHtml(sc) {
   if (tab === "list") {
     const repH = reps.map((x) => `<div style="padding:8px 0;border-top:1px solid ${BORDER}"><div style="font-weight:800;font-size:13px">${E(x.u.name)}</div>${x.reps.map((r) => { const m = reportStatusMeta(r.status); return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:12.5px"><span>${E(r.label || "تقرير")} ${badgeHtml(m.label, m.color, m.bg)}</span><span style="display:flex;gap:6px">${mine.has(r.id) ? pillBtn("مراجعة / إعادة للتعديل", { variant: "soft", action: "set-all-reports-filter", data: { filter: "mine" } }) : ""}${pillBtn("عرض", { variant: "ghost", action: "view-report-pdf", data: { unitId: x.u.id, reportId: r.id } })}</span></div>`; }).join("")}</div>`).join("");
     const pickH = picks.length ? picks.map((g) => `<div style="margin-top:8px"><div style="font-size:12.5px;font-weight:800;color:${ROSE}">${E(g.l)} (${arabicDigits(g.items.length)})</div>${g.items.map((x) => `<div style="font-size:12px;padding:3px 0;border-bottom:1px dashed ${BORDER}">• ${E(String(x.text || "").slice(0, 140))} <span style="color:${SUBTLE}">— ${E(x.unitName)}</span></div>`).join("")}</div>`).join("") : `<div class="hint" style="margin:6px 0 0;color:${DANGER}">ما اخترتِ بنودًا بعد من «اعتماد أبرز النتائج والتوصيات».</div>`;
-    body = `<div style="font-size:13px;font-weight:800;margin-bottom:2px">التقارير في الحزمة (${arabicDigits(reps.reduce((t, x) => t + x.reps.length, 0))})</div>${repH || `<div class="hint">ما وصل تقرير بعد.</div>`}
+    body = `<div style="font-size:13px;font-weight:800;margin-bottom:2px">التقارير في الحزمة (${arabicDigits(reps.reduce((t, x) => t + x.reps.length, 0))})</div>${upGroupsHtml(sc) || repH || `<div class="hint">ما وصل تقرير بعد.</div>`}
       ${miss.length ? `<div style="margin-top:8px;font-size:12px;color:#9a6312">لم يصل بعد: ${miss.map((x) => E(x.u.name)).join("، ")}</div>` : ""}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px"><div style="font-size:13px;font-weight:800">اختياراتك من «اعتماد أبرز النتائج»</div>${pillBtn("تعديل الاختيار", { variant: "soft", action: "nav-to", data: { view: "department-curation" } })}</div>${pickH}`;
   } else {
@@ -14603,6 +14617,100 @@ function upReviewHtml(sc) {
   }
   return `<div style="margin-top:12px;border:1px solid #e3cdd5;border-radius:14px;padding:12px;background:#fff"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:${ROSE}">👁 مراجعة الحزمة</b><button type="button" data-action="up-rv-toggle" aria-label="إغلاق" style="background:none;border:0;font-size:16px;cursor:pointer;color:${SUBTLE}">✕</button></div>${tabs}${body}</div>`;
 }
+/* ===== b571: اعتماد رئيسة الوحدة + تفاصيل كل بند + الحزمة الوحدة لكل مستوى (حزم من تحتي) + إرجاع تقرير من الحزمة ===== */
+function curIsUnitHead() { return !!(S.currentUnitId && !S.isAdmin && !S.isExecutive && !S.isDepartmentUser && !S.isOfficeUser && !S.levelScope); }
+function isUnitCurated(unit, key) { const rid = String(key).split(":")[1]; const rep = rid && ensureUnitReportsLoaded(unit.id).find((r) => r.id === rid); return !!(rep && ((rep.shared || {}).curatedKeys || []).includes(key)); }
+function toggleUnitCuration(unitId, key) {
+  const rid = String(key).split(":")[1], entry = ensureUnitReportsLoaded(unitId).find((r) => r.id === rid); if (!entry) return;
+  const cur = ((entry.shared || {}).curatedKeys) || [];
+  saveReportEntry(unitId, { ...entry, shared: { ...(entry.shared || {}), curatedKeys: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] } });
+}
+/* تفاصيل أي بند (نقاط القوة، التوصيات، الصعوبات، المبادرات، فرص التحسين، الأثر، المهام) */
+const CUR_SID = { recommendation: ["recommendations", "recommendations", "recommendations"], challenge: ["challenges", "challenges", "challenges"], strength: ["strengths", "strengths", "strengths"], initiative: ["initiatives", "initiatives", "initiatives"], improvement: ["improvement", "improvement", "opportunities"], impact: ["impact", "impact", "impactStories"], task: ["nextplan", "nextplan", "mainTasks"] };
+function curItemDetailsHtml(r, kind, itemId) {
+  try {
+    const m = CUR_SID[kind]; if (!m) return "";
+    const [sid, owner, arrKey] = m, sc = SECTION_FIELD_SCHEMAS[sid] || {}, arr = ((((r.sections || {})[owner] || {}).data || {})[sc.arrayKey || arrKey]) || [];
+    const it = arr.find((x) => x && x.id === itemId); if (!it) return "";
+    const fields = (sc.fields || []).filter((f) => f && f.id && f.label && f.type !== "computed");
+    const val = (v) => (Array.isArray(v) ? v.join("، ") : v == null ? "" : String(v)).trim();
+    const rows = (fields.length ? fields.map((f) => [f.label, val(it[f.id])]) : Object.keys(it).filter((k) => !/^(id|route|_)/.test(k) && typeof it[k] !== "object").map((k) => [k, val(it[k])])).filter((x) => x[1]);
+    let ev = ""; try { const links = (it.evidenceLinks || []).map((l) => (l.kind === "repo" ? (evdFind(l.refId) || {}).name : l.name)).filter(Boolean); if (links.length) ev = links.join("، "); } catch (e) {}
+    if (!rows.length && !ev) return `<div class="cur-det"><span style="color:${SUBTLE}">ما فيه تفاصيل إضافية.</span></div>`;
+    return `<div class="cur-det">${rows.map(([l, v]) => `<div><small>${esc(l)}</small>${esc(v)}</div>`).join("")}${ev ? `<div><small>الشواهد</small>${esc(ev)}</div>` : ""}</div>`;
+  } catch (e) { return ""; }
+}
+/* تفاصيل العمل كاملة: الموجود + إحصائية الإنجاز + الأهداف والمؤشرات المربوطة + شواهد المستودع */
+function curWorkFullHtml(r, p) {
+  let base = ""; try { base = curWorkDetailsHtml(r, p); } catch (e) {}
+  const ttl = (t) => `<div style="margin-top:10px;font-weight:800;color:${ROSE};font-size:12px">${t}</div>`;
+  let extra = "";
+  try { const st = pcStatsTableHtml([p], r); if (st) extra += ttl("إحصائية الإنجاز") + `<div class="rpt-wrap" style="max-height:420px;overflow:auto">${st}</div>`; } catch (e) {}
+  try { const ogs = ogLinkedToProg(r, p); if (ogs.length) extra += ttl("الأهداف المرتبطة") + ogs.map((og) => `<div style="margin-top:3px">• ${esc(og.name)}${og.level ? ` <small style="color:${SUBTLE}">(${esc(og.level)}${og.percentage !== "" && og.percentage != null ? " · " + esc(og.percentage) + "٪" : ""})</small>` : ""}</div>`).join(""); } catch (e) {}
+  try { const inds = ((((r.sections || {}).kpi || {}).data || {}).indicators || []).filter((x) => x && x.name && indLinkedPrograms([p], x).length); if (inds.length) extra += ttl("المؤشرات المرتبطة") + inds.map((x) => { const s = computeIndicatorStatus(resolveIndicatorRow(x, findIndicatorDef(x.name))); return `<div style="margin-top:3px">• ${esc(x.name)} <small style="color:${s.color}">${esc(s.label)}</small></div>`; }).join(""); } catch (e) {}
+  try { const nm = String(p.name || "").trim(), ev = evdRepo().filter((x) => x && (x.program && jrNorm(x.program) === jrNorm(nm))); if (ev.length) extra += ttl("شواهد العمل من المستودع") + ev.map((x) => `<div style="margin-top:3px">• ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>` : esc(x.name)}${x.type ? ` <small style="color:${SUBTLE}">${esc(x.type)}</small>` : ""}</div>`).join(""); } catch (e) {}
+  return base + (extra ? `<div style="margin-top:6px;padding:10px;border:1px solid ${BORDER};border-radius:10px;background:#fff">${extra}</div>` : "");
+}
+/* المستويات اللي تحتي مباشرة: كل وحدة تتبع «مباشر» أو حزمة قسم/مكتب تحتي */
+function upMyLevelId(sc) {
+  const k = String((sc && sc.key) || ""), [kind, id] = [k.split(":")[0], k.split(":").slice(1).join(":")];
+  const l = kind === "lvl" ? olFind(id) : olActive().find((x) => x.linkKind === (kind === "dept" ? "dept" : "office") && x.linkId === id);
+  return l ? l.id : "";
+}
+function upGroupUnits(sc) {
+  const my = upMyLevelId(sc), groups = [], byKey = {};
+  const add = (key, name, direct, u) => { if (!byKey[key]) { byKey[key] = { key, name, direct, units: [] }; groups.push(byKey[key]); } byKey[key].units.push(u); };
+  sc.units.forEach((u) => {
+    let l = my ? olActive().find((x) => x.linkKind === "unit" && x.linkId === u.id) : null, below = l, g = 0;
+    while (l && l.parentId && l.parentId !== my && g++ < 50) { l = olFind(l.parentId); if (l && olLevelHasAccount(l)) below = l; }
+    if (!my || !l || !below || below.linkKind === "unit" || l.parentId !== my) { add("__direct", "", true, u); return; }
+    const key = below.linkKind === "dept" ? "dept:" + below.linkId : below.linkKind === "office" ? "office:" + below.linkId : "lvl:" + below.id;
+    add(key, below.name, false, u);
+  });
+  return groups.sort((a, b) => (b.direct ? 1 : 0) - (a.direct ? 1 : 0));
+}
+function upRepState(r) {
+  const st = r.status || "draft";
+  if (st === "returned" || st === "needs_completion") return { t: "بانتظار التعديل", c: "#8a4413", b: "#fdf0e6" };
+  if (st === "approved" || st === "completed" || st === "custom_pending") return { t: "جاهز", c: "#1f6b42", b: "#e8f5ee" };
+  return { t: reportStatusMeta(st).label, c: SUBTLE, b: GRAY_BG };
+}
+function upUnitRowHtml(u, sc, indent) {
+  const reps = upUnitReports(u), E = esc;
+  if (!reps.length) return `<div class="upg-r" style="${indent ? "padding-inline-start:26px" : ""}"><b>${E(u.name)}</b><span class="upg-st" style="background:#fbeceb;color:#8a2520">ما وصل</span></div>`;
+  return reps.map((r) => {
+    const s = upRepState(r), k = u.id + "|" + r.id, open = S.ui.upRetOpen === k;
+    const note = (r.status === "returned" || r.status === "needs_completion") && r.internalReviewNotes ? `<span class="upg-n">${E(String(r.internalReviewNotes).slice(0, 90))}</span>` : "";
+    let npk = 0; try { npk = upPicksForScope([u]).reduce((t, g) => t + g.items.filter((x) => String(x.key).split(":")[1] === r.id).length, 0); } catch (e) {}
+    const secs = (SECTIONS || []).filter((x) => x && x.id && x.id !== "review" && (r.sections || {})[x.id]);
+    const form = open ? `<div class="upg-f"><div style="display:flex;gap:6px;flex-wrap:wrap"><select class="input" id="upr-sec-${E(k)}" style="width:auto;flex:0 1 220px"><option value="">التقرير كامل</option>${secs.map((x) => `<option value="${E(x.id)}">${E(x.label)}</option>`).join("")}</select><input class="input" id="upr-note-${E(k)}" style="flex:1 1 220px" placeholder="وش المطلوب تعديله؟ (مطلوب)" /></div><div id="upr-err-${E(k)}" class="hint" style="color:${DANGER};margin:4px 0 0"></div><div style="display:flex;gap:6px;margin-top:6px">${pillBtn("إرجاع للتعديل", { action: "up-ret-do", data: { unit: u.id, rep: r.id } })}${pillBtn("إلغاء", { variant: "ghost", action: "up-ret-open", data: { k: "" } })}</div></div>` : "";
+    const canRet = !["returned", "needs_completion", "draft", "not_started"].includes(r.status || "draft");
+    return `<div class="upg-r" style="${indent ? "padding-inline-start:26px" : ""}"><b>${E(u.name)}</b><span class="upg-st" style="background:${s.b};color:${s.c}">${s.t}</span>${npk ? `<span class="upg-n">${arabicDigits(npk)} مختارة</span>` : ""}${note}<span class="upg-a">${pillBtn("فتح", { variant: "ghost", action: "view-report-pdf", data: { unitId: u.id, reportId: r.id } })}${canRet ? pillBtn("↩ إرجاع", { variant: "ghost", action: "up-ret-open", data: { k } }) : ""}</span></div>${form}`;
+  }).join("");
+}
+function upGroupsHtml(sc) {
+  const groups = upGroupUnits(sc), merges = upRoot().merges || {}, E = esc;
+  return groups.map((g) => {
+    if (g.direct) return `<div class="upg-h">وحدات تطلع لي على طول</div><div class="upg-b">${g.units.map((u) => upUnitRowHtml(u, sc, false)).join("")}</div>`;
+    const m = merges[g.key], open = !!((S.ui.upGrpOpen || {})[g.key]);
+    const got = g.units.filter((u) => upUnitReports(u).length).length;
+    const st = m ? (m.returned ? `<span class="upg-st" style="background:#fdf0e6;color:#8a4413">رجعت لهم للتعديل</span>` : `<span class="upg-st" style="background:#e8f5ee;color:#1f6b42">أرسلوا حزمتهم · النسخة ${arabicDigits(m.ver)}</span>`) : `<span class="upg-st" style="background:${got === g.units.length ? "#e8f5ee" : "#fbeceb"};color:${got === g.units.length ? "#1f6b42" : "#8a2520"}">وصل ${arabicDigits(got)} من ${arabicDigits(g.units.length)}</span>`;
+    return `<div class="upg-h">حزمة من تحتي (تدخل كاملة)</div><div class="upg-b"><button type="button" class="upg-r upg-sub" data-action="up-grp-tg" data-k="${E(g.key)}"><span>${open ? "▾" : "◂"}</span><b>حزمة ${E(g.name)}</b>${st}</button>${open ? g.units.map((u) => upUnitRowHtml(u, sc, true)).join("") : ""}</div>`;
+  }).join("") + `<style>.upg-h{font-size:11.5px;color:${SUBTLE};margin:10px 0 4px}.upg-b{border:1px solid #f1e3e8;border-radius:10px;overflow:hidden;background:#fff}.upg-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border-bottom:1px solid #f6eef1;font-size:12.5px;width:100%;text-align:right;font-family:inherit;background:none;border-inline:0;border-top:0;min-height:0}.upg-r:last-child{border-bottom:0}.upg-r>b{flex:1 1 160px;font-weight:700}.upg-sub{cursor:pointer;background:#fffafb}.upg-st{font-size:11px;border-radius:99px;padding:2px 9px;font-weight:700}.upg-n{font-size:11px;color:${SUBTLE}}.upg-a{display:flex;gap:4px}.upg-a .pill-btn{padding:3px 10px;font-size:11.5px}.upg-f{padding:8px 10px;background:#fbf6f7;border-bottom:1px solid #f1e3e8}.cur-det{margin-top:6px;padding:8px 10px;border:1px solid ${BORDER};border-radius:10px;background:#fff;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 14px}.cur-det small{display:block;font-size:10.5px;color:${SUBTLE};font-weight:700}</style>`;
+}
+function upReturnReport(unitId, reportId, sid, note) {
+  const sc = upScope(); if (!sc || !sc.units.some((u) => u.id === unitId)) return "التقرير مو ضمن حزمتك.";
+  if (!note) return "اكتبي وش المطلوب تعديله.";
+  const entry = ensureUnitReportsLoaded(unitId).find((r) => r.id === reportId); if (!entry) return "تعذر إيجاد التقرير.";
+  const who = upWho() || sc.name, secLabel = sid ? ((SECTIONS.find((x) => x.id === sid) || {}).label || sid) : "";
+  const nt = "أعادته " + who + " من حزمة «" + sc.name + "»" + (secLabel ? " — «" + secLabel + "»: " : " — ") + note;
+  const sections = { ...(entry.sections || {}) };
+  if (sid) sections[sid] = { ...(sections[sid] || { status: "not_started", data: {} }), reviewNote: { text: note, by: who, at: Date.now() } };
+  const log = [...(entry.customLog || [])]; log.push(apLogEntry("return", entry.customStageId || "bundle", "unit", nt));
+  saveReportEntry(unitId, { ...entry, sections, status: "returned", customStageId: null, customLog: log, internalReviewNotes: nt, internalReturnedAt: Date.now(), updatedAt: Date.now() });
+  return "";
+}
+
 function upMergeCardHtml() {
   const sc = upScope(); if (!sc) return "";
   const m = (upRoot().merges || {})[sc.key] || null;
@@ -14626,8 +14734,8 @@ function upMergeCardHtml() {
         <div style="font-size:12px;margin-top:3px;color:${npk ? GREEN : "#9a6312"}">${npk ? `اخترتِ ${arabicDigits(npk)} بند من «اعتماد أبرز النتائج»` : "ما اخترتِ بنودًا من «اعتماد أبرز النتائج» بعد"} · <a href="#" data-action="nav-to" data-view="department-curation" style="color:${ROSE}">${npk ? "راجعيها" : "اختاري"}</a></div></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${pillBtn(rv ? "إخفاء المراجعة" : "👁 مراجعة الحزمة", { variant: "ghost", action: "up-rv-toggle" })}${pillBtn(m && !m.returned ? "دمج وإرسال من جديد" : "دمج وإرسال للتالي", { action: "up-merge", disabled: !total })}</div>
     </div>
-    <button type="button" data-action="up-det-toggle" style="background:none;border:0;padding:8px 0 0;font-family:inherit;font-size:12.5px;font-weight:700;color:${ROSE};cursor:pointer">${det ? "▴ إخفاء الوحدات" : "▾ الوحدات (" + arabicDigits(total) + " وصل، " + arabicDigits(missing.length) + " لم يصل)"}</button>
-    ${det ? list : ""}${confirmBox}${m && m.returned ? state : ""}${rv ? upReviewHtml(sc) : ""}</div>`;
+    <button type="button" data-action="up-det-toggle" style="background:none;border:0;padding:8px 0 0;font-family:inherit;font-size:12.5px;font-weight:700;color:${ROSE};cursor:pointer">${det ? "▴ إخفاء محتوى الحزمة" : "▾ محتوى الحزمة (" + arabicDigits(total) + " وصل، " + arabicDigits(missing.length) + " لم يصل)"}</button>
+    ${det ? upGroupsHtml(sc) : ""}${confirmBox}${m && m.returned ? state : ""}${rv ? upReviewHtml(sc) : ""}</div>`;
 }
 function upDoMerge(force) {
   const sc = upScope(); if (!sc) return "";
@@ -26409,6 +26517,11 @@ function handleReportEditorAction(action, ds) {
     case "pc-det-tg": case "pc-det-rowadd": case "pc-det-rowdel": case "pc-det-colopen": case "pc-det-coladd": case "pc-det-coldel": case "pc-det-rescoladd": case "pc-det-rescoldel": return pcDetAction(action, ds);
     case "cu-open": S.ui.cuOpen = S.ui.cuOpen === ds.k ? "" : ds.k; render(); return true;
     case "cu-view": S.ui.cuView = ds.v; S.ui.cuOpen = ""; render(); return true;
+    case "pbar-mode": S.ui.pbarMode = ds.v; render(); return true;
+    case "up-ret-open": S.ui.upRetOpen = ds.k || null; render(); return true;
+    case "up-grp-tg": { const m_ = (S.ui.upGrpOpen = S.ui.upGrpOpen || {}); m_[ds.k] = !m_[ds.k]; render(); return true; }
+    case "up-ret-do": { const k_ = ds.unit + "|" + ds.rep, sid_ = ((document.getElementById("upr-sec-" + k_) || {}).value || ""), nt_ = ((document.getElementById("upr-note-" + k_) || {}).value || "").trim(); const er_ = upReturnReport(ds.unit, ds.rep, sid_, nt_); if (er_) { const e_ = document.getElementById("upr-err-" + k_); if (e_) e_.textContent = er_; return true; } S.ui.upRetOpen = null; if (typeof toast === "function") toast("رجع التقرير للوحدة مع ملاحظتك"); render(); return true; }
+    case "toggle-unit-curation": toggleUnitCuration(ds.unit, ds.key); render(); return true;
     case "og-prog-toggle": {
       const g_ = findById(getItemList("goals"), ds.gid), og_ = g_ && (g_.operationalGoals || []).find((x) => x.id === ds.ogid); if (!og_) return true;
       const a_ = Array.isArray(og_.programIds) ? og_.programIds.slice() : [], i_ = a_.indexOf(ds.v); if (i_ >= 0) a_.splice(i_, 1); else a_.push(ds.v);
