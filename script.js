@@ -10990,16 +10990,17 @@ function indVizSvg(groups, mode) {
     // التقرير النهائي: المؤشر المشترك بين وحدتين فأكثر له رسم خاص (لكل وحدة مجموعتها)، والمؤشرات ذات الوحدة الواحدة تُجمع كلها في رسم واحد حتى لا يطول التقرير
     const pool = [];
     groups.forEach((g) => {
-      const its = g.items.filter((i) => i.cols.length);
+      const its0 = g.items.filter((i) => i.cols.length), byU = new Map(); its0.forEach((i) => byU.set((i.unit && i.unit.id) || Math.random(), i)); const its = [...byU.values()]; /* b593: الوحدة مرة وحدة في المؤشر */
       if (!its.length) return;
       if (its.length === 1) { const i = its[0]; pool.push({ title: g.name, cols: i.cols, low: g.low, tags: [[i.unit ? i.unit.name : "", "#6b2337"]].concat(i.mode !== "cur" ? [[IND_CMP_LBL[i.mode], "#5a4a8a"]] : []).concat(g.low ? [["الأقل أفضل", "#2f5a85"]] : []) }); return; }
       const modes = new Set(its.map((i) => i.mode)), mixed = modes.size > 1;
       const gs = its.map((i) => ({ title: i.unit ? i.unit.name : "", cols: i.cols, low: g.low, tags: mixed ? [[IND_CMP_LBL[i.mode], "#5a4a8a"]] : [] }));
       const tags = `<span class="ind-tags" style="display:inline-flex;margin-inline-start:8px">${g.goals.map((n) => `<i class="ind-tg">${esc(n)}</i>`).join("")}${g.progs.map((n) => `<i class="ind-tp">${esc(n)}</i>`).join("")}${g.cum ? `<i class="ind-tc">تراكمي</i>` : ""}${g.low ? `<i class="ind-tl">الأقل أفضل</i>` : ""}${!mixed ? `<i class="ind-to">${IND_CMP_LBL[[...modes][0]]}</i>` : ""}</span>`;
-      html += `<div class="ind-blk"><div class="ind-bh">${esc(g.name)}${tags}</div><div class="rv-chart">${indDrawGroups(gs, 4)}</div></div>`;
+      html += `<div class="ind-blk" style="flex:${gs.length} 1 ${gs.length * 150}px"><div class="ind-bh">${esc(g.name)}${tags}</div><div class="rv-chart">${indDrawGroups(gs, 4)}</div></div>`;
     });
-    if (pool.length) html += `<div class="ind-blk"><div class="ind-bh">مؤشرات الوحدات (${pool.length})<span class="ind-tags" style="display:inline-flex;margin-inline-start:8px"><i class="ind-to">كل مؤشر تحته اسم وحدته</i></span></div><div class="rv-chart">${indDrawGroups(pool, 4)}</div></div>`;
+    if (pool.length) html += `<div class="ind-blk" style="flex:${Math.min(4, pool.length)} 1 ${Math.min(4, pool.length) * 150}px"><div class="ind-bh">مؤشرات الوحدات (${pool.length})<span class="ind-tags" style="display:inline-flex;margin-inline-start:8px"><i class="ind-to">كل مؤشر تحته اسم وحدته</i></span></div><div class="rv-chart">${indDrawGroups(pool, 4)}</div></div>`;
     if (!html) return "";
+    html = `<div class="ind-row">${html}</div>`; /* b593: رسوم المؤشرات جنب بعض */
     lg = `<span><s style="background:var(--rpt-g-tg,#e3b6c5)"></s> الأقدم</span><span><s style="background:var(--rpt-g-ac,#7a1f3d)"></s> الأحدث</span><span>┄ خط المستهدف ١٠٠٪</span><span>+/− الانحراف عن المستهدف</span>`;
   }
   return html + `<div class="rg-leg">${lg}</div>`;
@@ -15214,6 +15215,7 @@ function rptPaginateHost(host, s) {
       const pr = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0;
       const limitY = pr.top + LIM - pb;
       let h = findSplit(P, limitY); if (!h) break;
+      if (h.tagName === "TR") { for (let g = 0; g < 8; g++) { let pr0 = h.previousElementSibling, k = 1, moved0 = false; while (pr0 && k <= 8) { if (Array.from(pr0.cells || []).some((c) => (c.rowSpan || 1) > k)) { h = pr0; moved0 = true; break; } pr0 = pr0.previousElementSibling; k++; } if (!moved0) break; } } /* b593: صفوف الخلية الممدودة تنتقل مع بعض */
       if (h.tagName === "THEAD" || (h.closest && h.closest("thead"))) { const tb0 = h.closest("table"); if (tb0) h = tb0; } else if (/^(TD|TH)$/.test(h.tagName)) { const tr0 = h.closest("tr"); if (tr0) h = tr0; }
       for (let k = 0; k < 4; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 45)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
       if (h.tagName === "TR" && !h.previousElementSibling) { const tb = h.closest("table"); if (tb && tb.getBoundingClientRect().top - pr.top > 150) { h = tb; for (let k = 0; k < 2; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 60)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; } } } /* b503: لا يبقى عنوان الجدول ورأسه وحدهم في آخر الصفحة */
@@ -22461,7 +22463,9 @@ function evShapeHtml(report, mode) {
   }
   return `<div class="evx">${anchors}${tiles}${body}</div>`;
 }
-function evBodyHtml(report) { const m = evMode(); let top = ""; if (/^ev-c-/.test(m)) { try { top = evUHtml(report, m) || ""; } catch (e) { top = ""; } } try { const g = evGroupedHtml(report); if (g) return top + g; } catch (e) { console.error(e); } return evBodyHtmlOld(report); }
+function evBodyHtml(report) { const m = evMode(); let top = "";
+  /* b592: الشكل المختار للشواهد هو اللي يطلع — كانت الصفحة المجمّعة تطلع دايم وتتجاهل الاختيار */
+  if (m && !/^ev-c-/.test(m)) { try { const h = /^ev-u-/.test(m) ? evUHtml(report, m) : evShapeHtml(report, m); if (h) return h; } catch (e) { console.error(e); } } if (/^ev-c-/.test(m)) { try { top = evUHtml(report, m) || ""; } catch (e) { top = ""; } } try { const g = evGroupedHtml(report); if (g) return top + g; } catch (e) { console.error(e); } return evBodyHtmlOld(report); }
 /* b519: الشواهد مجمّعة حسب البند (أهداف ← مؤشرات ← أعمال بترتيبها ← عامة)، ولكل بند زر «📎 الشواهد» يوديها هنا، ومن هنا «↩ رجوع» */
 function evGroupedHtml(report) {
   const rows = evAllRows(report); if (!rows.length) return "";

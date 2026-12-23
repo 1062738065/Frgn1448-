@@ -2647,3 +2647,8 @@ html body .smm-w{font-size:11px;line-height:1.7;margin-top:4px;color:var(--rpt-g
 /* b591: شارات الحكم بألوان الهوية */
 html body .smc-chip.smc-up{background:var(--rpt-t1,#f3e8ec)!important;color:var(--rpt-burgundy,#6b2337)!important}
 html body .smc-chip.smc-dn{background:#f6ecd8!important;color:#8a6420!important}
+
+/* b593: رسوم المؤشرات في التقرير الإداري جنب بعض */
+.ind-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.ind-row>.ind-blk{min-width:0;break-inside:avoid}
+.ind-row .rv-chart svg{max-width:100%!important}
