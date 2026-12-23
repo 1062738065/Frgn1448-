@@ -2652,3 +2652,8 @@ html body .smc-chip.smc-dn{background:#f6ecd8!important;color:#8a6420!important}
 .ind-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
 .ind-row>.ind-blk{min-width:0;break-inside:avoid}
 .ind-row .rv-chart svg{max-width:100%!important}
+/* b598: نصوص البطاقات والملخص والمقارنة ما تتمدد (محاذاة «ضبط» كانت تفرّق الكلمات) */
+html body .smm *,html body .smv *,html body .smh *,html body .smc *,html body .smg *{text-align:start;text-align-last:auto!important;text-justify:none!important;word-spacing:normal!important}
+html body .smm-h b,html body .smm-r,html body .smm-w{text-align:start!important}
+html body .smv-tile,html body .smv-ring,html body .smh-ring,html body .smc-vd,html body .smc-bc,html body table.smc-t td,html body table.smc-t th{text-align:center!important}
+html body table.smc-t td:first-child,html body table.smc-t th:first-child{text-align:start!important}
