@@ -10525,7 +10525,7 @@ function rpxSpecialBlockHtml(sec) {
     return `<div style="border-top:1px solid var(--rpt-line,#eadde2);padding:12px 0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:calc(var(--rpt-table-fs,12px)*1.125);flex:1">${title}</b><span style="font-size:calc(var(--rpt-table-fs,12px)*0.958);color:#8a7279">كل التقارير</span></div><div style="display:flex;gap:10px;flex-wrap:wrap">${sel(sec, "chart", op(chartArr, c.chart))}${sel(sec, "table", tableInner, tableDis)}</div>${prev}</div>`; };
   const tblShape = (sec) => `<option value="">— الجدول كما هو —</option>${shapeOpts((cfg[sec] || {}).table || "")}`;
   const evPrev = () => { const m = evMode(); if (!m) return ""; return E0().slice(0, 3).map((e) => { const h = evShapeHtml(e.report, m); return h ? `<div class="rpt-subheading">${esc((e.unit || {}).name || "")}</div>${h}` : ""; }).join(""); };
-  if (sec === "summary") { const ct = (cfg.summary || {}).table || ""; { const cm0 = (cfg.summary || {}).cmp || ""; const cmSel = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><label style="flex:1;min-width:210px;font-size:${F};font-weight:700">صفحة «المقارنة بالفترة السابقة» بعد ملخص الإدارة<select class="input" data-rpx-sel="cmp" data-sec="summary" style="width:100%;margin-top:3px;min-height:34px">${[["", "الحالي (داخل الملخص)"], ["pc-hub", "الأداء العام بالوسط + الوحدات (صفحة مستقلة)"], ["pc-tbl", "جدول بالفترات + الاتجاه + الحكم (صفحة مستقلة)"], ["pc-cards", "بطاقة لكل بند (صفحة مستقلة)"]].map(([v, l]) => `<option value="${v}"${cm0 === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`; return (blk("summary", "الملخص", [["", "الحالي (إنفوجرافيك)"], ["sm-v1", "بطاقات الأرقام مع التغيّر"], ["sm-v2", "دوائر ورسوم عبر الفترات"], ["sm-dash", "أ — لوحة القيادة"], ["sm-brief", "د — صفحة رسمية مختصرة"]], [["", "— بدون جدول —"], ["sm-tbl", "جدول الأرقام الرئيسية"], ["sm-dec", "جدول البنود اللي تنتظر قرار الإدارة"], ["sm-dec-bars", "البنود اللي تنتظر قرار الإدارة — أعمدة وبطاقات (أ)"], ["sm-dec-cards", "البنود اللي تنتظر قرار الإدارة — بطاقات حسب المستوى (ب)"], ["sm-both", "الجدولين"]].map(([v, l]) => `<option value="${v}"${ct === v ? " selected" : ""}>${l}</option>`).join(""), false, null, "")).replace(/<\/div>$/, cmSel + "</div>"); } }
+  if (sec === "summary") { const ct = (cfg.summary || {}).table || ""; { const cm0 = (cfg.summary || {}).cmp || ""; const cmSel = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><label style="flex:1;min-width:210px;font-size:${F};font-weight:700">شكل الأرقام في قسم «المقارنة بالفترة السابقة» (مكانه من ترتيب الأقسام)<select class="input" data-rpx-sel="cmp" data-sec="summary" style="width:100%;margin-top:3px;min-height:34px">${[["", "الحالي (أعمدة)"], ["pc-hub", "الأداء العام بالوسط + الوحدات"], ["pc-tbl", "جدول بالفترات + الاتجاه + الحكم"], ["pc-cards", "بطاقة لكل بند"]].map(([v, l]) => `<option value="${v}"${cm0 === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`; return (blk("summary", "الملخص", [["", "الحالي (إنفوجرافيك)"], ["sm-v1", "بطاقات الأرقام مع التغيّر"], ["sm-v2", "دوائر ورسوم عبر الفترات"], ["sm-dash", "أ — لوحة القيادة"], ["sm-brief", "د — صفحة رسمية مختصرة"]], [["", "— بدون جدول —"], ["sm-tbl", "جدول الأرقام الرئيسية"], ["sm-dec", "جدول البنود اللي تنتظر قرار الإدارة"], ["sm-dec-bars", "البنود اللي تنتظر قرار الإدارة — أعمدة وبطاقات (أ)"], ["sm-dec-cards", "البنود اللي تنتظر قرار الإدارة — بطاقات حسب المستوى (ب)"], ["sm-both", "الجدولين"]].map(([v, l]) => `<option value="${v}"${ct === v ? " selected" : ""}>${l}</option>`).join(""), false, null, "")).replace(/<\/div>$/, cmSel + "</div>"); } }
   if (sec === "goals") return blk("goals", "الأهداف والمستهدفات", [["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"]], tblShape("goals"), false, null);
   if (sec === "kpi") return blk("kpi", "مؤشرات الأداء", [["", "الحالي"], ["gi-cols", "رسم أعمدة + جدول بكل البيانات"], ["gi-cmp", "مقارنة داخل السنة: السابقة والحالية والمستحدث"]], tblShape("kpi"), false, null);
   if (sec === "evidence") return blk("evidence", "الشواهد والمرفقات", EV_SHAPES, `<option value="">— جزء من الرسم —</option>`, true, null);
@@ -11037,6 +11037,23 @@ function rptDropEmptyChapters(html) {
 }
 function aggUnitStylePages(data) { window.__rptAgg = true; try { return aggUnitStylePages0(data); } finally { window.__rptAgg = false; } }
 const AGG_MERGE_SECS = ["strengths", "challenges", "improvement", "initiatives", "impact", "recommendations"];
+/* b579: المقارنة الآلية بالفترة السابقة داخل قسم «المقارنة بالفترة السابقة» (مكانه من ترتيب الأقسام، ويطلع بعد الأعمال افتراضيًا) */
+function smAutoCmpHtml(pairs) {
+  if ((rptSettings("final") || {}).showPrevCmp === false) return "";
+  const cm = String((rpxCfg().summary || {}).cmp || "");
+  window.__smCmpAuto = 1; window.__smCmpPage = 1;
+  try {
+    if (/^pc-/.test(cm)) return smCmpHtml(pairs, cm) || "";
+    return String(prevCmpHtml(pairs) || "").replace('<div class="rpt-subheading">المقارنة بالفترة السابقة</div>', "");
+  } catch (e) { console.error(e); return ""; } finally { window.__smCmpAuto = 0; window.__smCmpPage = 0; }
+}
+function smHasPrev(unit, report) { try { return !!(unit && report && cuPrevReport(unit, report)); } catch (e) { return false; } }
+function smInjectCmp(c, out, n0, ents, us) {
+  const secs = c.sections || [c.key]; if (secs.indexOf("comparisons") === -1) return;
+  const h = smAutoCmpHtml(ents); if (!h) return;
+  if (out.length > n0) { const root = document.createElement("div"); root.innerHTML = out[n0]; const b = root.querySelector(".rpt-chapter-body"); if (b) { b.insertAdjacentHTML("afterbegin", h); out[n0] = root.innerHTML; return; } }
+  out.splice(n0, 0, execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), h));
+}
 function aggUnitStylePages0(data) {
   let ents = (data.flat || []).filter((e) => e && e.unit && e.report); if (!ents.length) return [];
   { const best = new Map(); ents.forEach((e) => { const k = e.unit.id, t = Number(e.report.updatedAt || e.report.createdAt || 0), cur = best.get(k); if (!cur || t >= cur.t) best.set(k, { e, t }); }); ents = ents.filter((e) => best.get(e.unit.id).e === e); }
@@ -11045,7 +11062,7 @@ function aggUnitStylePages0(data) {
   let chs = unitChapterDefs(null, "").filter((c) => !c.special && c.key !== "basic" && c.key !== "review" && !us.hidden[c.key] && !rptLevelHides(us, c.key));
   chs = rptGroupChapters(rptOrdered(chs, us), ents[0].report);
   const out = [];
-  chs.forEach((c) => {
+  const __one = (c) => {
     const secs = c.sections || [c.key], parts = [];
     if (c.group && secs.some((x) => rpxOn(x))) { try { const gh = rpxGroupHtml(c, rptChapterTitle(c, us), ents, ents.length > 1, (e, run) => rptWithCtx({ ...rptChartCtx(us), hiddenCols: rptHiddenColsForViewer(us), colsShow: us.colsShow, capture: null, unitId: e.unit.id }, run)); if (gh) { out.push(gh); return; } } catch (e) {} }
     if (secs.length === 1 && !c.group && RPX_SEC_IDS.indexOf(secs[0]) !== -1 && RPX_KEEP.indexOf(secs[0]) === -1 && rpxOn(secs[0])) { try { const h0 = execChapterHtml(0, rptIcon(c.icon), rptChapterTitle(c, us), ""), h1 = rpxApplyChapter(h0, secs, ents); if (h1 !== h0) { out.push(h1); return; } } catch (e) {} }
@@ -11119,7 +11136,8 @@ function aggUnitStylePages0(data) {
     parts.slice(1).forEach((x) => { const r = document.createElement("div"); r.innerHTML = x.html; const b = r.querySelector(".rpt-chapter-body"); if (!b) return; body0.appendChild(lab(x.unit)); [...b.childNodes].forEach((k) => body0.appendChild(k)); });
     sec.classList.remove("prs-avoid-break");
     out.push(secs.length === 1 && RPX_KEEP.indexOf(secs[0]) !== -1 ? rpxApplyChapter(root.innerHTML, secs, ents) : root.innerHTML);
-  });
+  };
+  chs.forEach((c) => { const n0 = out.length; __one(c); try { smInjectCmp(c, out, n0, ents, us); } catch (e) { console.error(e); } });
   return out;
 }
 // يفصل «إحصائية الإنجاز» في صفحة مستقلة (عنوان الفصل يتكرر، وما بعده من فصول يتبعها)
@@ -11187,7 +11205,7 @@ function aggReportDocHtml(s, data) {
       if (!c.custom && !extra && /^\s*<div class="hint">\s*لا توجد[^<]*<\/div>\s*$/.test(String(bodyH || ""))) { RPT_CTX.section = null; return; } // قسم فارغ: لا يظهر
       pages[pages.length - 1] += rpxApplyChapter(rvApply(tvApply(execChapterHtml(i + 1, rptIcon(c.icon), rptChapterTitle(c, s), extra + bodyH), "fr:" + c.key, rptShapeOf(c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key]))), s, c.key), c.custom ? null : (c.sections || (c.section ? [c.section] : [AGG_SEC_MAP[c.key] || c.key])), data.flat || []);
       RPT_CTX.section = null;
-      if (c.key === "summary" && !data.single && /^pc-/.test(String((rpxCfg().summary || {}).cmp || "")) && (rptSettings("final") || {}).showPrevCmp !== false) { try { window.__smCmpPage = 1; const cb = smCmpHtml(data.flat || [], rpxCfg().summary.cmp); if (cb) { pages.push(execChapterHtml("", rptIcon(c.icon), "المقارنة بالفترة السابقة", cb)); forceNew = true; } } catch (e) { console.error(e); } finally { window.__smCmpPage = 0; } }
+      if (c.key === "summary" && !data.single && !chapters.some((x) => x.key === "unitSecs") && (rptSettings("final") || {}).showPrevCmp !== false) { try { const cb = smAutoCmpHtml(data.flat || []); if (cb) { pages.push(execChapterHtml("", rptIcon(c.icon), "المقارنة بالفترة السابقة", cb)); forceNew = true; } } catch (e) { console.error(e); } finally { window.__smCmpPage = 0; } }
       if (!c.custom && (c.key === "programs" || AGG_SEC_MAP[c.key] === "programs")) { try { const cb = cuNamesBlockHtml(data.flat || []); if (cb) { pages[pages.length - 1] += cb; cuInCh = true; } } catch (e) { console.error(e); } }
     });
     if (per === 1) { const np = []; pages.forEach((x, k) => { const parts = k === closingPage ? [x] : rptSplitPages(x); if (parts.length > 1 && closingPage > k) closingPage += parts.length - 1; parts.forEach((y) => np.push(y)); }); pages.length = 0; np.forEach((y) => pages.push(y)); }
@@ -11536,7 +11554,8 @@ function rmPanelHtml0(st) {
     const defs = isUnit ? unitChapterDefs() : aggChapterDefs(d); // b512: أقسام الوحدات بلوك واحد
     const list = rptOrdered(defs, d);
     const cols = isUnit && st.openCols ? (st.colsCache || (st.colsCache = rptUnitColumns())) : null;
-    if (part === "shapes") return `<div style="display:flex;flex-direction:column;gap:8px">${list.filter((c) => rpxCov(c)).map((c) => `<div class="rm-chapter"><div style="font-weight:800;font-size:13px;margin-bottom:4px">${esc((d.titles || {})[c.key] || c.title)}</div><div class="rm-shp">${rpxChapterCtlHtml(c, true)}</div></div>`).join("")}</div>`;
+    if (part === "shapes") { const cfg0 = rpxCfg(), op = S.ui.shpOpen || {}, L = list.filter((c) => rpxCov(c)); const chosen = (c) => { const ss = [].concat(c.sections || (c.section ? [c.section] : []), c.key); return ss.some((x) => cfg0[x] && (cfg0[x].chart || cfg0[x].table || cfg0[x].cmp)); };
+      return `<div class="shp-tools"><button type="button" class="pill-btn pill-ghost" data-action="shp-all" data-v="1" data-keys="${esc(L.map((c) => c.key).join(","))}">توسيع الكل</button><button type="button" class="pill-btn pill-ghost" data-action="shp-all" data-v="0">تضييق الكل</button></div><div style="display:flex;flex-direction:column;gap:8px">${L.map((c) => `<details class="rm-chapter shp-d" data-shp-open="${esc(c.key)}"${op[c.key] ? " open" : ""}><summary><b>${esc((d.titles || {})[c.key] || c.title)}</b><span class="shp-b${chosen(c) ? " on" : ""}">${chosen(c) ? "شكل مختار" : "الافتراضي"}</span></summary><div class="rm-shp">${op[c.key] ? rpxChapterCtlHtml(c, true) : ""}</div></details>`).join("")}</div>`; }
     const rows = list.map((c, i) => {
       if (c.unitBlock) return rmUnitBlockRowHtml(c, i, list.length, d);
       const hid = !!d.hidden[c.key];
@@ -11693,7 +11712,8 @@ function rmTplHtml(only) {
     rmAcc("tpl-table", "الجداول", "رأس الجدول، الحدود، المحاذاة", G(tables), false) +
     rmAcc("tpl-page", "الصفحة", "الحجم والاتجاه والترقيم والفصول في كل صفحة", G(page) + rmGenHtml(st, "pages"), false) +
     `</div>${preview}</div>`;
-  const shapesBody = pcChartsPickerHtml("rep") + rmGenHtml(st, "charts") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]])) + rmFieldHtml("شكل «المقارنة بالفترة السابقة»", rmPills("cmpShape", st.draft.cmpShape || "", CMP_SHAPES), "«خط لعدة فترات» يطلع للبند اللي له ٣ فترات أو أكثر، والباقي أعمدة.") + rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) + `<div class="rm-hint" style="margin:10px 0 6px">شكل كل قسم — ومنها الشواهد والمرفقات (واحد لكل التقارير):</div>` + rmPanelHtml0({ ...st, sel: "unit", draft: st.sel === "unit" ? st.draft : rptSettings("unit"), tab: "chapters", part: "shapes" });
+  const shOp = S.ui.shpOpen || {};
+  const shapesBody = `<details class="rm-chapter shp-d" data-shp-open="__gen"${shOp.__gen ? " open" : ""}><summary><b>إعدادات عامة: رسوم «إحصائية الإنجاز» والتحليل والإحصاءات</b><span class="shp-b">لكل التقارير</span></summary><div>` + pcChartsPickerHtml("rep") + rmGenHtml(st, "charts") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]])) + rmFieldHtml("شكل «المقارنة بالفترة السابقة»", rmPills("cmpShape", st.draft.cmpShape || "", CMP_SHAPES), "«خط لعدة فترات» يطلع للبند اللي له ٣ فترات أو أكثر، والباقي أعمدة.") + rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) + `</div></details><div class="rm-hint" style="margin:12px 0 6px">شكل كل قسم — ومنها الشواهد والمرفقات (واحد لكل التقارير):</div>` + rmPanelHtml0({ ...st, sel: "unit", draft: st.sel === "unit" ? st.draft : rptSettings("unit"), tab: "chapters", part: "shapes" });
   if (only === "shapes") return `<div class="rm-tpl"><div class="rm-tpl-set rm-vert"><div class="rm-hint" style="margin-bottom:8px">شكل كل قسم واحد لكل التقارير (تقرير الوحدة والتقرير الإداري النهائي والمجمّعة). الافتراضي: الملخص والجدول. والمعاينة جنبها تتغيّر مع كل اختيار.</div>${shapesBody}</div>${preview}</div>`;
   return set;
 
@@ -11752,6 +11772,7 @@ function rmAcc(id, title, sub, body, defOpen) {
   const m = S.ui.acc = S.ui.acc || {}; const open = m[id] === undefined ? !!defOpen : !!m[id];
   return `<details class="rm-acc" data-acc="${esc(id)}"${open ? " open" : ""}><summary><span class="rm-acc-t">${esc(title)}</span>${sub ? `<span class="rm-acc-s">${esc(sub)}</span>` : ""}</summary><div class="rm-acc-b">${body}</div></details>`;
 }
+try { document.addEventListener("toggle", (e) => { const t = e.target; if (t && t.dataset && t.dataset.shpOpen) { S.ui.shpOpen = S.ui.shpOpen || {}; const was = !!S.ui.shpOpen[t.dataset.shpOpen]; S.ui.shpOpen[t.dataset.shpOpen] = t.open; if (t.open && !was) render(); } }, true); } catch (e) {}
 try { document.addEventListener("toggle", (e) => { const t = e.target; if (t && t.dataset && t.dataset.dtbOpen) { S.ui.dtbOpen = t.open ? t.dataset.dtbOpen : ""; } }, true); } catch (e) {}
 try { document.addEventListener("toggle", (e) => { const t = e.target; if (t && t.dataset && t.dataset.pcchG) { S.ui.pcchOpen = t.open ? t.dataset.pcchG : ""; } }, true); } catch (e) {}
 try { document.addEventListener("toggle", (e) => { const t = e.target; if (t && t.dataset && t.dataset.acc) { S.ui.acc = S.ui.acc || {}; S.ui.acc[t.dataset.acc] = t.open; } }, true); } catch (e) {}
@@ -22533,6 +22554,7 @@ function cuNamesTableHtml(pairs) {
 /* ===== b474: المقارنة بالفترة السابقة + حالة تسليم الوحدات ===== */
 function prevCmpHtml(pairs) {
   if ((rptSettings("final") || {}).showPrevCmp === false) return "";
+  if (!window.__smCmpAuto) return ""; /* b579: صارت داخل قسم «المقارنة بالفترة السابقة» */
   { const cm = (rpxCfg().summary || {}).cmp; if (cm === "pc-tbl" || cm === "pc-cards" || cm === "pc-hub") { if (window.__smNoCmp) return ""; try { return smCmpHtml(pairs, cm); } catch (e) { console.error(e); } } }
   const A = arabicDigits, E = (t) => esc(String(t == null ? "" : t)), sumOf = (reps) => { let w = 0, b = 0, ind = 0, indOk = 0; const st = []; reps.forEach(({ unit, report }) => { const progs = ((report.sections || {}).programs || {}).data && report.sections.programs.data.programs || []; progs.filter((p) => (p.name || "").trim()).forEach((p) => { w++; b += numOrNull(p.actualBeneficiaries) || 0; st.push({ unit, p }); }); (((report.sections || {}).kpi || {}).data && report.sections.kpi.data.indicators || []).filter((r) => r && r.name).forEach((r) => { ind++; try { if (computeIndicatorStatus(resolveIndicatorRow(r, findIndicatorDef(r.name))).key === "achieved") indOk++; } catch (e) {} }); }); let ac = []; try { ac = achievementStats(st); } catch (e) {} return { w, b, ind, indOk, ac }; };
   const cur = (pairs || []).filter((x) => x && x.report), prev = cur.map((x) => ({ unit: x.unit, report: cuPrevReport(x.unit, x.report) })).filter((x) => x.report);
@@ -23124,8 +23146,11 @@ function reportSummaryHtml(report, title, basicHtml, ctx) {
   let pc = ""; try { const un = (S.units || []).find((u) => u.id === report.unitId) || { id: report.unitId, name: "" }; pc = prevCmpHtml([{ unit: un, report }]); } catch (e) { console.error(e); }
   return reportSummaryHtmlT(report, title, basicHtml, ctx) + pc;
 }
+/* ملخص الوحدة بالشكل الجديد: نفس إطار الملخص (العنوان) وجسمه الشكل المختار */
+function execSmWrapUnit(h0, body) { try { const root = document.createElement("div"); root.innerHTML = h0; const b = root.querySelector(".rpt-chapter-body") || root.querySelector(".rpt-summary-body"); if (b) { b.innerHTML = body; return root.innerHTML; } } catch (e) {} return h0 + body; }
 function reportSummaryHtmlT(report, title, basicHtml, ctx) {
   const h0 = reportSummaryHtml0(report, title, basicHtml, ctx), sc = rpxCfg().summary || {};
+  if (sc.chart === "sm-v1" || sc.chart === "sm-v2") { try { const un = (ctx && ctx.unitLine) || ((S.units || []).find((u) => u.id === report.unitId) || {}).name || "", unit = (S.units || []).find((u) => u.id === report.unitId) || { id: report.unitId, name: un }, sd0 = (sid, key) => ((report.sections && report.sections[sid] && report.sections[sid].data) || {})[key] || []; const data = { single: true, flat: [{ unit, report }], total: 1, unitCount: 1, periodText: (ctx && ctx.dates) || "", indicators: sd0("kpi", "indicators").filter((r) => r && r.name).map((r) => ({ ...r, unitName: un })), challenges: sd0("challenges", "challenges").filter((c) => c && c.name && c.stillOngoing !== "لا" && !c.routeDone), recs: sd0("recommendations", "recommendations").filter((r) => r && (r.text || r.name)), achievements: sd0("programs", "programs").filter((p) => p && p.highlightResult) }; let t = ""; try { t = aggSummaryAltHtml(data, { coverTitle: un }, "tbl-only"); } catch (e) {} void h0; return `<div class="rpt-chapter-head"><div class="rpt-chapter-icon">${iconSparkles(18, "#fff")}</div><h2 class="rpt-chapter-title">${esc(title || "ملخص التقرير")}</h2></div>${rptChSubHtml("summary")}` + smVizHtml(data, { coverTitle: un }, sc.chart) + t; } catch (e) { console.error(e); } }
   if (!sc.table || sc.chart === "sm-dash" || sc.chart === "sm-brief") return h0;
   try {
     const progress = computeProgress(report), sd0 = (sid, key) => ((report.sections && report.sections[sid] && report.sections[sid].data) || {})[key] || [];
@@ -23487,7 +23512,7 @@ function fullReportOrPreviewBody0(unit, report, afterPage, opts) {
   const review = !!afterPage;
   const dept = unitDeptView(unit);
   const chapters = rptOrdered(unitChapterDefs(opts.capture ? null : report, unit.id), s).filter((c) => review || (!s.hidden[c.key] && !rptLevelHides(s, c.key) &&
-    (s.showEmpty || opts.capture || c.special || c.sections.some((sid) => sectionHasData(report, sid) || (sid === "evidence" && rgEvHas(report))))));
+    (s.showEmpty || opts.capture || c.special || c.sections.some((sid) => sectionHasData(report, sid) || (sid === "evidence" && rgEvHas(report)) || (sid === "comparisons" && smHasPrev(unit, report))))));
   if (!(s.order || []).includes("evidence")) { const ei = chapters.findIndex((c) => c.key === "evidence"), ii = chapters.findIndex((c) => c.key === "impact"); if (ei >= 0 && ii >= 0 && ei !== ii + 1) { const ev = chapters.splice(ei, 1)[0]; chapters.splice(chapters.findIndex((c) => c.key === "impact") + 1, 0, ev); } }
   const mergeBasic = !review && !opts.capture && s.mergeBasic !== false && chapters.some((c) => c.special === "summary") && chapters.some((c) => c.key === "basic");
   const grouped = opts.capture ? chapters : rptGroupChapters(chapters.filter((c) => !(mergeBasic && c.key === "basic")), report);
@@ -23501,7 +23526,7 @@ function fullReportOrPreviewBody0(unit, report, afterPage, opts) {
       const newPage = !pages.length || c.special === "summary" || (pages[pages.length - 1].summary) || (per && inPage >= per && c.special !== "approval");
       if (newPage) { pages.push({ html: "", ids: [], summary: c.special === "summary" }); inPage = 0; }
       const pg = pages[pages.length - 1];
-      const extra = rptCustomChartsFor(s, c.key, [{ unit, report }], false); // رسوم مضافة لهذا الفصل
+      const extra = ((!opts.capture && (c.sections || []).indexOf("comparisons") !== -1) ? smAutoCmpHtml([{ unit, report }]) : "") + rptCustomChartsFor(s, c.key, [{ unit, report }], false); // رسوم مضافة لهذا الفصل
       if (c.special === "summary") {
         const mb = mergeBasic ? sectionBodyOnly({ id: "basic", label: "البيانات الأساسية" }, report.sections && report.sections.basic, report) : "";
         pg.html += reportSummaryHtml(report, title, mb, { unitLine: (dept ? dept.name + " — " : "") + unit.name, dates: rptSumDates((report.sections && report.sections.basic && report.sections.basic.data) || {}), prep: preparersNames((report.sections && report.sections.basic && report.sections.basic.data) || {}) }) + extra; if (mb) pg.ids.push("basic");
@@ -26851,6 +26876,7 @@ function handleReportEditorAction(action, ds) {
     case "pb-tool": { S.ui.pbTool = Number(ds.i) || 0; render(); return; }
     case "pb-sel": { const c2 = ds.c === "b" ? "b" : "a"; if (S.ui.pbSel === ds.i && (S.ui.pbCol || "a") === c2) S.ui.pbSel = null; else { S.ui.pbSel = ds.i; S.ui.pbCol = c2; } render(); return true; }
     case "pc-res-on": case "pc-res-off": case "pc-rescol-open": case "pc-rescol-add": case "pc-rescol-del": return pcResAction(action, ds);
+    case "shp-all": { S.ui.shpOpen = {}; if (ds.v === "1") String(ds.keys || "").split(",").filter(Boolean).forEach((k) => { S.ui.shpOpen[k] = true; }); render(); return true; }
     case "pcch": S.ui.pcchOpen = (ds.sc || "") + (ds.g || ""); pcChToggle(ds); return true;
     case "dst-open": case "dst-close": case "dst-mode": return dstAction(action, ds);
     case "pcadm-unit": case "pcadm-hide": case "pcadm-add": return pcAdmAction(action, ds);
