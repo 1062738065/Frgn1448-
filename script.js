@@ -7819,8 +7819,10 @@ function levelTypesList() {
 // فتعديل جهاز ما يمسح تعديل جهاز ثاني على مفاتيح ثانية (أو على عناصر ثانية داخل نفس المفتاح).
 function rptEyebrow(st) { const v = st && st.theme && st.theme.bannerEyebrow; return v == null ? "مرحبًا بك في" : v; }
 function saveSiteTheme(patch) {
-  const mk = (th) => (typeof patch === "function" ? patch(th || {}) : patch);
   S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
+  /* b599: التغيير يُحسب مرة وحدة من اللي يشوفه الجهاز — كان يُحسب مرة ثانية على نسخة القاعدة، فالمفتاح (تشغيل/إطفاء) ينقلب عكس المطلوب لو الجهاز الثاني ما تحدّث */
+  const fixedPatch = typeof patch === "function" ? patch((S.siteSettings.theme) || {}) : patch;
+  const mk = () => fixedPatch;
   S.siteSettings = { ...S.siteSettings, theme: { ...(S.siteSettings.theme || {}), ...mk(S.siteSettings.theme) } };
   lsSet(SITE_SETTINGS_KEY, JSON.stringify(S.siteSettings));
   S.ui = S.ui || {};
@@ -27653,7 +27655,7 @@ async function liveSync() {
 }
 function startLiveSync() {
   setInterval(liveSync, LIVE_SYNC_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) liveSync(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) liveSync(); }); window.addEventListener("pageshow", () => { try { liveSync(); } catch (e) {} }); window.addEventListener("focus", () => { try { liveSync(); } catch (e) {} }); /* b599 */
   window.addEventListener("focus", () => liveSync());
   try { const mark = () => { window.__pvUserScrollAt = Date.now(); }; document.addEventListener("touchmove", mark, { passive: true, capture: true }); document.addEventListener("wheel", mark, { passive: true, capture: true }); document.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") return; mark(); }, { passive: true, capture: true }); } catch (e) {}
   document.addEventListener("focusout", () => setTimeout(() => { if (S.ui && S.ui.livePending && !liveTyping() && !liveDirty()) { S.ui.livePending = false; render(); } }, 200));
