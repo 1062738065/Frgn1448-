@@ -2601,3 +2601,11 @@ html body .rpt-wrap.rpt-tb-b6 table.tbs:not(#z):not(#y) tr.tb-r td.tb-i::after{d
 .smv-box{color:#2b1a20;padding:6px 12px;line-height:1.7}
 .smv-ring{padding:6px}.smv-ch{padding:6px 10px}.smv-tile{padding:8px 6px}
 .smv-hd b{color:var(--rpt-burgundy,#6b2337)}
+
+/* b583: نص الملخص والمقارنة من إعدادات النص نفسها (لون النص، اللون الخافت، الخط) في كل التقارير */
+html body .smv,html body .smh,html body .smc{color:var(--rpt-ink,#2b1a20)!important;font-family:var(--rpt-font-body,inherit)!important}
+html body .smv *:not(svg):not(svg *),html body .smh *:not(svg):not(svg *),html body .smc *:not(svg):not(svg *){font-family:inherit!important}
+html body .smv-ring b,html body .smv-ch>b,html body .smv-box b,html body .smv-box li,html body .smv-box ul,html body .smv-tile span,html body .smh-lst>b,html body .smh-row span,html body .smc-card>b,html body .smc-t td{color:var(--rpt-ink,#2b1a20)!important}
+html body .smv-hd span,html body .smv-note,html body .smv-more,html body .smh-card span,html body .smh-card em,html body .smh-lg,html body .smc-bc span,html body .smv-rs{color:var(--rpt-gray,#5a474f)!important}
+html body .smv-rs span[style*="color"],html body .smv-dl{color:inherit}
+html body .smv-ring b,html body .smv-ch>b,html body .smv-box b,html body .smh-lst>b,html body .smc-card>b{font-family:var(--rpt-font-heading,inherit)!important}

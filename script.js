@@ -2333,8 +2333,11 @@ function render() {
   if (S.currentUser && UP_LIVE_VIEWS.includes(S.view) && S.ui && S.ui.upSeen !== S.view) { S.ui.upSeen = S.view; setTimeout(() => upRefresh(false), 0); }
   else if (S.ui && !UP_LIVE_VIEWS.includes(S.view)) S.ui.upSeen = null;
   try { if (S.ui && S.ui.ol && S.ui.ol.form && document.getElementById("ol-f-name")) olReadForm(); } catch (e) {}
+  const PV_SEL = [".rm-preview-scroll", ".rep-live", ".dash-dock-body", ".rep-live-body"], pvKeep = PV_SEL.map((q) => { const e = document.querySelector(q); return e ? [q, e.scrollTop] : null; }).filter((x) => x && x[1] > 0);
   const pv = document.querySelector(".rm-preview-scroll"), pt = pv ? pv.scrollTop : null;
   render0();
+  /* b584: المعاينات ترجع لمكان التمرير بعد إعادة الرسم — ومرة ثانية بعد ما تكتمل الصفحات (كانت ترجع لفوق) */
+  if (pvKeep.length) { const t0 = window.__pvUserScrollAt || 0; const back = () => { if ((window.__pvUserScrollAt || 0) !== t0) return; pvKeep.forEach(([q, top]) => { const e = document.querySelector(q); if (e && Math.abs(e.scrollTop - top) > 2) e.scrollTop = top; }); }; back(); try { requestAnimationFrame(back); } catch (e) {} setTimeout(back, 120); setTimeout(back, 400); setTimeout(back, 900); }
   try { indPopPlace(); } catch (e) {}
   try { if (/dashboard/.test(String(S.view || ""))) { if (S.ui && S.ui._daView !== S.view) { S.ui._daView = S.view; dashAnimPulse(); } } else if (S.ui) S.ui._daView = null; } catch (e) {}
   if (pt != null) { const pv2 = document.querySelector(".rm-preview-scroll"); if (pv2) pv2.scrollTop = pt; }
@@ -10616,7 +10619,7 @@ function smVizHtml(data, s, mode) {
   // sm-v2: دوائر + رسمين عبر الفترات
   const rings = [
     smRing(c.goals, SM_C.m, "تحقق الأهداف", p && p.goals != null ? smDelta(c.goals, p.goals, true) : ""),
-    c.indN ? smRing(ip(c), SM_C.m, "المؤشرات", `<span style="color:${SM_C.ok}">● ${arabicDigits(c.st.achieved)} متحقق</span> <span style="color:${SM_C.wr}">● ${arabicDigits(c.st.close)} قريب</span> <span style="color:${SM_C.bad}">● ${arabicDigits(c.st.bad)} متعثر</span>`, [[c.st.achieved, SM_C.ok], [c.st.close, SM_C.wr], [c.st.bad, SM_C.bad], [c.st.nd, "#d9cfd3"]]) : "",
+    c.indN ? smRing(ip(c), SM_C.m, "المؤشرات", `<span class="smv-st" style="color:${SM_C.ok}!important">● ${arabicDigits(c.st.achieved)} متحقق</span> <span class="smv-st" style="color:${SM_C.wr}!important">● ${arabicDigits(c.st.close)} قريب</span> <span class="smv-st" style="color:${SM_C.bad}!important">● ${arabicDigits(c.st.bad)} متعثر</span>`, [[c.st.achieved, SM_C.ok], [c.st.close, SM_C.wr], [c.st.bad, SM_C.bad], [c.st.nd, "#d9cfd3"]]) : "",
     smRing(c.wpct, SM_C.gold, "إنجاز الأعمال", p && p.wpct != null ? smDelta(c.wpct, p.wpct, true) : "")
   ].filter(Boolean);
   const used = P.filter((x, i) => i === 0 || ch[i].length), labels = used.map((x, i) => x.label || (i ? "السابقة" : "الحالية"));
@@ -27550,13 +27553,16 @@ async function liveSync() {
     if (lastDbWriteAt >= started) { setTimeout(liveSync, 5000); return; }
     if (liveSig() === before) return;
     applySessionPermsLive();
-    if (liveTyping() || liveDirty()) S.ui.livePending = true; else render();
+    if (liveTyping() || liveDirty()) S.ui.livePending = true;
+    else if (Date.now() - (window.__pvUserScrollAt || 0) < 4000) { S.ui.livePending = true; setTimeout(() => { if (S.ui && S.ui.livePending && !liveTyping() && !liveDirty() && Date.now() - (window.__pvUserScrollAt || 0) >= 3500) { S.ui.livePending = false; render(); } }, 4500); } /* b584: ما نعيد الرسم وهي تمرّر */
+    else render();
   } finally { liveSyncBusy = false; }
 }
 function startLiveSync() {
   setInterval(liveSync, LIVE_SYNC_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) liveSync(); });
   window.addEventListener("focus", () => liveSync());
+  try { const mark = () => { window.__pvUserScrollAt = Date.now(); }; document.addEventListener("touchmove", mark, { passive: true, capture: true }); document.addEventListener("wheel", mark, { passive: true, capture: true }); document.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") return; mark(); }, { passive: true, capture: true }); } catch (e) {}
   document.addEventListener("focusout", () => setTimeout(() => { if (S.ui && S.ui.livePending && !liveTyping() && !liveDirty()) { S.ui.livePending = false; render(); } }, 200));
 }
 function boot() {
