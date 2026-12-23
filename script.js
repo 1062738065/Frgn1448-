@@ -2074,7 +2074,7 @@ function apInboxCardHtml(item) {
   const { unit, report, stage } = item;
   const log = (report.customLog || []).slice(-3);
   return `
-  <div class="card">
+  <div class="card" data-apc="${esc(report.id)}">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
       <div style="font-size:13.5px;font-weight:800;">${esc(unit.name)} — ${esc(report.label)}</div>
       ${badgeHtml("مرحلتك: " + stage.name, GOLD, GOLD_BG)}
@@ -2501,7 +2501,7 @@ function notifFeed() {
   const lab = (r) => (r.label ? " «" + r.label + "»" : "");
   const viaHub = inboxViaReportsHub();
   try {
-    apPendingForMe().forEach((x) => out.push({ title: "وصل تقرير" + lab(x.report) + " إلى مرحلتك", sub: x.unit.name, at: tm(x.report), attrs: viaHub ? `data-action="goto-report-tab" data-filter="${MINE_TAB_ID}"` : `data-action="nav-to" data-view="custom-path-inbox"`, color: "#c9a14a" }));
+    apPendingForMe().forEach((x) => out.push({ title: "وصل تقرير" + lab(x.report) + " إلى مرحلتك", sub: x.unit.name, at: tm(x.report), attrs: `data-action="notif-go-rep" data-unit-id="${esc(x.unit.id)}" data-report-id="${esc(x.report.id)}" data-hub="${viaHub ? 1 : ""}"`, color: "#c9a14a" }));
   } catch (e) {}
   try {
     if (S.currentUnitId && !S.isDepartmentUser && !S.isAdmin && !S.isExecutive) {
@@ -2750,15 +2750,14 @@ function computeNotificationCountBase() {
   return 0;
 }
 function computeNotificationCount() { return computeNotificationCountBase() + apPendingForMe().length; }
-function apNotifCardsHtml() {
-  const n = apPendingForMe().length;
-  if (!n) return "";
+function apNotifCardsHtml() { /* b604: بطاقة لكل تقرير، والضغط يوديك له */
+  const list = apPendingForMe(); if (!list.length) return "";
   const viaHub = inboxViaReportsHub();
-  return `<button class="card" ${viaHub ? `data-action="goto-report-tab" data-filter="${MINE_TAB_ID}"` : `data-action="nav-to" data-view="custom-path-inbox"`} style="display:flex;align-items:center;gap:12px;width:100%;text-align:right;cursor:pointer;margin-bottom:10px;border:1.5px solid ${ROSE};">
+  return list.map((x) => `<button class="card" data-action="notif-go-rep" data-unit-id="${esc(x.unit.id)}" data-report-id="${esc(x.report.id)}" data-hub="${viaHub ? 1 : ""}" style="display:flex;align-items:center;gap:12px;width:100%;text-align:right;cursor:pointer;margin-bottom:10px;border:1.5px solid ${ROSE};background:#fff;">
     <div style="width:38px;height:38px;border-radius:11px;background:${DANGER_BG};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iconBell(17, ROSE)}</div>
-    <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:700;">${n} تقرير بانتظار مرحلتك في مسار الاعتماد</div></div>
+    <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:700;">وصل تقرير${x.report.label ? " «" + esc(x.report.label) + "»" : ""} إلى مرحلتك</div><div style="font-size:11.5px;color:${SUBTLE};margin-top:2px;">${esc(x.unit.name)}${x.stage && x.stage.name ? " · مرحلتك: " + esc(x.stage.name) : ""}</div></div>
     ${iconChevronLeft(14, SUBTLE)}
-  </button>`;
+  </button>`).join("");
 }
 function renderMainSidebar(mobile) {
   const visible = computeVisibleSidebarPages();
@@ -5535,7 +5534,7 @@ const ROUTE_DONE_LABEL = { challenges: "تم حلها", recommendations: "تم �
 function routeItemTitle(it) { return String(it.name || it.title || it.text || it.impactType || "—").slice(0, 120); }
 function inboxScope() {
   const act = (u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive";
-  if (S.isDepartmentUser && S.currentDepartmentId) return { kind: "dept", units: deptUnitsByStructure(S.currentDepartmentId).filter((u) => u.status === "active") };
+  if (S.isDepartmentUser && S.currentDepartmentId) return { kind: "dept", units: curDirectUnits(deptUnitsByStructure(S.currentDepartmentId).filter((u) => u.status === "active"), "dept", S.currentDepartmentId) }; /* b604: الوحدة اللي لها مديرة قسم أقرب تروح لها */
   if (S.isExecutive) return { kind: dashRoleKind() === "role_asst" ? "role_asst" : "executive", units: S.units.filter(act) };
   if (S.isAdmin) return { kind: "executive", units: S.units.filter(act) };
   if (curIsUnitHead()) { const u0 = (S.units || []).find((x) => x.id === S.currentUnitId); if (u0) return { kind: "unit", units: [u0] }; }
@@ -26199,6 +26198,16 @@ function attachClickListener() {
         S.currentUnitId = ds.unitId; S.currentReportId = ds.reportId; S.view = "full-report";
         S.cameFromAllReports = true;
         render();
+        break;
+      }
+      case "notif-go-rep": { /* b604: التنبيه يوديك لبطاقة التقرير نفسه (مع أزرار القرار) بدل الصفحة العامة */
+        S.ui.notifOpen = false;
+        if (ds.hub) { S.ui.unitReportsFilter = MINE_TAB_ID; S.view = "unit-reports"; } else S.view = "custom-path-inbox";
+        if (isMobileViewport()) S.mobileSidebarOpen = false;
+        render();
+        const rid = ds.reportId; let n = 0;
+        const go = () => { const el = document.querySelector('[data-apc="' + String(rid).replace(/"/g, "") + '"]'); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.style.transition = "box-shadow .3s"; el.style.boxShadow = "0 0 0 3px #c9a45c"; setTimeout(() => { el.style.boxShadow = ""; }, 2600); } else if (n++ < 10) setTimeout(go, 150); };
+        setTimeout(go, 60);
         break;
       }
       case "goto-report-tab": {
