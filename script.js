@@ -10939,9 +10939,9 @@ function indDrawGroups(gs, per) {
   const nrow = Math.ceil(gs.length / per); per = Math.ceil(gs.length / nrow);
   let out = "";
   for (let s = 0; s < gs.length; s += per) {
-    const chunk = gs.slice(s, s + per), W = land ? 1260 : 900, H = 370, pl = 40, pr = 8, pt = 34, pb = 150, gw = (W - pl - pr) / Math.max(2, chunk.length);
+    const chunk = gs.slice(s, s + per), W0 = land ? 1260 : 900, H = 370, pl = 40, pr = 8, pt = 34, pb = 150, W = Math.min(W0, pl + pr + Math.max(2, chunk.length) * 230), gw = (W - pl - pr) / Math.max(2, chunk.length); /* b588: المؤشرات القليلة ما تتباعد */
     const Y = (p) => pt + (H - pt - pb) * (1 - Math.min(p, 120) / 120);
-    let v = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr;font-family:inherit;display:block">`;
+    let v = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr;font-family:inherit;display:block;max-width:${Math.round(W / W0 * 100)}%;margin:0 auto">`;
     [0, 25, 50, 75, 100].forEach((p) => { v += `<line x1="${pl}" x2="${W - pr}" y1="${Y(p)}" y2="${Y(p)}" stroke="${p === 100 ? "#2b1a20" : "#ecdfe3"}" stroke-width="${p === 100 ? 1.5 : 1}"${p === 100 ? ' stroke-dasharray="6 4"' : ""}/><text x="${pl - 6}" y="${Y(p) + 4}" font-size="10" text-anchor="end" fill="#8a7279">${p}%</text>`; });
     chunk.forEach((x, i) => {
       const cx = pl + gw * (i + 0.5), n = x.cols.length, bw = Math.min(38, (gw - 20) / Math.max(n, 1) - 6), tot = n * bw + (n - 1) * 6;
@@ -15201,6 +15201,7 @@ function rptPaginateHost(host, s) {
       let h = findSplit(P, limitY); if (!h) break;
       for (let k = 0; k < 4; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 45)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
       if (h.tagName === "TR" && !h.previousElementSibling) { const tb = h.closest("table"); if (tb && tb.getBoundingClientRect().top - pr.top > 150) { h = tb; for (let k = 0; k < 2; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 60)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; } } } /* b503: لا يبقى عنوان الجدول ورأسه وحدهم في آخر الصفحة */
+      { let q = h; while (!q.previousElementSibling && q.parentElement && q.parentElement !== P && !q.parentElement.matches(".rpt-chapter, .rpt-chapter-body, .a4-page")) q = q.parentElement; if (q !== h && q.getBoundingClientRect().top - pr.top > 150) { h = q; for (let k = 0; k < 3; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && pv.matches(HEAD) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; } } } /* b588: عنوان الجدول ما يبقى لحاله آخر الصفحة */
       if (h.getBoundingClientRect().top - pr.top < 230) break;
       P = splitAt(P, h);
     }
