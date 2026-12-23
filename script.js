@@ -11468,12 +11468,12 @@ function rmTplHtml() {
   const G = (h) => `<div class="rm-grid">${h}</div>`;
   const head = pageTplCardHtml("rm").replace('<div class="card" style="margin-bottom:16px;">', '<div>').replace(/<div class="subhead" style="margin-top:0;">[^<]*<\/div>/, "") + `<div class="card" style="padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><div style="font-size:12.5px;color:var(--ink-soft,#6b6168);">رجوع الألوان والخلفية والكليشة كما كانت قبل رفع الصورة</div><button type="button" class="btn ghost" data-action="tpl-colors-only" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة ألوان التقرير فقط (تبقى الكليشة)</button><button type="button" class="btn ghost" data-action="tpl-colors-reset" style="min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #d9c3c9;background:#fff;font-family:inherit;font-weight:700;cursor:pointer;">استعادة الألوان والخلفية</button></div>`;
   return `<div class="rm-tpl"><div class="rm-tpl-set">` +
-    rmAcc("tpl-head", "الكليشة والخلفية", "صورة الكليشة، الخلفية، الهوامش", head, true) +
+    `<div class="rm-grp">١ المظهر العام — واحد لكل التقارير</div>` + rmAcc("tpl-head", "الكليشة والخلفية", "صورة الكليشة، الخلفية، الهوامش", head, true) +
     rmAcc("tpl-font", "الخطوط والأحجام", "خط العناوين والنص وأحجامها", G(sizes2), false) +
     rmAcc("tpl-color", "الألوان", "اللون الرئيسي، الحالات، الرسوم", G(colors), false) +
     rmAcc("tpl-table", "الجداول", "رأس الجدول، الحدود، المحاذاة", G(tables), false) +
     rmAcc("tpl-page", "الصفحة", "الحجم والاتجاه والترقيم والفصول في كل صفحة", G(page) + rmGenHtml(st, "pages"), false) +
-    rmAcc("tpl-shapes", "الأقسام والأشكال والتحليل", "شكل كل قسم والشواهد، وعرض التحليل، وإعدادات الرسوم", pcChartsPickerHtml("rep") + rmGenHtml(st, "charts") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]])) + rmFieldHtml("شكل «المقارنة بالفترة السابقة»", rmPills("cmpShape", st.draft.cmpShape || "", CMP_SHAPES), "«خط لعدة فترات» يطلع للبند اللي له ٣ فترات أو أكثر، والباقي أعمدة.") + rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) + `<div class="rm-hint" style="margin:10px 0 6px">شكل كل قسم — ومنها الشواهد والمرفقات (واحد لكل التقارير):</div>` + rmPanelHtml0({ ...st, sel: "unit", draft: st.sel === "unit" ? st.draft : rptSettings("unit"), tab: "chapters", part: "shapes" }), false) +
+    `<div class="rm-grp">٢ شكل كل قسم — واحد لكل التقارير (الافتراضي: الملخص والجدول)</div>` + rmAcc("tpl-shapes", "شكل كل قسم", "الافتراضي الملخص (العدد والنسب والجدول)، أو شكل تختارينه بداله — ورسوم «إحصائية الإنجاز» والتحليل والمقارنة", pcChartsPickerHtml("rep") + rmGenHtml(st, "charts") + G(rmFieldHtml("عرض «تحليل النتائج العام»", rmPills("anLayout", st.draft.anLayout || "", [["", "الحالي (حقل تحت حقل)"], ["cards", "بطاقة بعمودين: إيجابي / يحتاج تحسين"], ["table", "جدول مقارنة"], ["topic", "حسب الموضوع"]])) + rmFieldHtml("شكل «المقارنة بالفترة السابقة»", rmPills("cmpShape", st.draft.cmpShape || "", CMP_SHAPES), "«خط لعدة فترات» يطلع للبند اللي له ٣ فترات أو أكثر، والباقي أعمدة.") + rmFieldHtml("شكل «الإحصاءات والرسوم»", rmPills("stShape", st.draft.stShape || "", ST_SHAPES), "«خريطة حرارية» تحتاج ٣ فترات أو أكثر، وإلا تطلع أعمدة. «حسب المجموعة» يحتاج عمود المجموعة.")) + `<div class="rm-hint" style="margin:10px 0 6px">شكل كل قسم — ومنها الشواهد والمرفقات (واحد لكل التقارير):</div>` + rmPanelHtml0({ ...st, sel: "unit", draft: st.sel === "unit" ? st.draft : rptSettings("unit"), tab: "chapters", part: "shapes" }), false) +
     `</div>${preview}</div>`;
 }
 function rmPanelHtml(st) {
@@ -22401,7 +22401,7 @@ function rptJourneyParts(report) {
   const bar = (v) => `<div style="flex:1;height:7px;border-radius:5px;background:var(--rpt-t1,#f1e3e8);overflow:hidden;min-width:40px"><i style="display:block;width:${Math.max(0, Math.min(100, v))}%;height:100%;background:var(--rpt-burgundy,#7a1f3d)"></i></div>`;
   const lk = (u, l) => (/^https?:\/\//i.test(String(u || "").trim()) ? `<a href="${esc(String(u).trim())}" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:700;color:var(--rpt-burgundy,#7a1f3d);background:var(--rpt-t1,#f1e3e8);border-radius:99px;padding:2px 10px;text-decoration:none">${l} ↗</a>` : "");
   const toolRow = (t) => { const rr = num(svResponseRate(t)), q = t.resultQuality || ""; return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11.5px;flex-wrap:wrap"><b style="min-width:120px;flex:1 1 140px">${esc(t.name || t.toolType || "أداة")}</b>${rr != null ? bar(rr) : ""}<span style="color:#6f6168">${t.respondentsCount ? esc(String(t.respondentsCount)) + " مستجيبة · " : ""}${rr != null ? rr + "٪" : ""}</span>${q ? chip(q, "var(--rpt-t1,#f1e3e8)", "var(--rpt-burgundy,#7a1f3d)") : ""}${lk(t.toolLink, "نسخة الأداة")}${lk(t.resultsLink, "النتائج")}</div>`; };
-  const toolDetail = (t) => { try { return rptMeasureToolHtml(t).replace(/^<div class="rpt-pc-row">[\s\S]*?<\/div>/, ""); } catch (e) { return ""; } };
+  const toolDetail = (t) => { try { return rptMeasureToolHtml(t).replace(/^<div class="rpt-pc-row">[\s\S]*?<\/div>/, "").replace(/<div class="rpt-pc-row"><span>[^<]*<\/span><b>[^<]*<\/b><\/div>\s*$/, ""); } catch (e) { return ""; } }; /* b575: بدون سطر الاسم المكرر تحت */
   const pcts = [], rates = [];
   const cards = progs.map((p, i) => {
     const nm = p.name.trim(), tg = num(p.targetCount), ac = num(p.actualBeneficiaries), pc = tg > 0 && ac != null ? Math.min(100, Math.round(ac / tg * 100)) : null;
@@ -22769,8 +22769,7 @@ function sectionBodyOnly(section, saved, report) {
           <div style="width:34px;height:34px;border-radius:50%;background:#f4ece4;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;">${iconCheckCircle(16, "var(--rpt-burgundy)")}</div>
           <div style="font-size:11px;font-weight:700;color:var(--rpt-burgundy);">${esc(s.name || "—")}</div>
         </div>`).join("");
-      body = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">${cards}</div>`;
-      body += rptSchemaItemsHtml("strengths", rows);
+      body = rptSchemaItemsHtml("strengths", rows); /* b575: بدون صف بطاقات الأسماء المكرر */
     } else { body = emptyHint("لا توجد نقاط قوة مُدخلة."); }
 
   } else if (section.id === "challenges") {
@@ -22780,12 +22779,11 @@ function sectionBodyOnly(section, saved, report) {
       rows.forEach((c) => { const k = c.severity || "غير محدد"; sevCounts[k] = (sevCounts[k] || 0) + 1; });
       const sevShades = { "حرج": DANGER, "مرتفع": "#c9863a", "متوسط": GOLD, "منخفض": GREEN };
       const donutData = Object.keys(sevCounts).map((k) => ({ label: k, value: sevCounts[k], color: sevShades[k] || SUBTLE }));
-      body = challTowersHtml(rows.map((c) => ({ name: c.name, area: c.area, severity: c.severity }))) || v6ColsHtml(donutData);
-      body += rptSchemaItemsHtml("challenges", rows);
+      body = rptSchemaItemsHtml("challenges", rows); /* b575: بدون رسم الأبراج القديم */
     } else { body = emptyHint("لا توجد صعوبات مُدخلة."); }
 
   } else if (section.id === "improvement") {
-    body = impVertHtml(d.opportunities) + rptSchemaItemsHtml("improvement", d.opportunities, "لا توجد فرص تحسين مُدخلة.");
+    body = rptSchemaItemsHtml("improvement", d.opportunities, "لا توجد فرص تحسين مُدخلة."); /* b575: بدون أعمدة الأولوية القديمة */
 
   } else if (section.id === "initiatives") {
     body = rptSchemaItemsHtml("initiatives", d.initiatives, "لا توجد مبادرات مُدخلة.");
@@ -22799,8 +22797,7 @@ function sectionBodyOnly(section, saved, report) {
           <div style="font-size:11px;font-weight:700;color:var(--rpt-burgundy);">${esc(it.title || "—")}</div>
           <div style="font-size:9.5px;color:var(--rpt-gray);margin-top:2px;">${esc(it.beneficiariesCount || "—")} مستفيدة</div>
         </div>`).join("");
-      body = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">${cards}</div>`;
-      body += rptSchemaItemsHtml("impact", rows);
+      body = rptSchemaItemsHtml("impact", rows); /* b575 */
     } else { body = emptyHint("لا توجد قصص أثر مُدخلة."); }
 
   } else if (section.id === "recommendations") {
@@ -22810,8 +22807,7 @@ function sectionBodyOnly(section, saved, report) {
       rows.forEach((it) => { const k = it.priority || "غير محدد"; prCounts[k] = (prCounts[k] || 0) + 1; });
       const prShades = { "عاجلة": DANGER, "عالية": "#c9863a", "متوسطة": GOLD, "منخفضة": GREEN };
       const prData = Object.keys(prCounts).map((k) => ({ label: k, value: prCounts[k], color: prShades[k] || SUBTLE }));
-      body = rows.length > 1 ? v6ColsHtml(prData) : "";
-      body += rptSchemaItemsHtml("recommendations", rows);
+      body = rptSchemaItemsHtml("recommendations", rows); /* b575 */
     } else { body = emptyHint("لا توجد توصيات مُدخلة."); }
 
   } else if (section.id === "nextplan") {

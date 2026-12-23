@@ -2556,3 +2556,5 @@ html body .rpt-wrap.rpt-tb-b6 table.tbs:not(#z):not(#y) tr.tb-r td.tb-i::after{d
 .a4-page .table-wrap{border:0!important;box-shadow:none!important}
 .pc-sbs-c .pc-wk{border:0;padding:0;margin:0;background:none}
 .a4-page .pc-sbs{display:grid;gap:12px}.a4-page .pc-sbs-c{border:1px solid #ecdfe3;border-radius:16px;padding:12px 14px;background:#fff}
+
+.rm-grp{font-weight:800;color:#6b2139;font-size:13px;margin:14px 2px 6px;padding-inline-start:8px;border-inline-start:3px solid #c9a24b}
