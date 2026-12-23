@@ -10957,7 +10957,7 @@ function indDrawGroups(gs, per) {
   for (let s = 0; s < gs.length; s += per) {
     const chunk = gs.slice(s, s + per), W0 = land ? 1260 : 900, H = 370, pl = 40, pr = 8, pt = 34, pb = 150, W = Math.min(W0, pl + pr + Math.max(2, chunk.length) * 230), gw = (W - pl - pr) / Math.max(2, chunk.length); /* b588: المؤشرات القليلة ما تتباعد */
     const Y = (p) => pt + (H - pt - pb) * (1 - Math.min(p, 120) / 120);
-    let v = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr;font-family:inherit;display:block;max-width:${Math.round(W / W0 * 100)}%;margin:0 auto">`;
+    let v = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="direction:ltr;font-family:inherit;display:block;max-width:${Math.round(W / W0 * 100)}%;max-height:340px;margin:0 auto">`; /* b595: الرسم ما يكبر زيادة في الصفحات العريضة */
     [0, 25, 50, 75, 100].forEach((p) => { v += `<line x1="${pl}" x2="${W - pr}" y1="${Y(p)}" y2="${Y(p)}" stroke="${p === 100 ? "#2b1a20" : "#ecdfe3"}" stroke-width="${p === 100 ? 1.5 : 1}"${p === 100 ? ' stroke-dasharray="6 4"' : ""}/><text x="${pl - 6}" y="${Y(p) + 4}" font-size="10" text-anchor="end" fill="#8a7279">${p}%</text>`; });
     chunk.forEach((x, i) => {
       const cx = pl + gw * (i + 0.5), n = x.cols.length, bw = Math.min(38, (gw - 20) / Math.max(n, 1) - 6), tot = n * bw + (n - 1) * 6;
@@ -15219,6 +15219,7 @@ function rptPaginateHost(host, s) {
       const pr = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0;
       const limitY = pr.top + LIM - pb;
       let h = findSplit(P, limitY); if (!h) break;
+      if (h.tagName === "TBODY" || h.tagName === "TFOOT" || h.tagName === "TABLE") { const tb1 = h.closest("table"); if (tb1) h = tb1; } /* b595: جسم الجدول ما ينفصل عن رأسه */
       if (h.tagName === "TR") { for (let g = 0; g < 8; g++) { let pr0 = h.previousElementSibling, k = 1, moved0 = false; while (pr0 && k <= 8) { if (Array.from(pr0.cells || []).some((c) => (c.rowSpan || 1) > k)) { h = pr0; moved0 = true; break; } pr0 = pr0.previousElementSibling; k++; } if (!moved0) break; } } /* b593: صفوف الخلية الممدودة تنتقل مع بعض */
       if (h.tagName === "THEAD" || (h.closest && h.closest("thead"))) { const tb0 = h.closest("table"); if (tb0) h = tb0; } else if (/^(TD|TH)$/.test(h.tagName)) { const tr0 = h.closest("tr"); if (tr0) h = tr0; }
       for (let k = 0; k < 4; k++) { const pv = h.previousElementSibling; if (pv && !fixed(pv) && (pv.matches(HEAD) || (pv.getBoundingClientRect().height < 40 && (pv.textContent || "").trim().length < 45)) && pv.getBoundingClientRect().top - pr.top > 150) h = pv; else break; }
