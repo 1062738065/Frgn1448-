@@ -10588,12 +10588,12 @@ function smRing(v, color, label, sub, segs) {
   const R = 30, C = 2 * Math.PI * R; let arcs = "";
   if (segs) { let off = 0; const tot = segs.reduce((a, s) => a + s[0], 0) || 1; segs.forEach(([n, c]) => { if (!n) return; const L = n / tot * C; arcs += `<circle cx="40" cy="40" r="${R}" fill="none" style="stroke:${c}" stroke-width="10" stroke-dasharray="${L} ${C - L}" stroke-dashoffset="${-off}" transform="rotate(-90 40 40)"/>`; off += L; }); }
   else if (v != null) { const L = Math.max(0, Math.min(100, v)) / 100 * C; arcs = `<circle cx="40" cy="40" r="${R}" fill="none" style="stroke:${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${L} ${C}" transform="rotate(-90 40 40)"/>`; }
-  return `<div class="smv-ring"><svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="${R}" fill="none" stroke="#efe7ea" stroke-width="10"/>${arcs}<text x="40" y="45" text-anchor="middle" font-size="15" font-weight="700" style="fill:${color}">${v == null ? "—" : arabicDigits(v) + "٪"}</text></svg><b>${label}</b>${sub ? `<div class="smv-rs">${sub}</div>` : ""}</div>`;
+  return `<div class="smv-ring"><svg viewBox="0 0 80 80" width="70" height="70"><circle cx="40" cy="40" r="${R}" fill="none" stroke="#efe7ea" stroke-width="10"/>${arcs}<text x="40" y="45" text-anchor="middle" font-size="15" font-weight="700" style="fill:${color}">${v == null ? "—" : arabicDigits(v) + "٪"}</text></svg><b>${label}</b>${sub ? `<div class="smv-rs">${sub}</div>` : ""}</div>`;
 }
 function smBarsSvg(vals, labels, color) {
   const n = vals.length; if (!n) return "";
   const W = 320, H = 112, pb = 20, pt = 18, mx = Math.max(1, ...vals.map((v) => v || 0)), gw = W / n, bw = Math.min(46, gw * 0.5);
-  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;font-family:inherit">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;font-family:inherit;max-height:118px">`;
   vals.forEach((v, i) => { const h = (H - pb - pt) * ((v || 0) / mx), x = gw * (n - 1 - i) + (gw - bw) / 2, y = H - pb - h, last = i === 0; s += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(2, h)}" rx="5" style="fill:${color};opacity:${last ? 1 : i === 1 ? 0.55 : 0.3}"/><text x="${x + bw / 2}" y="${y - 5}" font-size="11" font-weight="700" text-anchor="middle" fill="#2b1a20">${smNum(v)}</text><text x="${x + bw / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#8a7279">${esc(labels[i] || "")}</text>`; });
   return s + "</svg>";
 }
@@ -11942,7 +11942,7 @@ function rmGenHtml(st, which) {
   const d = st.draft, isUnit = st.sel === "unit", g = (h) => `<div class="rm-grid">${h}</div>`;
   const show = rmFieldHtml("الأقسام الفارغة", rmSelect("showEmpty", d.showEmpty ? "1" : "0", [["0", "لا تظهر في التقرير"], ["1", "تظهر ومكتوب تحتها «لا توجد بيانات»"]])) +
     (isUnit ? "" : rmFieldHtml("أقصى عدد عناصر في كل جدول", rmNum("limit", d.limit, 1, 100), "المؤشرات وأولويات الفترة القادمة: ضعف هذا العدد.")) +
-    rmFieldHtml("المقارنة بالفترة السابقة", rmSelect("showPrevCmp", d.showPrevCmp === false ? "0" : "1", [["1", "تظهر تحت الملخص"], ["0", "لا تظهر"]]), "أرقام هذه الفترة مقابل السابقة بأسهم الزيادة والنقص") +
+    rmFieldHtml("المقارنة بالفترة السابقة", rmSelect("showPrevCmp", d.showPrevCmp === false ? "0" : "1", [["1", "تظهر في قسم «المقارنة بالفترة السابقة»"], ["0", "لا تظهر"]]), "أرقام هذه الفترة مقابل السابقة بأسهم الزيادة والنقص") +
     (isUnit ? "" : rmFieldHtml("حالة تسليم الوحدات", rmSelect("showUnitsGrid", d.showUnitsGrid === false ? "0" : "1", [["1", "تظهر في الصفحة الأولى"], ["0", "لا تظهر"]]))) +
     rmFieldHtml("أسماء وحدات العدّ (معلمات، حلقات…)", rmSelect("namesMax", String(Number(d.namesMax) || 50), [["20", "تظهر إذا أقل من ٢٠"], ["50", "تظهر إذا أقل من ٥٠"], ["100", "تظهر إذا أقل من ١٠٠"], ["100000", "تظهر دائمًا"]]), "إذا أكثر يظهر العدد فقط");
   const charts = rmFieldHtml("عدد الأسماء في الرسم الواحد", rmSelect("namesPerChart", String(d.namesPerChart == null ? "10" : d.namesPerChart), [["10", "١٠ (يُقسَّم الرسم)"], ["20", "٢٠"], ["30", "٣٠"], ["0", "الكل في رسم واحد"]]), "حين تكثر الأسماء يُقسَّم الرسم.") +
@@ -23562,6 +23562,7 @@ function rptHasValue(v) {
 }
 function sectionHasData(report, sid) {
   if (sid === "programs" && svMergeOn() && report && report.sections && SV_MERGED_IDS.some((m) => report.sections[m] && rptHasValue(report.sections[m].data))) return true;
+  if (sid === "comparisons") { /* b582: المقارنات محفوظة داخل «تحليل النتائج» — كان القسم ينحسب فاضي فما يطلع في التقرير */ try { if ((((((report || {}).sections || {}).analysis || {}).data || {}).comparisons || []).some(rptHasValue)) return true; } catch (e) {} }
   const d = report && report.sections && report.sections[sid] && report.sections[sid].data;
   if (!d) return false;
   if (sid === "kpi") return (d.indicators || []).some((r) => r && r.name && rptHasValue(r.actual)) || rptHasValue(d.notes);

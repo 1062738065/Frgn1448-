@@ -2592,3 +2592,12 @@ html body .rpt-wrap.rpt-tb-b6 table.tbs:not(#z):not(#y) tr.tb-r td.tb-i::after{d
 .shp-d>summary b{flex:1}
 .shp-b{font-size:11px;border-radius:99px;padding:1px 9px;background:#f3eef0;color:#7d6a71}.shp-b.on{background:var(--rpt-t1,#f3e3e9);color:var(--rose,#6b2337);font-weight:700}
 .shp-d[open]>summary{margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #f1e6ea}
+
+/* b581: محتوى الملخص والمقارنة أغمق، والملخص أضغط عشان المربعين يطلعون بنفس الصفحة */
+.smv,.smh,.smc{color:#2b1a20}
+.smv{gap:9px}
+.smv-hd span,.smv-tile span,.smv-note,.smv-more,.smh-card span,.smh-card em,.smh-lg,.smc-bc span{color:#5a474f!important}
+.smv-ring b,.smv-ch>b,.smv-box b,.smv-box li,.smh-lst>b,.smh-row span,.smc-card>b{color:#2b1a20}
+.smv-box{color:#2b1a20;padding:6px 12px;line-height:1.7}
+.smv-ring{padding:6px}.smv-ch{padding:6px 10px}.smv-tile{padding:8px 6px}
+.smv-hd b{color:var(--rpt-burgundy,#6b2337)}
