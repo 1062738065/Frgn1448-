@@ -19298,7 +19298,8 @@ function rptGoalsAnalysisHtml(report, flat) {
   const title = multi ? "تحليل الأهداف والمستهدفات — مقارنة: " + pu.map((p) => esc(p.label)).join(" ← ") : "تحليل الأهداف والمستهدفات — " + esc(pu[0].label);
   const kt = (n, l, c) => `<div class="${c}"><span>${l}</span><b>${n}</b></div>`;
   const evid = "";
-  return `<div class="rg-scope">${ctl}<div class="rg-rh">${title}</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh">تفاصيل الأهداف التشغيلية</div>${tbl}${evid}</div>`;
+  void ctl; /* b585: أداة «اختاري ما تريدينه في التقرير من المقارنة» انشالت من التقرير — كانت تفصل عنوان القسم عن محتواه في صفحة لحالها */
+  return `<div class="rg-scope"><div class="rg-rh">${title}</div><div class="rg-rk">${kt(rows.length, "إجمالي الأهداف", "")}${kt(cnt.ok, "متحقق", "ok")}${kt(cnt.wr, "متحقق جزئيًا", "wr")}${kt(cnt.bad + cnt.na, "غير متحقق", "bad")}${kt(avg == null ? "—" : avg + "٪", "نسبة التحقق", "")}</div>${legend}${svg}<div class="rg-rh">تفاصيل الأهداف التشغيلية</div>${tbl}${evid}</div>`;
 }
 
 function goalsSectionHtml(d) {
