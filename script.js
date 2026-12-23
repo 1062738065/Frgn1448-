@@ -2335,7 +2335,9 @@ function render() {
   try { if (S.ui && S.ui.ol && S.ui.ol.form && document.getElementById("ol-f-name")) olReadForm(); } catch (e) {}
   const PV_SEL = [".rm-preview-scroll", ".rep-live", ".dash-dock-body", ".rep-live-body"], pvKeep = PV_SEL.map((q) => { const e = document.querySelector(q); return e ? [q, e.scrollTop] : null; }).filter((x) => x && x[1] > 0);
   const pv = document.querySelector(".rm-preview-scroll"), pt = pv ? pv.scrollTop : null;
+  const winY = window.scrollY || 0;
   render0();
+  if (winY > 0) { const t1 = window.__pvUserScrollAt || 0; const backW = () => { if ((window.__pvUserScrollAt || 0) !== t1) return; if (Math.abs((window.scrollY || 0) - winY) > 4 && document.documentElement.scrollHeight > winY + 50) window.scrollTo(0, winY); }; backW(); try { requestAnimationFrame(backW); } catch (e) {} setTimeout(backW, 150); setTimeout(backW, 500); setTimeout(backW, 1200); setTimeout(backW, 2500); } /* b589: الصفحة ما ترجع لفوق بعد التحديث */
   /* b584: المعاينات ترجع لمكان التمرير بعد إعادة الرسم — ومرة ثانية بعد ما تكتمل الصفحات (كانت ترجع لفوق) */
   if (pvKeep.length) { const t0 = window.__pvUserScrollAt || 0; const back = () => { if ((window.__pvUserScrollAt || 0) !== t0) return; pvKeep.forEach(([q, top]) => { const e = document.querySelector(q); if (e && Math.abs(e.scrollTop - top) > 2) e.scrollTop = top; }); }; back(); try { requestAnimationFrame(back); } catch (e) {} setTimeout(back, 120); setTimeout(back, 400); setTimeout(back, 900); }
   try { indPopPlace(); } catch (e) {}
@@ -4951,7 +4953,8 @@ function rptUL(uid, s) {
   PLH_IMG_KEYS.forEach((k) => { if (!rptOkImg(o[k]) && rptOkImg(c[k])) o[k] = c[k]; });
   return o;
 }
-function rptFreezeOn() { try { return !!((dashConfig() || {})._rptFreeze || {}).on; } catch (e) { return false; } }
+function rptFreezeOn() { return false; /* b589: كل التقارير تاخذ التصميم الحالي (التثبيت القديم محفوظ ومتوقف) */ }
+function rptFreezeOn0() { try { return !!((dashConfig() || {})._rptFreeze || {}).on; } catch (e) { return false; } }
 function rptDesignSnapNow() { return { rpx: JSON.parse(JSON.stringify(rpxCfg() || {})), unit: JSON.parse(JSON.stringify(rptSettings("unit") || {})), at: Date.now() }; }
 var RPT_SNAP = null;
 function rptFreezeHtml() {
@@ -9970,6 +9973,9 @@ function rptSettings(id) {
   const r = rptSettings0(id); if (!r) return r;
   if (id !== "unit") { const u = rptSettings0("unit"); RPT_DESIGN_KEYS.forEach((k) => { if (u && u[k] !== undefined) r[k] = u[k]; }); } // تصميم التقرير النهائي وغيره = نفس تصميم تقرير الوحدة
   const sh = rptStore().shared; if (sh) RPT_SHARED_KEYS.forEach((k) => { if (sh[k] !== undefined) r[k] = sh[k]; }); /* b509: المشترك آخر شي — نفس الشكل بالضبط لكل التقارير */
+  if (id !== "unit") { /* b589: كل الشكل من مكان واحد — التقرير الإداري والمجمّعة ياخذون نفس قيم تقرير الوحدة بالضبط حتى لو قيمة قديمة باقية عندهم */
+    const U = rptSettings0("unit") || {}; if (sh) RPT_SHARED_KEYS.forEach((k) => { if (sh[k] !== undefined) U[k] = sh[k]; });
+    [...new Set(RPT_SHARED_KEYS.concat(RPT_DESIGN_KEYS))].forEach((k) => { if (k === "showPrevCmp" || k === "showUnitsGrid") return; if (U[k] !== undefined) r[k] = U[k]; else delete r[k]; }); }
   return r;
 }
 function rptSettings0(id) {
@@ -10654,7 +10660,7 @@ function smSpark(vals, col) {
   const pts = vals.slice().reverse().map((v, i) => [i, v]).filter((p) => p[1] != null); if (pts.length < 2) return "";
   const mx = Math.max(...pts.map((p) => p[1])), mn = Math.min(...pts.map((p) => p[1])), W = 70, H = 24, n = vals.length - 1 || 1;
   const xy = pts.map(([i, v]) => [4 + (W - 8) * i / n, mx === mn ? H / 2 : H - 4 - (H - 8) * (v - mn) / (mx - mn)]);
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="direction:ltr;vertical-align:middle"><polyline fill="none" style="stroke:${col}" stroke-width="2" points="${xy.map((p) => p.join(",")).join(" ")}"/>${xy.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i === xy.length - 1 ? 3 : 2}" style="fill:${col}"/>`).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="direction:ltr;vertical-align:middle;width:${W}px!important;height:${H}px!important;max-width:none"><polyline fill="none" style="stroke:${col}" stroke-width="2" points="${xy.map((p) => p.join(",")).join(" ")}"/>${xy.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i === xy.length - 1 ? 3 : 2}" style="fill:${col}"/>`).join("")}</svg>`;
 }
 /* b577: المقارنة بالفترة السابقة — شكل «الأداء العام» (دائرة بالوسط + أربع بطاقات + الوحدات الأكثر تحسّنًا والتي تراجعت) */
 function smPerfOf(x) { const ip = x.indN ? Math.round(x.indOk / x.indN * 100) : null, v = [x.goals, ip, x.wpct].filter((q) => q != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; }
@@ -10742,7 +10748,7 @@ function smCmpHtml(pairs, mode) {
   if (mode === "pc-cards") {
     return `<div class="rpt-avoid-break smc">${head}<div class="smc-cards">${d.rows.map((r) => { const vd = smVerdict(r), col = VC[vd.k], mx = Math.max(1, ...r.v.map((q) => q || 0)); return `<div class="smc-card smc-${vd.k}"><b>${E(r.n)}</b><div class="smc-bars">${r.v.slice().reverse().map((q, i, arr) => { const last = i === arr.length - 1; return `<div class="smc-bc"><em>${smFmt(q, r.pct)}</em><i style="height:${q == null ? 0 : Math.max(3, Math.round(q / mx * 54))}px;background:${last ? SM_C.m : SM_C.gold};opacity:${last ? 1 : 0.55}"></i><span>${E(d.labels[arr.length - 1 - i])}</span></div>`; }).join("")}</div><div class="smc-vd" style="color:${col}">${vd.t}</div></div>`; }).join("")}</div></div>`;
   }
-  return `<div class="rpt-avoid-break smc">${head}<div class="rg-scope"><table class="pc-rt smc-t"><thead><tr><th>البند</th>${d.labels.slice().reverse().map((l) => `<th>${E(l)}</th>`).join("")}<th>الاتجاه</th><th>الحكم</th></tr></thead><tbody>${d.rows.map((r) => { const vd = smVerdict(r), col = VC[vd.k]; return `<tr><td style="font-weight:700;text-align:start">${E(r.n)}</td>${r.v.slice().reverse().map((q, i, arr) => `<td${i === arr.length - 1 ? ' style="font-weight:800"' : ""}>${smFmt(q, r.pct)}</td>`).join("")}<td>${smSpark(r.v, SM_C.m)}</td><td><span class="smc-chip smc-${vd.k}">${vd.t}</span></td></tr>`; }).join("")}</tbody></table></div></div>`;
+  return `<div class="rpt-avoid-break smc">${head}<div class="smc-tw"><table class="smc-t"><thead><tr><th>البند</th>${d.labels.slice().reverse().map((l, i, arr) => `<th><b>${i === arr.length - 1 ? "الحالية" : i === arr.length - 2 ? "السابقة" : "قبلها"}</b><small>${E(l)}</small></th>`).join("")}<th>الاتجاه</th><th>الحكم</th></tr></thead><tbody>${d.rows.map((r) => { const vd = smVerdict(r), col = VC[vd.k]; return `<tr><td style="font-weight:700;text-align:start">${E(r.n)}</td>${r.v.slice().reverse().map((q, i, arr) => `<td${i === arr.length - 1 ? ' style="font-weight:800"' : ""}>${smFmt(q, r.pct)}</td>`).join("")}<td>${smSpark(r.v, SM_C.m)}</td><td><span class="smc-chip smc-${vd.k}">${vd.t}</span></td></tr>`; }).join("")}</tbody></table></div></div>`;
 }
 (function () { if (typeof document === "undefined" || document.getElementById("smv-css")) return; const st = document.createElement("style"); st.id = "smv-css"; st.textContent = `
 .smv{display:flex;flex-direction:column;gap:12px;margin:6px 0}
