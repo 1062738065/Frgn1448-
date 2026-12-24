@@ -1523,7 +1523,11 @@ function isUnitInUserScope(unitId) {
 function dbWriteCheck(table) { return (res) => { if (res && !res.ok) reportSupabaseWriteError(table, res.error); }; }
 function pushReportToDb(unitId, entry) {
   if (!dbConnected()) return;
-  queueSupabaseTask("reports", () => supabaseRequest("reports?on_conflict=id", { method: "POST", prefer: "return=minimal,resolution=merge-duplicates", body: JSON.stringify(reportToRow(unitId, entry)) })
+  /* b618: كل حفظ يحدّث وقت التعديل، عشان التحديث الحي في الأجهزة الثانية يعرف إن التقرير تغيّر ويجيبه هو بس */
+  try { entry.updatedAt = Math.max(Date.now(), Number(entry.updatedAt) || 0); } catch (e) {}
+  const __row = reportToRow(unitId, entry);
+  try { if (__repSeen) { __repSeen.set(__row.id, repSigOf(__row)); __repSeenMax = Math.max(__repSeenMax, Number(__row.updated_at) || 0); } } catch (e) {}
+  queueSupabaseTask("reports", () => supabaseRequest("reports?on_conflict=id", { method: "POST", prefer: "return=minimal,resolution=merge-duplicates", body: JSON.stringify(__row) })
     .then(dbWriteCheck("reports")));
 }
 // وضع "الاطلاع فقط" لمديرة النظام (الحساب الأصلي): تشوف كل التقارير والأرشيف
@@ -3649,6 +3653,7 @@ function doLogin(user) {
 
 function doLogout() {
   sessionClear();
+  try { repResetSeen(); } catch (e) {}
   S.levelScope = null;
   S.entryLink = parseEntryParam(); S.ui.portalType = ""; S.ui.portalSkip = false; S.ui.portalFromType = "";
   S.currentUser = null; S.currentPersonId = null; S.currentPersonName = ""; S.currentEntryRoleName = ""; S.currentUnitId = null; S.currentDepartmentId = null; S.currentOfficeId = null; S.isAdmin = false; S.isDepartmentUser = false; S.isExecutive = false; S.isOfficeUser = false; S.cameFromAllReports = false; S.adminPreviewOrigin = null; S.pendingUnitLoginId = null; S.pendingEntityLogin = null; S.currentUnitEntryMode = null; S.allowedPages = null; S.allowedActions = null; S.allowedButtons = null; S.personNotifyTabs = null; S.view = "login"; S.ui = {};
@@ -27650,13 +27655,76 @@ function afterRender() {
    ويطبّق الصلاحيات الجديدة بدون خروج. ما يرسم الصفحة من جديد وأحد يكتب في خانة — ينتظر لين يطلع منها. */
 const LIVE_SYNC_MS = 20000;
 let liveSyncBusy = false;
+/* b618: الجداول الثابتة (الحسابات، الهيكل، الأدوار، المسارات، الإعدادات، اللوحات) كل ٥ دقائق بدل كل ٢٠ ثانية */
+const LIVE_CFG_MS = 5 * 60000;
+let __liveCfgAt = Date.now(), __liveKick = false, __liveActAt = Date.now(), __liveRunAt = 0;
+function liveKick() { __liveKick = true; liveSync(); }
 function liveSig() {
   const reps = Object.keys(S.reports || {}).map((k) => (S.reports[k] || []).map((r) => r.id + r.status + (r.updatedAt || 0) + (r.customStageId || "")).join()).join("|");
   return JSON.stringify([S.units, S.departments, S.offices, S.roles, S.persons, S.orgLevels, S.approvalPaths, (S.siteSettings || {}).theme, S.indicatorDefinitions, S.goalsDefinitions, S.dashboardConfig]) + reps;
 }
+/* b618: التحديث الحي صار خفيف — بدل ما يسحب كل التقارير بكامل محتواها كل ٢٠ ثانية:
+   ‏(١) يسأل عن التقارير اللي تغيّرت آخر ١٠ دقائق (أرقام صغيرة: رقم التقرير ووقت تعديله وحالته)
+   ‏(٢) يجيب محتوى المتغيّر بس
+   ‏(٣) كل ٥ دقائق يجيب قائمة الأرقام كلها عشان يعرف المحذوف، وكل ٣٠ دقيقة سحب كامل احتياطًا */
+const REP_LIST_MS = 5 * 60000, REP_FULL_MS = 30 * 60000;
+let __repSeen = null, __repSeenMax = 0, __repLastList = 0, __repLastFull = 0, __repScopeKey = "";
+function repSigOf(r) { return (Number(r.updated_at) || 0) + "|" + (r.status || "") + "|" + (r.custom_stage_id || ""); }
+function repResetSeen() { __repSeen = null; __repSeenMax = 0; __repLastList = 0; __repLastFull = 0; __repScopeKey = ""; }
+function repUnitFilter() {
+  if (S.isAdmin) return "";
+  const keys = Object.keys(S.reports || {}).filter(Boolean).sort();
+  if (!keys.length) return null;
+  return "&unit_id=in.(" + keys.map((k) => '"' + encodeURIComponent(String(k).replace(/"/g, "")) + '"').join(",") + ")";
+}
+function repInList(ids) { return "&id=in.(" + ids.map((k) => '"' + encodeURIComponent(String(k).replace(/"/g, "")) + '"').join(",") + ")"; }
 async function liveSyncReports() {
   await pendingSupabaseWrite("reports");
-  const res = await supabaseRequest("reports?select=*");
+  const uf = repUnitFilter();
+  if (uf === null) return;
+  const now = Date.now();
+  if (!__repSeen || __repScopeKey !== uf || now - __repLastFull > REP_FULL_MS) return liveSyncReportsFull(uf);
+  const isList = now - __repLastList > REP_LIST_MS;
+  const res = await supabaseRequest("reports?select=id,unit_id,updated_at,status,custom_stage_id" + uf + (isList ? "" : "&updated_at=gt." + Math.max(0, __repSeenMax - 600000)));
+  if (!res.ok || !Array.isArray(res.data)) return;
+  const changed = res.data.filter((r) => __repSeen.get(r.id) !== repSigOf(r)).map((r) => r.id);
+  let deleted = [];
+  if (isList) { const live = new Set(res.data.map((r) => r.id)); deleted = [...__repSeen.keys()].filter((id) => !live.has(id)); }
+  const rows = [];
+  for (let k = 0; k < changed.length; k += 40) {
+    const r2 = await supabaseRequest("reports?select=*" + repInList(changed.slice(k, k + 40)));
+    if (!r2.ok || !Array.isArray(r2.data)) return; // نحاول المرة الجاية
+    rows.push(...r2.data);
+  }
+  if (isList) __repLastList = now;
+  repApplyRows(rows, deleted);
+  rows.forEach((r) => { __repSeen.set(r.id, repSigOf(r)); __repSeenMax = Math.max(__repSeenMax, Number(r.updated_at) || 0); });
+  deleted.forEach((id) => __repSeen.delete(id));
+}
+function repApplyRows(rows, deleted) {
+  if (!rows.length && !deleted.length) return;
+  const editing = S.view === "unit-report" ? S.currentReportId : null;
+  S.reports = S.reports || {};
+  const touched = new Set();
+  rows.forEach((row) => {
+    const r = rowToReport(row), uid0 = row.unit_id;
+    // لو التقرير انتقل لوحدة ثانية نشيله من القديمة
+    Object.keys(S.reports).forEach((k) => { if (k !== uid0 && (S.reports[k] || []).some((x) => x.id === r.id) && r.id !== editing) { S.reports[k] = S.reports[k].filter((x) => x.id !== r.id); touched.add(k); } });
+    if (!S.reports[uid0] && !S.isAdmin) return;
+    const list = (S.reports[uid0] || []).slice();
+    const at = list.findIndex((x) => x.id === r.id);
+    if (at < 0) list.push(r);
+    else { const l = list[at]; if (!(l.id === editing || (l.updatedAt || 0) > (r.updatedAt || 0))) list[at] = r; }
+    S.reports[uid0] = list; touched.add(uid0);
+  });
+  if (deleted.length) {
+    const del = new Set(deleted.filter((id) => id !== editing));
+    Object.keys(S.reports).forEach((k) => { const L = S.reports[k] || []; if (L.some((x) => del.has(x.id))) { S.reports[k] = L.filter((x) => !del.has(x.id)); touched.add(k); } });
+  }
+  touched.forEach((k) => { try { dataStore.cacheReportsLocally(k, S.reports[k] || []); } catch (e) {} });
+}
+async function liveSyncReportsFull(uf) {
+  const res = await supabaseRequest("reports?select=*" + uf);
   if (!res.ok || !Array.isArray(res.data)) return;
   const by = {};
   res.data.forEach((row) => { (by[row.unit_id] = by[row.unit_id] || []).push(rowToReport(row)); });
@@ -27670,6 +27738,10 @@ async function liveSyncReports() {
     S.reports = S.reports || {}; S.reports[uid0] = merged;
     dataStore.cacheReportsLocally(uid0, merged);
   });
+  const now = Date.now();
+  __repSeen = new Map(res.data.map((r) => [r.id, repSigOf(r)]));
+  __repSeenMax = res.data.reduce((m, r) => Math.max(m, Number(r.updated_at) || 0), 0);
+  __repLastFull = __repLastList = now; __repScopeKey = uf;
 }
 function applySessionPermsLive() {
   if (!S.currentUser) return;
@@ -27716,12 +27788,16 @@ async function liveSync() {
   if (liveSyncBusy || !dbConnected() || !S.currentUser || document.hidden) return;
   // تعديل قبل لحظات: ننتظر لين توصل كتابته للقاعدة، عشان ما نرجّع نسخة أقدم منه
   if (Date.now() - lastDbWriteAt < 5000) { setTimeout(liveSync, 5000); return; }
+  __liveRunAt = Date.now();
   liveSyncBusy = true;
   const started = Date.now();
   try {
     const before = liveSig();
-    await Promise.all([refreshUnitsAndDepartmentsFromDb(), refreshOrgLevelsFromDb(), refreshRolesPersonsFromDb(), refreshApprovalPathsFromDb(),
-      pendingSupabaseWrite("site_settings").then(refreshSiteSettingsFromDb), refreshDashboardConfigFromDb(), liveSyncReports()].map((x) => Promise.resolve(x).catch(() => {})));
+    const nowL = Date.now(), wantCfg = nowL - __liveCfgAt >= LIVE_CFG_MS || (__liveKick && nowL - __liveCfgAt >= 60000);
+    __liveKick = false;
+    if (wantCfg) __liveCfgAt = nowL;
+    await Promise.all((wantCfg ? [refreshUnitsAndDepartmentsFromDb(), refreshOrgLevelsFromDb(), refreshRolesPersonsFromDb(), refreshApprovalPathsFromDb(),
+      pendingSupabaseWrite("site_settings").then(refreshSiteSettingsFromDb), refreshDashboardConfigFromDb()] : []).concat([liveSyncReports()]).map((x) => Promise.resolve(x).catch(() => {})));
     if (lastDbWriteAt >= started) { setTimeout(liveSync, 5000); return; }
     if (liveSig() === before) return;
     applySessionPermsLive();
@@ -27732,8 +27808,8 @@ async function liveSync() {
 }
 function startLiveSync() {
   setInterval(liveSync, LIVE_SYNC_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) liveSync(); }); window.addEventListener("pageshow", () => { try { liveSync(); } catch (e) {} }); window.addEventListener("focus", () => { try { liveSync(); } catch (e) {} }); /* b599 */
-  window.addEventListener("focus", () => liveSync());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) liveKick(); }); window.addEventListener("pageshow", () => { try { liveKick(); } catch (e) {} }); window.addEventListener("focus", () => { try { liveKick(); } catch (e) {} }); /* b599 */
+  try { const act = () => { __liveActAt = Date.now(); }; ["pointerdown", "keydown", "touchstart", "wheel"].forEach((ev) => document.addEventListener(ev, act, { passive: true, capture: true })); } catch (e) {}
   try { const mark = () => { window.__pvUserScrollAt = Date.now(); }; document.addEventListener("touchmove", mark, { passive: true, capture: true }); document.addEventListener("wheel", mark, { passive: true, capture: true }); document.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") return; mark(); }, { passive: true, capture: true }); } catch (e) {}
   document.addEventListener("focusout", () => setTimeout(() => { if (S.ui && S.ui.livePending && !liveTyping() && !liveDirty()) { S.ui.livePending = false; render(); } }, 200));
 }
