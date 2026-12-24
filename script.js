@@ -2646,7 +2646,8 @@ function actionAllowed(actionId) {
   return S.allowedActions.includes(actionId === "create-new-report" ? "open-or-create-report" : actionId);
 }
 // b547: اسم الصفحة في الشريط الجانبي حسب الحساب
-function execDecTitle() { return (S.isExecutive || (typeof upIsExecDir === "function" && upIsExecDir())) ? "ما يحتاج قرار" : "متابعة قرارات الإدارة"; }
+// b613: «ما يحتاج قرار» لصفحة الإدارة عند إدارة التعليم النسائي بس؛ مساعدة المدير والسكرتارية (حساب الإدارة نفسه) يشوفونها «متابعة قرارات الإدارة»
+function execDecTitle() { let dir = false; try { dir = typeof upIsExecDir === "function" ? upIsExecDir() : !!S.isExecutive; } catch (e) { dir = !!S.isExecutive; } return dir ? "ما يحتاج قرار" : "متابعة قرارات الإدارة"; }
 function navPageSub(p) { if (!p) return ""; if (p.id === "items-inbox") return "البنود المرفوعة لي"; if (p.id === "exec-decisions") return execDecTitle() === "ما يحتاج قرار" ? "ردّي على البنود" : "للاطلاع"; return ""; }
 function navPageLabel(p) { return p && p.id === "exec-decisions" ? execDecTitle() : (p && p.label) || ""; }
 function sidebarNavIcon(key, size, color) {
@@ -7160,7 +7161,9 @@ function renderDashboard() {
     // القسم التابعة هنا (ما تظهر ببطاقات الإحصاءات/الرسوم، ولا يُطلب من
     // القسم مراجعة تقريرها الخاص) — تقريرها يظهر فقط عبر "جميع التقارير"
     // لمن هو أعلى من القسم (مكتب الإشراف/الإدارة العليا/مديرة النظام).
-    const units = S.units.filter((u) => unitDeptId(u) === dept.id && u.status === "active");
+    // b612: اللوحة تحسب كل الوحدات اللي تحت القسم في الهيكل، حتى اللي تحت قسم ثاني تحته
+    // (مثل وحدات الموارد البشرية تحت شؤون المكاتب). بدون هيكل: الوحدات المرتبطة بالقسم مثل قبل.
+    const units = (deptTreeUnits(dept.id) || S.units.filter((u) => unitDeptId(u) === dept.id)).filter((u) => u.status === "active" && u.role !== "self_report" && u.role !== "admin" && u.role !== "executive");
     return renderDashboardBody(units, {
       kind: "dept",
       deptId: dept.id,
@@ -12857,26 +12860,28 @@ function curWorkDetailsHtml(r, p) {
 function curationSectionHtml(units, isCuratedFn, toggleAction, toggleData, blockTitle) {
   const { achievements, recommendations, challenges, strengths, programsL, initiativesL, tasksL, improvementL, impactL } = collectCurationCandidatesForUnits(units);
   const dataAttrs = Object.entries(toggleData || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
-  const renderList = (items, emptyMsg) => items.length === 0 ? "" : items.map((it) => `
+  // b614: البند المختار يطلع عليه «✓ مضاف للتقرير»، ولما يطلع تقريره من عندي (أرسلته أو اعتُمد) ينتقل لـ«أُرسلت في الحزمة»
+  let curPend = null; try { curPend = new Set(apPendingForMe().map((x) => x.report.id)); } catch (e) { curPend = new Set(); }
+  const curRepOf = (key) => { const rid = String(key).split(":")[1]; if (!rid) return null; for (const uid of Object.keys(S.reports || {})) { const r = (S.reports[uid] || []).find((x) => x.id === rid); if (r) return r; } return null; };
+  const curLeft = (key) => { const r = curRepOf(key); if (!r) return false; return r.status === "approved" || r.status === "completed" || (r.status === "custom_pending" && !curPend.has(r.id)); };
+  const sentAll = [];
+  const curNoSplit = (typeof CUR_ONLY_OK !== "undefined" && CUR_ONLY_OK); // اختيار السكرتارية للتقرير النهائي: كل شي معتمد، ما يتقسم
+  const splitSent = (items, label) => items.filter((it) => { if (!curNoSplit && isCuratedFn(it.key) && curLeft(it.key)) { sentAll.push({ it, label }); return false; } return true; });
+  const renderList = (items0, emptyMsg, secLabel) => { const items = splitSent(items0, secLabel || ""); return items.length === 0 ? "" : items.map((it) => `
     <div style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;background:${isCuratedFn(it.key) ? GREEN_BG : "#fff"};border:1px solid ${isCuratedFn(it.key) ? GREEN : BORDER};margin-bottom:6px;">
       <button type="button" data-action="${esc(toggleAction)}" data-key="${esc(it.key)}" ${dataAttrs} style="flex-shrink:0;background:none;border:none;cursor:pointer;padding:2px;">
         ${isCuratedFn(it.key) ? iconCheckCircle(18, GREEN) : iconCircle(18, SUBTLE)}
       </button>
-      <div style="flex:1;font-size:12.5px;min-width:0;"><b>${esc(it.unitName)}</b> — ${esc(it.text || "—")}${it.det ? `<div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm" data-action="cur-det" data-key="${esc(it.key)}" style="font-size:11.5px;padding:2px 10px">${((S.ui.curOpen || {})[it.key]) ? "إخفاء التفاصيل ▴" : it.work ? "تفاصيل العمل كاملة ▾" : "التفاصيل ▾"}</button>${((S.ui.curOpen || {})[it.key]) ? it.det() : ""}</div>` : ""}</div>
-    </div>`).join("");
+      <div style="flex:1;font-size:12.5px;min-width:0;">${isCuratedFn(it.key) ? `<span style="display:inline-block;font-size:11px;font-weight:800;color:#1f6b42;background:#d8f0e2;border-radius:999px;padding:1px 9px;margin-inline-end:6px">✓ مضاف للتقرير</span>` : ""}<b>${esc(it.unitName)}</b> — ${esc(it.text || "—")}${it.det ? `<div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm" data-action="cur-det" data-key="${esc(it.key)}" style="font-size:11.5px;padding:2px 10px">${((S.ui.curOpen || {})[it.key]) ? "إخفاء التفاصيل ▴" : it.work ? "تفاصيل العمل كاملة ▾" : "التفاصيل ▾"}</button>${((S.ui.curOpen || {})[it.key]) ? it.det() : ""}</div>` : ""}</div>
+    </div>`).join(""); };
+  const secsHtml = [["نقاط القوة", strengths], ["التوصيات", recommendations], ["التحديات", challenges], ["الأعمال والبرامج", programsL], ["المبادرات والممارسات النوعية", initiativesL], ["أولويات الفترة القادمة", tasksL], ["فرص التحسين", improvementL], ["الأثر وقصص النجاح", impactL]].map(([l, arr]) => { const h = renderList(arr, "", l); return h ? `<div class="subhead">${l}</div>${h}` : ""; }).join("");
+  const sentHtml = sentAll.length ? `<details style="margin-top:12px;border:1px solid #cfe7d9;border-radius:10px;background:#f6fbf8;padding:6px 10px"><summary style="cursor:pointer;font-weight:800;font-size:13px;color:#1f6b42">✓ أُرسلت في الحزمة (${arabicDigits(sentAll.length)})</summary>${sentAll.map((x) => `<div style="font-size:12px;padding:5px 0;border-bottom:1px dashed #cfe7d9">${x.label ? `<span style="color:${SUBTLE}">${esc(x.label)} · </span>` : ""}<b>${esc(x.it.unitName)}</b> — ${esc(x.it.text || "—")}</div>`).join("")}</details>` : "";
   return `
     <div class="card" style="margin-top:18px;">
       <div class="prs-title" style="font-size:14px;font-weight:800;margin-bottom:6px;">${blockTitle ? esc(blockTitle) : "اعتماد أبرز النتائج والتوصيات"}</div>
       <div class="hint" style="margin-bottom:12px;">علّمي أهم ما يستحق الوصول لإدارة التعليم النسائي — العناصر المعتمدة تمشي في حزمة القسم وتطلع أولًا في التقرير الإداري النهائي. «الأعمال والبرامج» يطلع العمل كامل بتفاصيله.</div>
       ${"" /* b601: «أبرز الإنجازات» انشالت من الاعتماد — نفس «الأعمال والبرامج»، والمختار قبل يبقى محفوظ */}
-      ${strengths.length ? `<div class="subhead">نقاط القوة</div>` : ""}${renderList(strengths, "")}
-      ${recommendations.length ? `<div class="subhead">التوصيات</div>` : ""}${renderList(recommendations, "")}
-      ${challenges.length ? `<div class="subhead">التحديات</div>` : ""}${renderList(challenges, "")}
-      ${programsL.length ? `<div class="subhead">الأعمال والبرامج</div>` : ""}${renderList(programsL, "")}
-      ${initiativesL.length ? `<div class="subhead">المبادرات والممارسات النوعية</div>` : ""}${renderList(initiativesL, "")}
-      ${tasksL.length ? `<div class="subhead">أولويات الفترة القادمة</div>` : ""}${renderList(tasksL, "")}
-      ${improvementL.length ? `<div class="subhead">فرص التحسين</div>` : ""}${renderList(improvementL, "")}
-      ${impactL.length ? `<div class="subhead">الأثر وقصص النجاح</div>` : ""}${renderList(impactL, "")}
+      ${secsHtml}${sentHtml}
     </div>`;
 }
 function deptCurationSectionHtml(dept, blockTitle) {
@@ -14954,7 +14959,21 @@ function upReviewHtml(sc) {
   const mine = new Set(apPendingForMe().map((it) => it.report.id));
   const E = esc, rows = sc.units.map((u) => ({ u, reps: upUnitReports(u) }));
   const reps = rows.filter((x) => x.reps.length), miss = rows.filter((x) => !x.reps.length);
-  const picks = upPicksForScope(sc.units);
+  // b614: «اختياراتك» من وحداتك المباشرة بس، وحزم الأقسام اللي تحتك لها قسم لحالها
+  let upGrps = []; try { upGrps = upGroupUnits(sc); } catch (e) { upGrps = []; }
+  const upDirect = upGrps.length ? upGrps.filter((g) => g.direct).flatMap((g) => g.units) : sc.units;
+  const picks = upPicksForScope(upDirect);
+  const subGrps = upGrps.filter((g) => !g.direct);
+  let upIsc = null; try { upIsc = inboxScope(); } catch (e) { upIsc = null; }
+  const subH = subGrps.length ? `<div style="margin-top:16px;font-size:13px;font-weight:800">حزم الأقسام اللي تحتك</div>` + subGrps.map((g) => {
+    const gp = upPicksForScope(g.units);
+    let need = []; try { if (upIsc && ROUTE_KIND_LEVEL[upIsc.kind]) need = inboxItems(upIsc.kind, g.units); } catch (e) { need = []; }
+    const gpH = gp.length ? gp.map((gg) => `<div style="margin-top:6px"><div style="font-size:12px;font-weight:800;color:${ROSE}">${esc(gg.l)} (${arabicDigits(gg.items.length)})</div>${gg.items.map((x) => `<div style="font-size:12px;padding:3px 0;border-bottom:1px dashed ${BORDER}">• ${esc(String(x.text || "").slice(0, 140))} <span style="color:${SUBTLE}">— ${esc(x.unitName)}</span></div>`).join("")}</div>`).join("") : `<div class="hint" style="margin:4px 0 0">ما اعتمدت بنودًا بعد.</div>`;
+    const needH = need.length ? need.map((x) => `<div style="font-size:12px;padding:3px 0;border-bottom:1px dashed ${BORDER}">• <span style="color:${SUBTLE}">${esc(dashFieldSecLabel(x.sid))}:</span> ${esc(routeItemTitle(x.it))} <span style="color:${SUBTLE}">— ${esc(x.u.name)}</span></div>`).join("") + `<div style="margin-top:6px">${pillBtn("افتحي «ما يحتاج قرار»", { variant: "soft", action: "nav-to", data: { view: "items-inbox" } })}</div>` : `<div class="hint" style="margin:4px 0 0">ما فيه بنود مرتفعة لك من هالقسم.</div>`;
+    return `<div style="margin-top:8px;border:1px solid #f1e3e8;border-radius:10px;padding:8px 10px;background:#fffafb"><b style="color:${ROSE}">حزمة ${esc(g.name)}</b>
+      <div style="font-size:12.5px;font-weight:800;margin-top:8px">اللي اعتمدته مديرة القسم</div>${gpH}
+      <div style="font-size:12.5px;font-weight:800;margin-top:10px">اللي يحتاج قرارك (${arabicDigits(need.length)})</div>${needH}</div>`;
+  }).join("") : "";
   const tab = S.ui.upRvTab === "doc" ? "doc" : "list";
   const tabs = `<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">${[["list", "قائمة المراجعة"], ["doc", "معاينة كتقرير"]].map(([v, l]) => `<button type="button" class="pill-btn ${tab === v ? "pill-primary" : "pill-ghost"}" style="padding:5px 14px;font-size:12px" data-action="up-rv-tab" data-v="${v}">${l}</button>`).join("")}</div>`;
   let body = "";
@@ -14963,7 +14982,7 @@ function upReviewHtml(sc) {
     const pickH = picks.length ? picks.map((g) => `<div style="margin-top:8px"><div style="font-size:12.5px;font-weight:800;color:${ROSE}">${E(g.l)} (${arabicDigits(g.items.length)})</div>${g.items.map((x) => `<div style="font-size:12px;padding:3px 0;border-bottom:1px dashed ${BORDER}">• ${E(String(x.text || "").slice(0, 140))} <span style="color:${SUBTLE}">— ${E(x.unitName)}</span></div>`).join("")}</div>`).join("") : `<div class="hint" style="margin:6px 0 0;color:${DANGER}">ما اخترتِ بنودًا بعد من «اعتماد أبرز النتائج والتوصيات».</div>`;
     body = `<div style="font-size:13px;font-weight:800;margin-bottom:2px">التقارير في الحزمة (${arabicDigits(reps.reduce((t, x) => t + x.reps.length, 0))})</div>${upGroupsHtml(sc) || repH || `<div class="hint">ما وصل تقرير بعد.</div>`}
       ${miss.length ? `<div style="margin-top:8px;font-size:12px;color:#9a6312">لم يصل بعد: ${miss.map((x) => E(x.u.name)).join("، ")}</div>` : ""}
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px"><div style="font-size:13px;font-weight:800">اختياراتك من «اعتماد أبرز النتائج»</div>${pillBtn("تعديل الاختيار", { variant: "soft", action: "nav-to", data: { view: "department-curation" } })}</div>${pickH}`;
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px"><div style="font-size:13px;font-weight:800">اختياراتك من «اعتماد أبرز النتائج»</div>${pillBtn("تعديل الاختيار", { variant: "soft", action: "nav-to", data: { view: "department-curation" } })}</div>${pickH}${subH}`;
   } else {
     let doc = "";
     try {
@@ -15699,8 +15718,11 @@ function renderUpAllReports(scopeUnits) {
     const dept = unitDeptView(u);
     reportsVisibleForMe(u, ensureUnitReportsLoaded(u.id)).forEach((r) => rows.push({ unit: u, dept, report: r }));
   });
+  // b611: التقرير الواقف عند مرحلتي يطلع لي حتى لو وحدته مو تحتي مباشرة
+  // (مثل وحدة الأجور تحت الموارد البشرية ومسارها يمر على شؤون المكاتب)
+  const mineItems = apPendingForMe();
+  mineItems.forEach((it) => { if (!rows.some((x) => x.report.id === it.report.id)) rows.push({ unit: it.unit, dept: unitDeptView(it.unit), report: it.report }); });
   rows.sort((a, b) => (b.report.createdAt || 0) - (a.report.createdAt || 0));
-  const mineItems = apPendingForMe().filter((it) => units.some((u) => u.id === it.unit.id));
   const mineIds = new Set(mineItems.map((it) => it.report.id));
   const grp = (x) => mineIds.has(x.report.id) ? "mine" : x.report.status === "custom_pending" ? "fwd" : (x.report.status === "completed" || x.report.status === "approved") ? "done" : "ret";
   const tabs = [
