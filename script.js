@@ -22065,9 +22065,10 @@ function sbInput(el, isChange) {
 
 /* ---- الصفحتان العامتان: تعبئة الاستبانة (?s=) والنتائج (?r=&k=) — بلا دخول ولا واجهة المنصة ---- */
 function sbPubShell(inner) { return `<div class="sp-wrap"><div class="sp-card">${inner}</div><div class="sp-foot">${esc((S.siteSettings && S.siteSettings.platformName) || "منصة التقارير")}</div></div>`; }
-async function sbFetchForm(fid, withToken) {
-  const r = await supabaseRequest(`survey_forms?id=eq.${encodeURIComponent(fid)}&select=id,title,intro,questions,status${withToken ? ",results_token" : ""}&limit=1`);
-  return r.ok && r.data && r.data[0] ? sbRowToForm(r.data[0]) : null;
+// b620: صفحة الاستبانة العامة تجيب النموذج من دالة في القاعدة (بدون رمز النتائج)، لأن الجداول ما تنقرأ بدون دخول
+async function sbFetchForm(fid) {
+  const d = await supabaseRpc("survey_public_form", { p_form: fid });
+  return d && d.id ? sbRowToForm(d) : null;
 }
 function sbPubFormHtml(f, ans, err) {
   const qh = f.questions.map((q, i) => {
@@ -22088,7 +22089,7 @@ async function sbPublicBoot(fid) {
   S.siteSettings = dataStore.getSiteSettings(); applySiteColors(S.siteSettings);
   const app = document.getElementById("app"); document.body.classList.add("sp-body");
   app.innerHTML = sbPubShell(`<p class="sp-p">جارٍ التحميل…</p>`);
-  const f = await sbFetchForm(fid, false);
+  const f = await sbFetchForm(fid);
   if (!f) { app.innerHTML = sbPubShell(`<h1 class="sp-h">الاستبانة غير متاحة</h1><p class="sp-p">تأكدي من الرابط.</p>`); return; }
   document.title = f.title;
   if (f.status !== "open") { app.innerHTML = sbPubShell(`<h1 class="sp-h">${esc(f.title)}</h1><p class="sp-p">هذه الاستبانة مغلقة ولا تستقبل إجابات الآن.</p>`); return; }
@@ -22116,11 +22117,12 @@ async function sbResultsBoot(fid, k) {
   S.siteSettings = dataStore.getSiteSettings(); applySiteColors(S.siteSettings);
   const app = document.getElementById("app"); document.body.classList.add("sp-body");
   app.innerHTML = sbPubShell(`<p class="sp-p">جارٍ التحميل…</p>`);
-  const f = await sbFetchForm(fid, true);
-  if (!f || !f.results_token || f.results_token !== k) { app.innerHTML = sbPubShell(`<h1 class="sp-h">النتائج غير متاحة</h1><p class="sp-p">الرابط غير صحيح.</p>`); return; }
+  // b620: النتائج العامة من دالة تتحقق من الرمز داخل القاعدة
+  const d = await supabaseRpc("survey_public_results", { p_form: fid, p_token: k || "" });
+  if (!d || !d.ok || !d.form) { app.innerHTML = sbPubShell(`<h1 class="sp-h">النتائج غير متاحة</h1><p class="sp-p">الرابط غير صحيح.</p>`); return; }
+  const f = sbRowToForm(d.form);
   document.title = "نتائج: " + f.title;
-  const r = await supabaseRequest(`survey_responses?form_id=eq.${encodeURIComponent(f.id)}&select=answers,created_at&order=created_at.asc&limit=5000`);
-  const resp = (r.ok && r.data) || [];
+  const resp = Array.isArray(d.responses) ? d.responses : [];
   app.innerHTML = sbPubShell(`<h1 class="sp-h">نتائج: ${esc(f.title)}</h1><p class="sp-p">عدد الإجابات: <b>${svAr(resp.length)}</b> · الحالة: ${f.status === "open" ? "مفتوحة" : "مغلقة"}</p>${sbStatsHtml(f, resp)}`);
 }
 /* ---- المرحلة ٣: استيراد الحضور (ملف Excel/CSV، رابط Google Sheets أو Forms، أو لصق) مع كشف تكرار المستفيدات ----
