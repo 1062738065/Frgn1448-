@@ -18446,7 +18446,8 @@ function renderConfiguredNotifications(unit, cfg) {
   </div></div>`;
 }
 function renderUnitNotifications() {
-  const unit = S.units.find((u) => u.id === S.currentUnitId);
+  // b615: حساب القسم أو المكتب أو المستوى أو الإدارة ما يشوف تنبيهات «الوحدة» (كانت تطلع لو فتح تقرير وحدة قبل)
+  const unit = upReportsMode() ? null : S.units.find((u) => u.id === S.currentUnitId);
   if (!unit) {
     // حساب قسم/مكتب (أو أي جلسة بلا وحدة محددة): نعرض ما ينتظر مرحلتها بمسارات الاعتماد بدل رسالة خطأ.
     const apHtml = apNotifCardsHtml();
