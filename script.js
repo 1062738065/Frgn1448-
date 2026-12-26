@@ -25249,7 +25249,7 @@ function attachClickListener() {
     const ds = btn.dataset;
     if (S.ui && S.ui.notifOpen && action !== "notif-toggle") { S.ui.notifOpen = false; if (action === "notif-close") { render(); return; } }
     if (buttonBlockedEl(btn)) return;
-    if (/^(bac|rmx|cpw)-/.test(action) && b480Action(action, ds)) return;
+    if (/^(bac|rmx|cpw|fpw|rst)-/.test(action) && b480Action(action, ds)) return; /* b623: fpw و rst كانت ناقصة */
     if (adminReportsReadOnly() && ADMIN_READONLY_BLOCKED.includes(action)) { alert("حساب مديرة النظام للاطلاع فقط — لا يمكن تعديل التقارير أو اعتمادها من هنا."); return; }
     if (!S.currentUser && action.indexOf("portal-") === 0 && handlePortalAction(action, ds)) return;
     if ((action === "entry-clear" || (canManageUsers() && action.indexOf("entry-") === 0)) && handleEntryAction(action, ds)) return;
