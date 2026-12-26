@@ -7859,6 +7859,8 @@ function levelTypesList() {
 }
 // patch: كائن، أو دالة (theme) => كائن. الدالة تُطبَّق محليًا فورًا، ثم على آخر نسخة في القاعدة وقت الكتابة —
 // فتعديل جهاز ما يمسح تعديل جهاز ثاني على مفاتيح ثانية (أو على عناصر ثانية داخل نفس المفتاح).
+const RPT_BAN = { e: ["rptBanEyebrow", "إدارة تقاريرك بسهولة وتنظيم"], t: ["rptBanTitle", "التقارير"], s: ["rptBanSub", "معًا نحو أثر أعظم.."] }; /* b626: بانر صفحة التقارير من الإعدادات */
+function rptBan(k, st) { st = st || currentSiteSettings(); const th = (st && st.theme) || {}; const v = th[RPT_BAN[k][0]]; return v == null ? RPT_BAN[k][1] : (k === "t" && !String(v).trim() ? RPT_BAN.t[1] : v); }
 function rptEyebrow(st) { const v = st && st.theme && st.theme.bannerEyebrow; return v == null ? "مرحبًا بك في" : v; }
 function saveSiteTheme(patch) {
   S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
@@ -12582,6 +12584,12 @@ function renderSiteSettingsInner() {
         ${fieldLabel("وصف البانر")}
         ${textInput("site-banner-sub", current.bannerSub, DEFAULT_BRANDING.bannerSub)}
       </div>
+      <div style="margin:4px 0 14px;padding:12px;border:1px solid ${BORDER};border-radius:12px;">
+        <div style="font-weight:800;margin-bottom:10px;">بانر صفحة «التقارير»</div>
+        <div style="margin-bottom:12px;">${fieldLabel("الجملة الصغيرة فوق العنوان (فارغة = تختفي)")}${textInput("site-rptban-e", rptBan("e", current), RPT_BAN.e[1])}</div>
+        <div style="margin-bottom:12px;">${fieldLabel("العنوان")}${textInput("site-rptban-t", rptBan("t", current), RPT_BAN.t[1])}</div>
+        <div>${fieldLabel("الوصف (فارغ = يختفي)")}${textInput("site-rptban-s", rptBan("s", current), RPT_BAN.s[1])}</div>
+      </div>
       ${(() => {
         const pill = (key, val, label, cur) => { const on = cur === val; return `<button type="button" data-action="site-banner-set" data-key="${key}" data-val="${val}" style="font-family:inherit;min-height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:${on ? "#fff" : INK};">${label}</button>`; };
         const al0 = ["right", "left"].includes(theme.bannerAlign) ? theme.bannerAlign : "center", alT = theme.bannerTitleAlign || al0, alS = theme.bannerSubAlign || al0, ps = theme.bannerPos || "center";
@@ -16054,9 +16062,9 @@ function renderUnitReportsHub() {
     <div class="hero-banner">
       <img class="hero-banner-bg" src="${esc(siteBannerSrc(currentSiteSettings()))}" alt="" />
       <div class="hero-banner-text">
-        <div class="hero-banner-eyebrow">إدارة تقاريرك بسهولة وتنظيم</div>
-        <div class="prs-title hero-banner-title">التقارير</div>
-        <div class="hero-banner-sub">معًا نحو أثر أعظم..</div>
+        ${rptBan("e") ? `<div class="hero-banner-eyebrow">${esc(rptBan("e"))}</div>` : ""}
+        <div class="prs-title hero-banner-title">${esc(rptBan("t"))}</div>
+        ${rptBan("s") ? `<div class="hero-banner-sub">${esc(rptBan("s"))}</div>` : ""}
       </div>
     </div>
 
@@ -24779,6 +24787,12 @@ function attachFormListeners() {
       if (sizeLabel) sizeLabel.textContent = `${S.siteSettings.logoSize}px`;
       return;
     }
+    if (/^site-rptban-[ets]$/.test(el.id)) {
+      S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
+      S.siteSettings = { ...S.siteSettings, theme: { ...(S.siteSettings.theme || {}), [RPT_BAN[el.id.slice(-1)][0]]: el.value } };
+      S.ui.siteSettingsSaved = false;
+      return;
+    }
     if (el.id === "site-banner-eyebrow") {
       S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
       S.siteSettings = { ...S.siteSettings, theme: { ...(S.siteSettings.theme || {}), bannerEyebrow: el.value } };
@@ -24880,7 +24894,7 @@ function attachFormListeners() {
       evdResizeImage(f, 800, 0.72).then((url) => { item.imageData = url; autoSaveSchedule(); render(); }).catch((err) => alert((err && err.message) || "تعذّر تحميل الصورة"));
       return;
     }
-    if (["site-platform-name", "site-banner-title", "site-banner-sub", "site-banner-eyebrow", "site-sidebar-tagline"].includes(el.id)) {
+    if (["site-platform-name", "site-banner-title", "site-banner-sub", "site-banner-eyebrow", "site-sidebar-tagline", "site-rptban-e", "site-rptban-t", "site-rptban-s"].includes(el.id)) {
       S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
       dataStore.saveSiteSettings(S.siteSettings); S.ui.siteSettingsSaved = true; try { applySiteColors(S.siteSettings); } catch (e2) { /* تجاهل */ }
       return;
