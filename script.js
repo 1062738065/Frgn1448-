@@ -2384,7 +2384,7 @@ function render0() {
       <div style="font-size:15px;font-weight:800;color:${INK};margin-bottom:8px;">لم تُحدَّد صلاحيات لهذا الحساب بعد</div>
       <div style="font-size:12.5px;">تواصلي مع مديرة النظام لتفعيل الصفحات المناسبة لك.</div></div></div></div>`);
   } else if (S.view === "dashboard") {
-    html = shellWrap(renderDashboard());
+    html = shellWrap(rstCardHtml() + renderDashboard());
   } else if (S.view === "site-settings") {
     html = shellWrap(renderSiteSettings());
   } else if (S.view === "org-levels" || S.view === "units-manage" || S.view === "org-chart") {
@@ -3165,6 +3165,7 @@ function renderLogin() {
           <button type="submit" class="submit-btn" ${busy ? "disabled" : ""}>${iconLogin(17, "#fff")} ${busy ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}</button>
         </form>
         ${cpwHtml()}
+        ${fpwHtml()}
         ${en ? `<button type="button" data-action="entry-clear" style="display:block;margin:14px auto 0;background:none;border:none;color:${SUBTLE};font-size:11.5px;cursor:pointer;text-decoration:underline;font-family:inherit;">${portalEnabled() ? "رجوع" : "الدخول بحساب آخر"}</button>` : ""}
         ${!en && S.ui.portalSkip && portalEnabled() ? `<button type="button" data-action="portal-return" style="display:block;margin:14px auto 0;background:none;border:none;color:${SUBTLE};font-size:11.5px;cursor:pointer;text-decoration:underline;font-family:inherit;">رجوع لبوابة الدخول</button>` : ""}
       </div>
@@ -3684,7 +3685,7 @@ function doLogout() {
   S.sessionToken = "";
   sessionClear();
   try { repFetchedThisSession.clear(); } catch (e) {}
-  S.__driveKey = "";
+  S.__driveKey = ""; S.__rstItems = []; S.__rstLoaded = false;
   try { repResetSeen(); } catch (e) {}
   if (dbConnected()) clearLocalDataCaches();
   S.levelScope = null;
@@ -17058,10 +17059,90 @@ async function cpwSave() {
   render();
 }
 
+/* ---------- b621: «نسيت الرقم السري؟» — طلب من صفحة الدخول يوصل لمديرة النظام ---------- */
+function fpwHtml() {
+  const c = S.ui.fpw; if (S.ui.cpw && S.ui.cpw.open) return "";
+  if (!c || !c.open) return `<button type="button" data-action="fpw-open" style="display:block;margin:6px auto 0;background:none;border:none;color:${SUBTLE};font-size:12px;cursor:pointer;text-decoration:underline;font-family:inherit;">نسيت الرقم السري؟</button>`;
+  const E = (t) => esc(String(t == null ? "" : t));
+  if (c.sent) return `<div style="margin-top:14px;border-top:1px solid ${BORDER};padding-top:12px;text-align:center">
+    <div style="color:${GREEN};font-weight:800;font-size:13.5px;margin-bottom:6px">✓ وصل طلبك لمديرة النظام</div>
+    <div style="font-size:12.5px;color:${SUBTLE};line-height:1.8">بتحط لك رقمًا جديدًا وتبلغك فيه. وبعدها تقدرين تغيّرينه من «تغيير الرقم السري».</div>
+    <button type="button" class="pill-btn pill-ghost" data-action="fpw-close" style="margin-top:8px">رجوع</button></div>`;
+  return `<div style="margin-top:14px;border-top:1px solid ${BORDER};padding-top:12px">
+    <div style="font-size:14px;font-weight:800;margin-bottom:4px">نسيت الرقم السري؟</div>
+    <div style="font-size:12px;color:${SUBTLE};margin-bottom:8px;line-height:1.7">اكتبي اسم المستخدم، ويوصل طلب لمديرة النظام تحط لك رقمًا جديدًا.</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <input class="input" id="fpw-name" placeholder="اسم المستخدم" value="${E(c.name || "")}" autocomplete="username">
+      <input class="input" id="fpw-note" placeholder="ملاحظة (اختياري): اسمك أو طريقة التواصل" value="${E(c.note || "")}" maxlength="300">
+      ${c.err ? `<div class="error-box">${E(c.err)}</div>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="submit-btn" data-action="fpw-send" style="flex:1" ${c.busy ? "disabled" : ""}>${c.busy ? "جارٍ الإرسال..." : "إرسال الطلب"}</button><button type="button" class="pill-btn pill-ghost" data-action="fpw-close">إغلاق</button></div>
+    </div></div>`;
+}
+async function fpwSend() {
+  const c = S.ui.fpw || (S.ui.fpw = { open: true }); if (c.busy) return;
+  const g = (id) => { const el = document.getElementById(id); return el ? String(el.value || "") : ""; };
+  c.name = g("fpw-name").trim(); c.note = g("fpw-note").trim(); c.err = "";
+  if (!c.name) { c.err = "اكتبي اسم المستخدم."; render(); return; }
+  if (!dbConnected()) { c.err = "الطلب يحتاج اتصال بقاعدة البيانات. تواصلي مع مديرة النظام."; render(); return; }
+  c.busy = true; render();
+  let d; try { d = await supabaseRpc("app_reset_request", { p_name: c.name, p_note: c.note }); } catch (e) { d = { ok: false, error: String((e && e.message) || e) }; }
+  c.busy = false;
+  if (d && d.ok) c.sent = true; else c.err = (d && d.error) || "تعذر الإرسال. حاولي مرة ثانية.";
+  render();
+}
+/* طلبات الأرقام الجديدة عند مديرة النظام (بطاقة فوق لوحة المعلومات) */
+async function rstLoad(quiet) {
+  if (!S.isAdmin || !S.sessionToken || !dbConnected()) return;
+  try { const d = await supabaseRpc("app_reset_list", { p_token: S.sessionToken }); if (d && d.ok) { S.__rstItems = Array.isArray(d.items) ? d.items : []; S.__rstLoaded = true; if (!quiet || S.view === "dashboard") render(); } } catch (e) { /* تجاهل */ }
+}
+function rstCardHtml() {
+  if (!S.isAdmin || !dbConnected()) return "";
+  if (!S.__rstLoaded && !S.__rstLoading) { S.__rstLoading = true; setTimeout(() => { rstLoad(false).finally(() => { S.__rstLoading = false; }); }, 0); }
+  const items = S.__rstItems || []; const E = (t) => esc(String(t == null ? "" : t)); const st = S.ui.rst || (S.ui.rst = {});
+  if (!items.length) return st.ok ? `<div class="page-wrap no-print" style="padding-bottom:0"><div class="page-inner"><div class="card" style="margin-bottom:0;color:${GREEN};font-weight:700;font-size:13.5px">${E(st.ok)}</div></div></div>` : "";
+  const when = (iso) => { try { return new Date(iso).toLocaleString("ar-SA-u-nu-arab", { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return ""; } };
+  const rows = items.map((r) => `<div style="border:1px solid ${BORDER};border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">${E(r.name)}</b>
+        ${r.kind ? `<span style="font-size:11.5px;color:${SUBTLE}">${E(r.kind)}</span>` : `<span style="font-size:11.5px;color:#b0413e;font-weight:700">ما فيه حساب بهذا الاسم</span>`}
+        <span style="font-size:11.5px;color:${SUBTLE};margin-inline-start:auto">${E(when(r.at))}</span></div>
+      ${r.note ? `<div style="font-size:12.5px;color:${INK}">«${E(r.note)}»</div>` : ""}
+      ${st.err && st.err.id === r.id ? `<div class="error-box">${E(st.err.text)}</div>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        ${r.kind ? `<input class="input" id="rst-new-${r.id}" placeholder="الرقم الجديد" style="max-width:170px" inputmode="text"><button type="button" class="pill-btn" data-action="rst-save" data-id="${r.id}" ${st.busy ? "disabled" : ""}>حفظ الرقم الجديد</button>` : ""}
+        <button type="button" class="pill-btn pill-ghost" data-action="rst-dismiss" data-id="${r.id}" ${st.busy ? "disabled" : ""}>تجاهل</button>
+      </div></div>`).join("");
+  return `<div class="page-wrap no-print" style="padding-bottom:0"><div class="page-inner"><div class="card" style="border:1px solid ${GOLD};margin-bottom:0">
+    <div style="font-size:15px;font-weight:800;margin-bottom:4px">🔑 طلبات رقم سري جديد (${svAr(items.length)})</div>
+    <div style="font-size:12px;color:${SUBTLE};margin-bottom:10px">اكتبي رقمًا جديدًا (أرقام أو أحرف إنجليزية) واحفظي، وبلّغي صاحبة الحساب فيه. القفل بسبب المحاولات الغلط ينفك تلقائيًا.</div>
+    ${st.ok ? `<div style="color:${GREEN};font-weight:700;font-size:13px;margin-bottom:8px">${E(st.ok)}</div>` : ""}
+    <div style="display:flex;flex-direction:column;gap:8px">${rows}</div></div></div></div>`;
+}
+async function rstDone(id, dismiss) {
+  const st = S.ui.rst || (S.ui.rst = {}); if (st.busy) return; st.err = null; st.ok = "";
+  const r = (S.__rstItems || []).find((x) => String(x.id) === String(id)); if (!r) return;
+  let pw = "";
+  if (!dismiss) { const el = document.getElementById("rst-new-" + id); pw = String((el && el.value) || "").trim();
+    if (!pw) { st.err = { id: r.id, text: "اكتبي الرقم الجديد." }; render(); return; }
+    if (!/^[0-9A-Za-z]+$/.test(pw)) { st.err = { id: r.id, text: "الرقم أرقام أو أحرف إنجليزية بس." }; render(); return; } }
+  st.busy = true; render();
+  let d; try { d = await supabaseRpc("app_reset_done", { p_token: S.sessionToken, p_id: Number(r.id), p_new: pw }); } catch (e) { d = { ok: false, error: String((e && e.message) || e) }; }
+  st.busy = false;
+  if (d && d.ok) { S.__rstItems = (S.__rstItems || []).filter((x) => x.id !== r.id); st.ok = dismiss ? "تم تجاهل الطلب." : `✓ تغيّر رقم «${r.name}» إلى ${pw}. بلّغيها فيه.`; try { await refreshUnitsAndDepartmentsFromDb(); await refreshOrgLevelsFromDb(); } catch (e) {} }
+  else st.err = { id: r.id, text: (d && d.error) || "تعذر الحفظ" };
+  render();
+}
+
 /* ---------- الأزرار ---------- */
 function b480Action(action, ds) {
+  if (action.indexOf("fpw-") === 0) {
+    if (action === "fpw-open") { S.ui.cpw = null; S.ui.fpw = { open: true, name: (document.getElementById("login-username") || {}).value || "" }; render(); return true; }
+    if (action === "fpw-close") { S.ui.fpw = null; render(); return true; }
+    if (action === "fpw-send") { fpwSend(); return true; }
+    return false;
+  }
+  if (action === "rst-save" || action === "rst-dismiss") { if (S.isAdmin) rstDone(ds.id, action === "rst-dismiss"); return true; }
   if (action.indexOf("cpw-") === 0) {
-    if (action === "cpw-open") { S.ui.cpw = { open: true, name: (document.getElementById("login-username") || {}).value || "" }; render(); return true; }
+    if (action === "cpw-open") { S.ui.fpw = null; S.ui.cpw = { open: true, name: (document.getElementById("login-username") || {}).value || "" }; render(); return true; }
     if (action === "cpw-close") { S.ui.cpw = null; render(); return true; }
     if (action === "cpw-save") { cpwSave(); return true; }
     return false;
@@ -27858,7 +27939,7 @@ async function liveSync() {
     __liveKick = false;
     if (wantCfg) __liveCfgAt = nowL;
     await Promise.all((wantCfg ? [refreshUnitsAndDepartmentsFromDb(), refreshOrgLevelsFromDb(), refreshRolesPersonsFromDb(), refreshApprovalPathsFromDb(),
-      pendingSupabaseWrite("site_settings").then(refreshSiteSettingsFromDb), refreshDashboardConfigFromDb()] : []).concat([liveSyncReports()]).map((x) => Promise.resolve(x).catch(() => {})));
+      pendingSupabaseWrite("site_settings").then(refreshSiteSettingsFromDb), refreshDashboardConfigFromDb(), (S.isAdmin ? rstLoad(true) : null)] : []).concat([liveSyncReports()]).map((x) => Promise.resolve(x).catch(() => {})));
     if (lastDbWriteAt >= started) { setTimeout(liveSync, 5000); return; }
     if (liveSig() === before) return;
     applySessionPermsLive();
