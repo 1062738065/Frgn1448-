@@ -2384,7 +2384,7 @@ function render0() {
       <div style="font-size:15px;font-weight:800;color:${INK};margin-bottom:8px;">لم تُحدَّد صلاحيات لهذا الحساب بعد</div>
       <div style="font-size:12.5px;">تواصلي مع مديرة النظام لتفعيل الصفحات المناسبة لك.</div></div></div></div>`);
   } else if (S.view === "dashboard") {
-    html = shellWrap(rstCardHtml() + renderDashboard());
+    html = shellWrap(renderDashboard());
   } else if (S.view === "site-settings") {
     html = shellWrap(renderSiteSettings());
   } else if (S.view === "org-levels" || S.view === "units-manage" || S.view === "org-chart") {
@@ -2528,6 +2528,7 @@ function notifFeed() {
       pick.forEach((r) => out.push({ title: (r.status === "needs_completion" ? "أُعيد للاستكمال تقرير" : r.status === "returned" ? "أُعيد للتعديل تقرير" : "تقرير") + lab(r), sub: unit ? unit.name : "", at: tm(r), attrs: `data-action="open-report" data-unit-id="${esc(S.currentUnitId)}" data-report-id="${esc(r.id)}"`, color: "#b04a63" }));
     }
   } catch (e) {}
+  try { if (S.isAdmin) (S.__rstItems || []).forEach((r) => out.push({ title: "🔑 طلب رقم سري جديد: " + (r.name || ""), sub: r.kind || "", at: Date.parse(r.at) || 0, color: GOLD, attrs: `data-action="nav-to" data-view="unit-notifications"` })); } catch (e) {} /* b625 */
   return out.sort((a, b) => b.at - a.at);
 }
 function notifDropHtml() {
@@ -2701,7 +2702,7 @@ function inboxViaReportsHub(visibleIds) {
 function computeVisibleSidebarPages() {
   let out0 = computeVisibleSidebarPages0();
   // b455: «التنبيهات» تظهر في القائمة الجانبية تلقائيًا لكل حساب (بدون صلاحية)
-  if (S.currentUser && !S.isAdmin && !out0.some((p) => p.id === "unit-notifications")) { const np = SIDEBAR_PAGES.find((p) => p.id === "unit-notifications"); if (np) out0 = out0.concat([np]); }
+  if (S.currentUser && !out0.some((p) => p.id === "unit-notifications")) { const np = SIDEBAR_PAGES.find((p) => p.id === "unit-notifications"); if (np) out0 = out0.concat([np]); }
   if (S.isAdmin) out0 = out0.filter((p) => p.id !== "exec-decisions");
   if (admLockOn()) out0 = out0.filter((p) => !ADM_LOCK_VIEWS.includes(p.id) && String(p.id).indexOf("crpt-") !== 0); /* b552 */ // مديرة النظام تمنح الصفحة للأدوار فقط
   if (!upReportsMode()) return out0;
@@ -2766,7 +2767,7 @@ function computeNotificationCountBase() {
   }
   return 0;
 }
-function computeNotificationCount() { return computeNotificationCountBase() + apPendingForMe().length; }
+function computeNotificationCount() { let n = 0; if (S.isAdmin) { rstMaybeLoad(); n = (S.__rstItems || []).length; } return computeNotificationCountBase() + apPendingForMe().length + n; }
 function apNotifCardsHtml() { /* b604: بطاقة لكل تقرير، والضغط يوديك له */
   const list = apPendingForMe(); if (!list.length) return "";
   const viaHub = inboxViaReportsHub();
@@ -17093,13 +17094,18 @@ async function fpwSend() {
 /* طلبات الأرقام الجديدة عند مديرة النظام (بطاقة فوق لوحة المعلومات) */
 async function rstLoad(quiet) {
   if (!S.isAdmin || !S.sessionToken || !dbConnected()) return;
-  try { const d = await supabaseRpc("app_reset_list", { p_token: S.sessionToken }); if (d && d.ok) { const before = JSON.stringify(S.__rstItems || []); S.__rstItems = Array.isArray(d.items) ? d.items : []; S.__rstLoaded = true; if (S.view === "dashboard" && (!quiet || before !== JSON.stringify(S.__rstItems))) render(); } } catch (e) { /* تجاهل */ }
+  try { const d = await supabaseRpc("app_reset_list", { p_token: S.sessionToken }); if (d && d.ok) { const before = JSON.stringify(S.__rstItems || []); S.__rstItems = Array.isArray(d.items) ? d.items : []; S.__rstLoaded = true; if (!quiet || before !== JSON.stringify(S.__rstItems)) render(); } } catch (e) { /* تجاهل */ }
 }
-function rstCardHtml() {
-  if (!S.isAdmin || !dbConnected()) return "";
+function rstMaybeLoad() { /* b625: يتحدّث مع الجرس كل ما ترسم الصفحة (بعد ٢٠ ثانية) */
+  if (!S.isAdmin || !S.sessionToken || !dbConnected()) return;
   if ((!S.__rstLoaded || Date.now() - (S.__rstAt || 0) > 20000) && !S.__rstLoading) { S.__rstLoading = true; S.__rstAt = Date.now(); setTimeout(() => { rstLoad(true).finally(() => { S.__rstLoading = false; }); }, 0); } /* b622: يتحدّث كل ما فتحتي اللوحة */
+}
+function rstCardHtml(wrap) {
+  const W = (x) => !x ? "" : (wrap ? `<div class="page-wrap no-print" style="padding-bottom:0;min-height:0"><div class="page-inner">${x}</div></div>` : `<div class="no-print" style="margin-bottom:14px">${x}</div>`);
+  if (!S.isAdmin || !dbConnected()) return "";
+  rstMaybeLoad();
   const items = S.__rstItems || []; const E = (t) => esc(String(t == null ? "" : t)); const st = S.ui.rst || (S.ui.rst = {});
-  if (!items.length) return st.ok ? `<div class="page-wrap no-print" style="padding-bottom:0"><div class="page-inner"><div class="card" style="margin-bottom:0;color:${GREEN};font-weight:700;font-size:13.5px">${E(st.ok)}</div></div></div>` : "";
+  if (!items.length) return st.ok ? W(`<div class="card" style="margin-bottom:0;color:${GREEN};font-weight:700;font-size:13.5px;display:flex;gap:10px;align-items:center"><span style="flex:1">${E(st.ok)}</span><button type="button" class="pill-btn pill-ghost" data-action="rst-ok-close">إخفاء</button></div>`) : "";
   const when = (iso) => { try { return new Date(iso).toLocaleString("ar-SA-u-nu-arab", { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return ""; } };
   const rows = items.map((r) => `<div style="border:1px solid ${BORDER};border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">${E(r.name)}</b>
@@ -17111,11 +17117,11 @@ function rstCardHtml() {
         ${r.kind ? `<input class="input" id="rst-new-${r.id}" placeholder="الرقم الجديد" style="max-width:170px" inputmode="text"><button type="button" class="pill-btn" data-action="rst-save" data-id="${r.id}" ${st.busy ? "disabled" : ""}>حفظ الرقم الجديد</button>` : ""}
         <button type="button" class="pill-btn pill-ghost" data-action="rst-dismiss" data-id="${r.id}" ${st.busy ? "disabled" : ""}>تجاهل</button>
       </div></div>`).join("");
-  return `<div class="page-wrap no-print" style="padding-bottom:0"><div class="page-inner"><div class="card" style="border:1px solid ${GOLD};margin-bottom:0">
+  return W(`<div class="card" style="border:1px solid ${GOLD};margin-bottom:0">
     <div style="font-size:15px;font-weight:800;margin-bottom:4px">🔑 طلبات رقم سري جديد (${svAr(items.length)})</div>
     <div style="font-size:12px;color:${SUBTLE};margin-bottom:10px">اكتبي رقمًا جديدًا (أرقام أو أحرف إنجليزية) واحفظي، وبلّغي صاحبة الحساب فيه. القفل بسبب المحاولات الغلط ينفك تلقائيًا.</div>
     ${st.ok ? `<div style="color:${GREEN};font-weight:700;font-size:13px;margin-bottom:8px">${E(st.ok)}</div>` : ""}
-    <div style="display:flex;flex-direction:column;gap:8px">${rows}</div></div></div></div>`;
+    <div style="display:flex;flex-direction:column;gap:8px">${rows}</div></div>`);
 }
 async function rstDone(id, dismiss) {
   const st = S.ui.rst || (S.ui.rst = {}); if (st.busy) return; st.err = null; st.ok = "";
@@ -17140,6 +17146,7 @@ function b480Action(action, ds) {
     if (action === "fpw-send") { fpwSend(); return true; }
     return false;
   }
+  if (action === "rst-ok-close") { if (S.ui.rst) S.ui.rst.ok = ""; render(); return true; }
   if (action === "rst-save" || action === "rst-dismiss") { if (S.isAdmin) rstDone(ds.id, action === "rst-dismiss"); return true; }
   if (action.indexOf("cpw-") === 0) {
     if (action === "cpw-open") { S.ui.fpw = null; S.ui.cpw = { open: true, name: (document.getElementById("login-username") || {}).value || "" }; render(); return true; }
@@ -18557,9 +18564,9 @@ function renderUnitNotifications() {
   const unit = upReportsMode() ? null : S.units.find((u) => u.id === S.currentUnitId);
   if (!unit) {
     // حساب قسم/مكتب (أو أي جلسة بلا وحدة محددة): نعرض ما ينتظر مرحلتها بمسارات الاعتماد بدل رسالة خطأ.
-    const apHtml = apNotifCardsHtml();
+    const apHtml = apNotifCardsHtml() + (S.isAdmin ? rstCardHtml(false) : ""); /* b625: طلبات الرقم السري */
     return `<div class="page-wrap"><div class="page-inner narrow">
-      ${topBarHtml({ title: "التنبيهات", subtitle: "التقارير بانتظارك", backAction: "nav-to", backData: { view: "dashboard" } })}
+      ${topBarHtml({ title: "التنبيهات", subtitle: S.isAdmin ? "الطلبات بانتظارك" : "التقارير بانتظارك", backAction: "nav-to", backData: { view: "dashboard" } })}
       ${apHtml || `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تنبيهات حاليًا.</div>`}
     </div></div>`;
   }
@@ -18571,7 +18578,7 @@ function renderUnitNotifications() {
   return `
   <div class="page-wrap"><div class="page-inner narrow">
     ${topBarHtml({ title: "التنبيهات", subtitle: "تنبيهات هذه الوحدة فقط", backAction: "nav-to", backData: { view: "dashboard" } })}
-    ${apNotifCardsHtml()}${items.length === 0 && !apPendingForMe().length ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تنبيهات حاليًا.</div>` :
+    ${S.isAdmin ? rstCardHtml(false) : ""}${apNotifCardsHtml()}${items.length === 0 && !apPendingForMe().length && !(S.isAdmin && (S.__rstItems || []).length) ? `<div class="card" style="text-align:center;color:${SUBTLE};padding:36px;">لا توجد تنبيهات حاليًا.</div>` :
       `<div style="display:flex;flex-direction:column;gap:10px;">${items.map((r) => {
         const dateVal = r.internalReturnedAt;
         const dateStr = dateVal ? new Date(dateVal).toLocaleDateString("ar-SA-u-ca-islamic", { year: "numeric", month: "long", day: "numeric" }) : "";
