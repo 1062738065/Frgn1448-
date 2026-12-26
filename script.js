@@ -17093,11 +17093,11 @@ async function fpwSend() {
 /* طلبات الأرقام الجديدة عند مديرة النظام (بطاقة فوق لوحة المعلومات) */
 async function rstLoad(quiet) {
   if (!S.isAdmin || !S.sessionToken || !dbConnected()) return;
-  try { const d = await supabaseRpc("app_reset_list", { p_token: S.sessionToken }); if (d && d.ok) { S.__rstItems = Array.isArray(d.items) ? d.items : []; S.__rstLoaded = true; if (!quiet || S.view === "dashboard") render(); } } catch (e) { /* تجاهل */ }
+  try { const d = await supabaseRpc("app_reset_list", { p_token: S.sessionToken }); if (d && d.ok) { const before = JSON.stringify(S.__rstItems || []); S.__rstItems = Array.isArray(d.items) ? d.items : []; S.__rstLoaded = true; if (S.view === "dashboard" && (!quiet || before !== JSON.stringify(S.__rstItems))) render(); } } catch (e) { /* تجاهل */ }
 }
 function rstCardHtml() {
   if (!S.isAdmin || !dbConnected()) return "";
-  if (!S.__rstLoaded && !S.__rstLoading) { S.__rstLoading = true; setTimeout(() => { rstLoad(false).finally(() => { S.__rstLoading = false; }); }, 0); }
+  if ((!S.__rstLoaded || Date.now() - (S.__rstAt || 0) > 20000) && !S.__rstLoading) { S.__rstLoading = true; S.__rstAt = Date.now(); setTimeout(() => { rstLoad(true).finally(() => { S.__rstLoading = false; }); }, 0); } /* b622: يتحدّث كل ما فتحتي اللوحة */
   const items = S.__rstItems || []; const E = (t) => esc(String(t == null ? "" : t)); const st = S.ui.rst || (S.ui.rst = {});
   if (!items.length) return st.ok ? `<div class="page-wrap no-print" style="padding-bottom:0"><div class="page-inner"><div class="card" style="margin-bottom:0;color:${GREEN};font-weight:700;font-size:13.5px">${E(st.ok)}</div></div></div>` : "";
   const when = (iso) => { try { return new Date(iso).toLocaleString("ar-SA-u-nu-arab", { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return ""; } };
