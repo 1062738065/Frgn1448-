@@ -3412,22 +3412,41 @@ async function refreshSectionFieldSchemasFromDb() {
   }
 }
 
+/* b640: «إعدادات الموقع» فيها الصور (~١ ميجا) وكانت تنسحب كل ٥ دقائق لكل جهاز. الحين نسأل عن بصمة صغيرة (app_cfg_ver)،
+   ونسحب الكامل بس لو تغيّرت. والبصمة تنحفظ مع النسخة المحلية فحتى أول الدخول ما يسحب لو ما تغيّر شي. لو الدالة مو موجودة يرجع للطريقة القديمة. */
+const CFG_VER_KEY = "rpt_cfg_ver_v1";
+let __cfgVerP = null, __cfgVerAt = 0;
+function cfgVerLocal() { try { return JSON.parse(localStorage.getItem(CFG_VER_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function cfgVerSave(k, v) { try { const o = cfgVerLocal(); if (v) o[k] = v; else delete o[k]; localStorage.setItem(CFG_VER_KEY, JSON.stringify(o)); } catch (e) { /* تجاهل */ } }
+async function cfgVerRemote() {
+  if (__cfgVerP && Date.now() - __cfgVerAt < 3000) return __cfgVerP; /* طلب واحد للجدولين */
+  __cfgVerAt = Date.now();
+  __cfgVerP = supabaseRequest("rpc/app_cfg_ver", { method: "POST", body: "{}" }).then((r) => (r.ok && r.data && typeof r.data === "object" && !Array.isArray(r.data)) ? r.data : null).catch(() => null);
+  return __cfgVerP;
+}
+async function cfgNeedsFetch(k, hasLocal) { const rv = await cfgVerRemote(); if (!rv || !rv[k]) return { need: true, v: null }; return { need: !hasLocal || cfgVerLocal()[k] !== rv[k], v: rv[k] }; }
 async function refreshSiteSettingsFromDb() {
   if (!dbConnected()) return;
+  const chk = await cfgNeedsFetch("site_settings", !!S.siteSettings && !!lsGet(SITE_SETTINGS_KEY));
+  if (!chk.need) return;
   const res = await supabaseRequest("site_settings?id=eq.main&select=*");
   if (res.ok && Array.isArray(res.data) && res.data.length) {
     S.siteSettings = rowToSiteSettings(res.data[0]);
     lsSet(SITE_SETTINGS_KEY, JSON.stringify(S.siteSettings));
     applySiteColors(S.siteSettings);
+    cfgVerSave("site_settings", chk.v);
   }
 }
 
 async function refreshDashboardConfigFromDb() {
   if (!dbConnected() || Date.now() - lastDbWriteAt < 5000) return;
+  const chk = await cfgNeedsFetch("dashboard_config", !!S.dashboardConfig && !!lsGet(DASHBOARD_CONFIG_KEY));
+  if (!chk.need) return;
   const res = await supabaseRequest("dashboard_config?id=eq.main&select=*");
   if (res.ok && Array.isArray(res.data) && res.data.length) {
     S.dashboardConfig = rowToDashboardConfig(res.data[0]);
     lsSet(DASHBOARD_CONFIG_KEY, JSON.stringify(S.dashboardConfig));
+    cfgVerSave("dashboard_config", chk.v);
   }
 }
 
