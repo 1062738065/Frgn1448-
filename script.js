@@ -2713,7 +2713,7 @@ function computeVisibleSidebarPages0() {
   const ids = new Set(raw.map((p) => MERGED_PAGE_MAP[p.id] || p.id));
   // «بانتظار مراجعتي» صار زرًّا داخل صفحة التقارير؛ لا يبقى رابطًا مستقلًّا إلا لمن لا يملك صفحة التقارير (حساب قسم/مكتب مثلًا).
   if (inboxViaReportsHub(ids)) ids.delete("custom-path-inbox");
-  return SIDEBAR_PAGES.filter((p) => ids.has(p.id) && !((p.id === "shapes-library" || p.id === "rpx-library") && !S.isAdmin) && !(p.id === "all-reports" && S.isExecutive) && p.id !== "unit-all-reports" /* دُمجت في «تقارير» كزر «أرشيف التقارير» — الصفحة وكودها محفوظان */ && !(p.id === "unit-report" && adminReportsReadOnly()));
+  return SIDEBAR_PAGES.filter((p) => ids.has(p.id) && !((p.id === "shapes-library" || p.id === "rpx-library") && !S.isAdmin) && !(p.id === "all-reports" && S.isExecutive && !S.levelScope) /* b639: حساب المستوى (مديرة الشؤون) يشوف «تقارير الوحدات» */ && p.id !== "unit-all-reports" /* دُمجت في «تقارير» كزر «أرشيف التقارير» — الصفحة وكودها محفوظان */ && !(p.id === "unit-report" && adminReportsReadOnly()));
 }
 function computeVisibleSidebarPagesRaw() {
   // مجموعة "unit-home" (تُعرض الآن كروابط رئيسية مستقلة بالشريط الجانبي —
@@ -16797,6 +16797,7 @@ function bacEntryHtml() {
   const st = bacSt();
   if (!st.open) return `<div class="card" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>تعديل جماعي للحسابات</b><div class="hint" style="margin:4px 0 0">جدول فيه كل الحسابات والمستويات: الاسم، والنوع، وتحت مين، واسم المستخدم، والرقم السري، والدور، والتفعيل — تعدلين كثير مرة وحدة.</div></div>${uiSoftBtn("فتح الجدول", "bac-open", {}, true)}</div>`;
   const rows = bacRows(), A = arabicDigits, E = (t) => esc(String(t == null ? "" : t));
+  pwMaybeLoad();
   const q = b480Norm(st.q), f = st.f;
   const vis = rows.filter((r) => { const c = bacCur(r); if (q && !b480Norm(c.title + " " + c.uname).includes(q)) return false; if (f === "_ch") return bacChanged(r); if (f === "_org") return !r.acc; if (f) return r.kind === f; return true; });
   const kinds = [...new Set(rows.map((r) => r.kind))];
@@ -16816,7 +16817,7 @@ function bacEntryHtml() {
       <td>${r.level ? `<select class="bac-in" data-bac-k="${k}" data-bac-f="type" style="${dif("type")}"><option value="">—</option>${typeOpts}</select>` : E(r.kind)}</td>
       <td>${r.level ? `<select class="bac-in" data-bac-k="${k}" data-bac-f="parentId" style="${dif("parentId")}">${olParentOptionsHtml(c.parentId, r.level.id, true)}</select>` : none}</td>
       ${a ? `<td><input class="bac-in" data-bac-k="${k}" data-bac-f="uname" value="${E(c.uname)}" style="${dif("uname")}"></td>
-      <td><div class="bac-pin"><input class="bac-in" data-bac-k="${k}" data-bac-f="pin" type="${st.show[r.key] ? "text" : "password"}" value="${E(c.pin)}" placeholder="${r.o.pin ? "" : "محفوظ — اكتبي للتغيير"}" autocomplete="off" style="${dif("pin")}"><button type="button" class="bac-eye" data-action="bac-eye" data-k="${k}" title="إظهار">👁</button></div></td>
+      <td><div class="bac-pin"><input class="bac-in" data-bac-k="${k}" data-bac-f="pin" type="${st.show[r.key] ? "text" : "password"}" value="${E(c.pin)}" placeholder="${r.o.pin ? "" : "محفوظ — اكتبي للتغيير"}" autocomplete="off" style="${dif("pin")}"><button type="button" class="bac-eye" data-action="bac-eye" data-k="${k}" title="إظهار">👁</button></div>${r.acc ? pwChangedHtml(r.acc) : ""}</td>
       <td><select class="bac-in" data-bac-k="${k}" data-bac-f="role" style="${dif("role")}">${roleOpts}</select></td>
       <td style="text-align:center"><label class="bac-sw"><input type="checkbox" data-bac-k="${k}" data-bac-f="on" ${c.on ? "checked" : ""}><span></span></label></td>` : `<td colspan="4"><span class="bac-orgtag">للتنظيم فقط — بدون حساب دخول</span></td>`}</tr>`;
   }).join("");
@@ -17150,6 +17151,24 @@ async function fpwSend() {
 async function rstLoad(quiet) {
   if (!S.isAdmin || !S.sessionToken || !dbConnected()) return;
   try { const d = await supabaseRpc("app_reset_list", { p_token: S.sessionToken }); if (d && d.ok) { const before = JSON.stringify(S.__rstItems || []); S.__rstItems = Array.isArray(d.items) ? d.items : []; S.__rstLoaded = true; if (!quiet || before !== JSON.stringify(S.__rstItems)) render(); } } catch (e) { /* تجاهل */ }
+}
+/* b639: «آخر تغيير للرقم» في «تعديل جماعي للحسابات» — التاريخ بس، من دالة app_pw_changes (مديرة النظام بس) */
+function pwMaybeLoad() {
+  if (!S.isAdmin || !S.sessionToken || !dbConnected() || S.__pwLoading || (S.__pwCh && Date.now() - (S.__pwAt || 0) < 60000)) return;
+  S.__pwLoading = true; S.__pwAt = Date.now();
+  setTimeout(async () => { try { const d = await supabaseRpc("app_pw_changes", { p_token: S.sessionToken });
+    if (d && d.ok) { const m = {}; (d.items || []).forEach((x) => { m[x.tbl + ":" + x.id] = x.at; }); S.__pwCh = { m, base: d.base }; render(); } else S.__pwCh = S.__pwCh || { m: {}, base: null, off: true };
+  } catch (e) { S.__pwCh = S.__pwCh || { m: {}, base: null, off: true }; } finally { S.__pwLoading = false; } }, 0);
+}
+function pwChangedHtml(acc) {
+  const c = S.__pwCh; if (!c || c.off) return "";
+  const tbl = { unit: "units", dept: "departments", office: "offices", lvl: "org_levels" }[acc.k]; const at = c.m[tbl + ":" + acc.id];
+  if (!at) return `<div style="font-size:10.5px;color:${SUBTLE};margin-top:3px">ما له رقم محفوظ</div>`;
+  const t = Date.parse(at), b = Date.parse(c.base || at);
+  if (t - b < 3600000) return `<div style="font-size:10.5px;color:${SUBTLE};margin-top:3px">ما تغيّر</div>`;
+  let txt = ""; try { txt = new Date(t).toLocaleString("ar-SA-u-ca-gregory-nu-arab", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); } catch (e) { txt = new Date(t).toLocaleString(); }
+  const today = new Date().toDateString() === new Date(t).toDateString();
+  return `<div style="font-size:10.5px;color:${today ? GREEN : "#8a5a1a"};font-weight:700;margin-top:3px">تغيّر: ${esc(txt)}${today ? " (اليوم)" : ""}</div>`;
 }
 function rstMaybeLoad() { /* b625: يتحدّث مع الجرس كل ما ترسم الصفحة (بعد ٢٠ ثانية) */
   if (!S.isAdmin || !S.sessionToken || !dbConnected()) return;
