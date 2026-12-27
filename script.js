@@ -3818,7 +3818,7 @@ function syncDashKinds() { for (let i = DASH_KINDS.length - 1; i >= 0; i--) if (
 // b539: «لوحة خاصة لدور» — مديرة النظام تختار دورًا فتصير له لوحة مستقلة (النوع "rb:<roleId>")
 function dashRoleBoardIds() { const l = (dashConfig() || {})._roleBoards; return Array.isArray(l) ? l.filter((id) => { try { return rolesList().some((r) => r.id === id); } catch (e) { return false; } }) : []; }
 function dashRoleBoardKinds() { try { return dashRoleBoardIds().map((id) => ({ id: "rb:" + id, label: "دور: " + ((rolesList().find((r) => r.id === id) || {}).name || id) })); } catch (e) { return []; } }
-function dashMyRoleBoard() {
+function myRoleIdsAll() { /* b627: كل أدوار الجلسة الحالية (الشخص، المسمى، المستوى، الحساب) */
   const ids = [];
   try { const p = S.currentPersonId ? personsList().find((x) => x.id === S.currentPersonId) : null; if (p && p.roleId) ids.push(p.roleId); } catch (e) { /* تجاهل */ }
   try { if (S.currentEntryRoleName) rolesList().filter((r) => r.name === S.currentEntryRoleName).forEach((r) => ids.push(r.id)); } catch (e) { /* تجاهل */ }
@@ -3826,6 +3826,10 @@ function dashMyRoleBoard() {
   /* b599: دور الحساب نفسه (قسم/مكتب/وحدة/مستوى) — كان يُتجاهل فما تطلع اللوحة الخاصة لحساب القسم */
   try { if (!S.currentPersonId && !S.currentEntryRoleName) { const u = S.currentUser || {}; const ent = S.isDepartmentUser ? (S.departments || []).find((d) => d.id === S.currentDepartmentId) : S.isOfficeUser ? (S.offices || []).find((o) => o.id === S.currentOfficeId) : (S.units || []).find((x) => x.id === u.id || x.id === u.unitId); if (ent) baseRoleIdsOf(ent).forEach((id) => ids.push(id)); } } catch (e) { /* تجاهل */ }
   try { if (S.levelScope && S.levelScope.levelId) { const l = olFind(S.levelScope.levelId); const r0 = l ? (roleActive(l.roleId) ? l.roleId : typeRoleOf("level")) : ""; if (r0) ids.push(r0); } } catch (e) { /* تجاهل */ }
+  return ids.filter(Boolean);
+}
+function dashMyRoleBoard() {
+  const ids = myRoleIdsAll();
   const set = dashRoleBoardIds(); const hit = ids.find((id) => set.includes(id));
   return hit ? "rb:" + hit : null;
 }
@@ -9567,28 +9571,46 @@ function indMergeCardHtml() {
     ${items.length ? `<div class="table-wrap" style="overflow-x:auto;"><table class="prs-table"><thead><tr><th>الوحدة</th><th>الفترة</th><th>مؤشرات ستُضاف</th><th>قيم مختلفة (للمراجعة)</th><th>الإجراء</th></tr></thead><tbody>${rows}</tbody></table></div>${can ? `<div style="margin-top:12px;">${pillBtn("تأكيد الدمج (" + can + ")", { variant: "primary", action: "indmerge-run" })}</div>` : ""}` : `<div class="hint">لا توجد مؤشرات مكررة تحتاج دمجًا.</div>`}
     ${msg ? `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:${GREEN};">${esc(msg)}</div>` : ""}</div>`;
 }
-function archiveCardHtml(theme) {
+function archiveCardHtml(theme) { /* b627: مجموعات تنطوي، حفظ تلقائي، قائمة منسدلة للأقسام */
   const a = archiveCfg(theme);
   const tog = (key, label) => `<button type="button" data-action="ar-toggle" data-key="${key}" aria-pressed="${a[key] ? "true" : "false"}" style="font-family:inherit;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${a[key] ? GREEN : BORDER};background:${a[key] ? GREEN_BG : "#fff"};color:${a[key] ? GREEN : INK};">${a[key] ? "✓ " : ""}${label}</button>`;
   const fld = (label, inner, hint) => `<div style="margin-bottom:14px;"><div style="font-size:13px;font-weight:700;margin-bottom:6px;">${label}</div>${inner}${hint ? `<div class="hint" style="margin-top:4px;">${hint}</div>` : ""}</div>`;
-  const svB = (k) => `<button type="button" class="pill-btn ${(S.ui.arSaved || {})[k] ? "pill-ghost" : "pill-primary"}" data-action="ar-save-now" data-key="${esc(k)}" title="حفظ الرابط" aria-label="حفظ الرابط" style="flex-shrink:0;padding:0 14px;min-height:40px;">${(S.ui.arSaved || {})[k] ? "✓ انحفظ" : "💾 حفظ"}</button>`; /* b556: حفظ جنب كل رابط */
-  const inp = (key, ph, dir) => `<div style="display:flex;gap:6px;align-items:center;"><input type="text" class="input" data-ar="${key}" value="${esc(a[key] || "")}" placeholder="${esc(ph)}" ${dir ? `dir="${dir}"` : ""} style="flex:1;min-width:0;" />${svB(key)}</div>`;
+  const ok = S.ui.arOk || "";
+  const inp = (key, ph) => `<input type="text" class="input" data-ar="${key}" value="${esc(a[key] || "")}" placeholder="${esc(ph)}" dir="ltr" style="width:100%;" />${ok === key ? `<div style="font-size:12px;color:${GREEN};font-weight:700;margin-top:4px;">✓ انحفظ</div>` : ""}`;
   const bad = (v) => v && !/^https:\/\/[^\s]+$/.test(v);
-  return `<div class="card" style="margin-bottom:16px;max-width:760px;">
-    <div class="subhead" style="margin-top:0;">الأرشفة و Drive</div>
-    <div class="hint" style="margin-bottom:14px;">هنا تُضبط الروابط ومفاتيح التشغيل. القاعدة تحفظ دائمًا؛ و Drive والشيت اختياريان، وفشلهما لا يمنع الاعتماد. تعمل مع زر «حفظ وإرسال» داخل «عرض التقرير»، وتلقائيًا عند الاعتماد النهائي إذا فعّلتِ الأرشفة التلقائية.</div>
-    ${fld("الأرشفة التلقائية عند الاعتماد النهائي", `<div style="display:flex;gap:8px;flex-wrap:wrap;">${tog("enabled", a.enabled ? "مفعّلة" : "متوقفة")}</div>`)}
+  const gs = S.ui.arGrp || {};
+  const grp = (k, title, sub, inner, defOpen) => { const open = gs[k] == null ? defOpen : gs[k];
+    return `<div style="border:1px solid ${BORDER};border-radius:14px;background:#fff;overflow:hidden;align-self:start;">
+      <button type="button" data-action="ar-grp" data-k="${k}" data-open="${open ? 1 : 0}" style="width:100%;display:flex;align-items:center;gap:8px;padding:12px 14px;border:none;background:${open ? GRAY_BG : "#fff"};cursor:pointer;font-family:inherit;text-align:right;"><span style="color:${ROSE};font-weight:800;font-size:14px;flex:1;">${title}${sub ? ` <span style="font-weight:400;font-size:12px;color:${SUBTLE};">${sub}</span>` : ""}</span><span style="color:${SUBTLE};">${open ? "▴" : "▾"}</span></button>
+      ${open ? `<div style="padding:12px 14px 4px;">${inner}</div>` : ""}</div>`; };
+  const boxes = (S.departments || []).map((d) => ({ k: d.id, name: d.name })).concat(treeParentBoxesNoDept().map((b) => ({ k: b.key, name: b.name })));
+  const nameOf = (k) => (boxes.find((b) => b.k === k) || {}).name || k;
+  const df = a.deptFolders || {}; const withF = Object.keys(df).filter((k) => df[k]);
+  const sel = S.ui.arDeptSel || "";
+  const deptInner = boxes.length ? `<div class="hint" style="margin:0 0 8px;">اختياري. تنحفظ في مجلد القسم نسخة من تقارير وحداته المعتمدة، وكل شي يروح للمجلد المركزي بعد. شاركي المجلد «محرر» مع حساب السكربت.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+      <select class="input" id="ar-dept-sel" style="flex:1 1 200px;"><option value="">اختاري القسم…</option>${boxes.map((b) => `<option value="${esc(b.k)}" ${sel === b.k ? "selected" : ""}>${esc(b.name)}${df[b.k] ? " ✓" : ""}</option>`).join("")}</select>
+      <input type="text" class="input" id="ar-dept-url" value="${esc(sel ? (df[sel] || "") : "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="flex:2 1 260px;min-width:0;" />
+      <button type="button" class="pill-btn" data-action="ar-dept-add">${sel && df[sel] ? "تحديث" : "إضافة"}</button>
+    </div>
+    ${S.ui.arDeptErr ? `<div class="error-box" style="margin-bottom:8px;">${esc(S.ui.arDeptErr)}</div>` : ""}
+    ${withF.length ? `<div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">الأقسام اللي لها مجلد (${svAr(withF.length)})</div>${withF.map((k) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid ${BORDER};flex-wrap:wrap;"><span style="flex:1;font-size:13px;">📁 ${esc(nameOf(k))}</span><a href="${esc(df[k])}" target="_blank" rel="noopener" class="pill-btn pill-ghost" style="text-decoration:none;">فتح</a><button type="button" class="pill-btn pill-ghost" data-action="ar-dept-edit" data-k="${esc(k)}">تعديل</button><button type="button" class="pill-btn pill-ghost" data-action="ar-dept-del" data-k="${esc(k)}" style="color:${DANGER};">إزالة</button></div>`).join("")}` : `<div class="hint">ما فيه قسم له مجلد.</div>`}` : `<div class="hint">ما فيه أقسام في الهيكل.</div>`;
+  const g1 = grp("main", "١ الأرشفة", "", `
+    ${fld("الأرشفة التلقائية عند الاعتماد النهائي", `<div>${tog("enabled", a.enabled ? "مفعّلة" : "متوقفة")}</div>`)}
     ${fld("أماكن الحفظ", `<div style="display:flex;gap:8px;flex-wrap:wrap;"><span style="min-height:40px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;border:1px solid ${GREEN};background:${GREEN_BG};color:${GREEN};font-size:13px;font-weight:700;">✓ القاعدة (دائمًا)</span>${tog("drive", "Google Drive")}${tog("sheet", "Google Sheet")}</div>`)}
-    ${a.drive ? `${fld("رابط سكربت Drive الوسيط (Apps Script)", inp("scriptUrl", "https://script.google.com/macros/s/…/exec", "ltr"), bad(a.scriptUrl) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "الموقع الحقيقي والتجريبي يحتاجان سكربتًا وسيطًا يُنشر مرة واحدة.")}
-    ${fld("رابط المجلد المركزي للسكرتاريات", inp("rootFolder", "https://drive.google.com/drive/folders/…", "ltr"), bad(a.rootFolder) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "تُحفظ النسخ داخله: القسم ← الوحدة ← الفترة.")}
-    ${fld("مجلد خاص لكل وحدة", `<div>${tog("unitFolders", a.unitFolders ? "مفعّل" : "متوقف")}</div>`, "داخل المجلد المركزي. يُشارَك المجلد كـ«محرر» مع حساب الإرسال.")}
-    ${fld("نسخة Word مع PDF", `<div>${tog("wordCopy", a.wordCopy ? "مفعّل" : "متوقف")}</div>`, "يُحفظ مع كل تقرير معتمد ملف Word قابل للتعديل بجانب الـ PDF، في نفس المجلدات.")}
-    ${a.wordCopy ? fld("مصدر ملف PDF في الأرشيف", `<div>${tog("pdfFromWord", a.pdfFromWord ? "من ملف Word" : "من صفحات الموقع")}</div>`, a.pdfFromWord ? "السكربت يحوّل ملف Word إلى PDF (نص حقيقي يُبحث فيه). يحتاج تفعيل خدمة «Drive API» في السكربت مرة واحدة، وإذا تعذّر التحويل يُحفظ PDF الموقع تلقائيًا." : "PDF مصوَّر من صفحات الموقع كما تظهر تمامًا (الطريقة الحالية).") : ""}
-    ${(S.departments || []).length ? fld("مجلد كل قسم في Drive (اختياري)", (S.departments || []).map((dp) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(dp.name)}</div><div style="display:flex;gap:6px;align-items:center;"><input type="text" class="input" data-ar-dept="${esc(dp.id)}" value="${esc(((a.deptFolders || {})[dp.id]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="flex:1;min-width:0;" />${svB("dept:" + dp.id)}</div></div>`).join("") + treeParentBoxesNoDept().map((b) => `<div style="margin-bottom:8px;"><div style="font-size:12px;color:${SUBTLE};margin-bottom:3px;">${esc(b.name)}</div><input type="text" class="input" data-ar-dept="${esc(b.key)}" value="${esc(((a.deptFolders || {})[b.key]) || "")}" placeholder="https://drive.google.com/drive/folders/…" dir="ltr" style="width:100%;" /></div>`).join(""), "تُحفظ فيه نسخة من تقارير وحدات القسم المعتمدة. شاركيه «محرر» مع حساب الإرسال. أما مجلد الوحدة فيُضبط من «إعدادات الوحدة ← الأرشفة».") : ""}
-    ${a.unitFolders ? fld("بريد حساب الإرسال (محرر)", inp("senderEmail", "name@gmail.com", "ltr")) : ""}` : ""}
-    ${arcPerCardHtml(a)}
-    ${a.drive ? arcReuploadHtml() + arcBackupHtml() + arcRestoreHtml() : ""}
-    <div class="hint" style="margin-top:6px;">اضغطي «حفظ» أسفل الصفحة ليثبت التغيير.</div>
+    ${a.drive ? fld("رابط سكربت Drive", inp("scriptUrl", "https://script.google.com/macros/s/…/exec"), bad(a.scriptUrl) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "") + fld("المجلد المركزي", inp("rootFolder", "https://drive.google.com/drive/folders/…"), bad(a.rootFolder) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "تنرتب داخله: القسم ← الوحدة ← الفترة.") : ""}`, true);
+  const g2 = a.drive ? grp("files", "٢ الملفات", "", `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 12px;">
+      ${fld("مجلد لكل وحدة", `<div>${tog("unitFolders", a.unitFolders ? "مفعّل" : "متوقف")}</div>`)}
+      ${fld("نسخة Word مع PDF", `<div>${tog("wordCopy", a.wordCopy ? "مفعّل" : "متوقف")}</div>`)}
+      ${a.wordCopy ? fld("مصدر ملف PDF", `<div>${tog("pdfFromWord", a.pdfFromWord ? "من ملف Word" : "من صفحات الموقع")}</div>`) : ""}
+    </div>`, true) : "";
+  const g3 = a.drive ? grp("depts", "٣ مجلدات الأقسام", `(اختياري${withF.length ? " · " + svAr(withF.length) + " لها مجلد" : ""})`, deptInner, false) : "";
+  const g4 = grp("per", "٤ الأرشيف الكامل — الفترات لكل مسمى", "", arcPerCardHtml(a), true);
+  const g5 = a.drive ? grp("backup", "٥ النسخ الاحتياطية وإعادة الأرشفة", "", arcBackupHtml() + arcRestoreHtml() + arcReuploadHtml(), false) : "";
+  return `<div class="card" style="margin-bottom:16px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;"><div class="subhead" style="margin:0;flex:1;">الأرشفة و Drive</div><span style="font-size:12px;color:${SUBTLE};">كل تغيير هنا ينحفظ تلقائيًا</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;">${g1}${g2}${g4}${g3}${g5}</div>
   </div>`;
 }
 function dashIsSecKey(k) { return k === "indBoard" || k === "goalsBoard" || String(k).indexOf("fld_") === 0; }
@@ -12658,7 +12680,7 @@ function renderSiteSettingsInner() {
     </div>
 
 
-    <div data-st="archive" style="${stH("archive")}">${archiveCardHtml(theme)}</div>
+    <div data-st="archive" style="${stH("archive")}grid-column:1/-1;">${archiveCardHtml(theme)}</div>
     <div data-st="tools" style="${stH("tools")}grid-column:1/-1;">${siteToolsHtml()}</div>
 
     </div>
@@ -13004,14 +13026,30 @@ const ARC_PER_KINDS = [["exec", "إدارة التعليم النسائي"], ["a
 function arcPerDefault(kind) { return kind === "exec" ? ["فصلي"] : []; }
 function arcPerList(kind, a) { const m = ((a || archiveCfg(themeOf(S.siteSettings || {}))).periodsBy) || {}; return Array.isArray(m[kind]) ? m[kind] : arcPerDefault(kind); }
 function arcPerKind() { try { if (S.isAdmin) return null; if (upIsSec()) return "sec"; if (upIsAsst()) return "asst"; if (upIsExecDir()) return "exec"; } catch (e) { /* تجاهل */ } return null; }
-function arcPerAllowed() { const k = arcPerKind(); if (!k) return null; const l = arcPerList(k); return l.length ? l : null; }
-function arcPerCardHtml(a) {
-  const pill = (on, label, kind, p) => `<button type="button" data-action="arc-per" data-kind="${kind}" data-p="${esc(p)}" aria-pressed="${on}" style="font-family:inherit;min-height:34px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:12.5px;font-weight:700;margin:2px;border:1px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:${on ? "#fff" : INK};">${esc(label)}</button>`;
-  const rows = ARC_PER_KINDS.map(([k, label]) => {
-    const l = arcPerList(k, a);
-    return `<div style="padding:10px 0;border-top:1px solid ${BORDER};"><div style="font-size:13px;font-weight:800;margin-bottom:6px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;">${pill(!l.length, "الكل", k, "")}${PERIOD_TYPES.map((p) => pill(l.includes(p), p, k, p)).join("")}</div></div>`;
-  }).join("");
-  return `<div style="margin-bottom:14px;"><div style="font-size:13px;font-weight:700;margin-bottom:4px;">الفترات الظاهرة في «الأرشيف الكامل»</div><div class="hint" style="margin:0 0 6px;">اختاري لكل حساب الفترات التي تظهر له في «الأرشيف الكامل». «الكل» = كل الفترات المعتمدة. مديرة النظام وباقي الحسابات ترى كل الفترات دائمًا.</div>${rows}</div>`;
+function arcPerAllowed() { /* b627: المسميات المضافة من الهيكل تتقدّم على الثلاثة القديمة */
+  if (S.isAdmin) return null; const a = archiveCfg(themeOf(S.siteSettings || {})); const roles = a.perRoles || []; const lists = [];
+  let mine = []; try { mine = myRoleIdsAll(); } catch (e) { mine = []; }
+  mine.forEach((id) => { if (roles.includes(id)) lists.push(arcPerList("r:" + id, a)); });
+  if (!lists.length) { const k = arcPerKind(); if (!k) return null; lists.push(arcPerList(k, a)); }
+  if (lists.some((l) => !l.length)) return null; return Array.from(new Set([].concat(...lists)));
+}
+function arcPerCardHtml(a) { /* b627: قائمة منسدلة متعددة الاختيار لكل مسمى، والمسميات من الهيكل */
+  const op = S.ui.arcPerOpen || "";
+  const rname = (id) => { try { return (rolesList().find((r) => r.id === id) || {}).name || id; } catch (e) { return id; } };
+  const rows = ARC_PER_KINDS.map(([k, label]) => ({ k, label, del: false })).concat((a.perRoles || []).map((id) => ({ k: "r:" + id, label: rname(id), del: true })));
+  const rowHtml = (r) => { const l = arcPerList(r.k, a); const sum = l.length ? l.join("، ") : "الكل"; const open = op === r.k;
+    const opt = (on, label, p) => `<button type="button" data-action="arc-per" data-kind="${esc(r.k)}" data-p="${esc(p)}" aria-pressed="${on}" style="display:flex;align-items:center;gap:8px;width:100%;text-align:right;border:none;background:${on ? GRAY_BG : "transparent"};padding:8px 10px;border-radius:8px;cursor:pointer;font-family:inherit;font-size:13px;color:${INK};"><span style="width:18px;height:18px;border-radius:5px;border:1.5px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none;">${on ? "✓" : ""}</span>${esc(label)}</button>`;
+    return `<div style="display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid ${BORDER};flex-wrap:wrap;">
+      <div style="flex:1 1 180px;font-size:13px;font-weight:800;padding-top:9px;">${esc(r.label)}</div>
+      <div style="flex:1 1 220px;position:relative;">
+        <button type="button" data-action="arc-per-open" data-kind="${esc(r.k)}" class="input" style="width:100%;display:flex;align-items:center;gap:8px;cursor:pointer;text-align:right;font-family:inherit;"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(sum)}</span><span style="color:${SUBTLE};">${open ? "▴" : "▾"}</span></button>
+        ${open ? `<div style="margin-top:6px;border:1px solid ${BORDER};border-radius:12px;background:#fff;padding:6px;">${opt(!l.length, "الكل", "")}${PERIOD_TYPES.map((p) => opt(l.includes(p), p, p)).join("")}</div>` : ""}
+      </div>
+      ${r.del ? `<button type="button" class="pill-btn pill-ghost" data-action="arc-per-del" data-kind="${esc(r.k)}" style="margin-top:2px;">إزالة</button>` : ""}
+    </div>`; };
+  let avail = []; try { avail = rolesList().filter((r) => r && r.id && !(a.perRoles || []).includes(r.id) && r.active !== false); } catch (e) { avail = []; }
+  const add = avail.length ? `<div style="display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid ${BORDER};flex-wrap:wrap;"><select class="input" id="arc-per-add-sel" style="flex:1 1 220px;"><option value="">اختاري مسمى من الهيكل…</option>${avail.map((r) => `<option value="${esc(r.id)}">${esc(r.name || r.id)}</option>`).join("")}</select><button type="button" class="pill-btn" data-action="arc-per-add">＋ إضافة مسمى</button></div>` : "";
+  return `<div class="hint" style="margin:0 0 6px;">لكل مسمى الفترات اللي تطلع له في «الأرشيف الكامل». «الكل» = كل الفترات المعتمدة. أي مسمى ما هو هنا يشوف كل الفترات.</div>${rows.map(rowHtml).join("")}${add}`;
 }
 function officeArchiveTree(units) {
   const arcPer = arcPerAllowed();
@@ -24876,6 +24914,12 @@ function attachFormListeners() {
       if (el.value) cfg._dashShapes[el.dataset.dshSec] = el.value; else delete cfg._dashShapes[el.dataset.dshSec]; cfg._dashShapesV2 = cfg._dashShapesV2 || {}; if (el.value) cfg._dashShapesV2[el.dataset.dshSec] = true; else delete cfg._dashShapesV2[el.dataset.dshSec];
       S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); return;
     }
+    if (el.id === "ar-dept-sel") { S.ui.arDeptSel = el.value; S.ui.arDeptErr = ""; render(); return; }
+    if (el.dataset && el.dataset.ar && S.isAdmin) { /* b627: الرابط ينحفظ أول ما تطلعين من الخانة */
+      const k = el.dataset.ar, v = String(el.value || "").trim();
+      if (v && !/^https:\/\//.test(v)) { alert("الرابط لازم يبدأ بـ https://"); return; }
+      saveSiteTheme((th) => ({ archive: { ...archiveCfg(th || {}), [k]: v } })); S.ui.arOk = k; render(); return;
+    }
     if (el.dataset && el.dataset.shpDef) {
       const sid = el.dataset.shpDef, v = el.value;
       saveSiteTheme((th) => { const m = { ...((th || {}).shapeDefaults || {}) }; if (v) m[sid] = v; else delete m[sid]; return { shapeDefaults: m }; });
@@ -25630,14 +25674,36 @@ function attachClickListener() {
       case "evmig-run": { const n = evMigRun(); S.ui.evMigMsg = n ? "تم نقل " + n + " دليل" : "لا يوجد ما يُنقل"; render(); break; }
       case "arc-per": {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام."); break; }
-        S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
-        const th = S.siteSettings.theme || {}; const cur = archiveCfg(th);
-        const m = { ...(cur.periodsBy || {}) }; const k = ds.kind; let l = arcPerList(k, cur).slice();
-        if (!ds.p) l = []; else if (l.includes(ds.p)) l = l.filter((x) => x !== ds.p); else l.push(ds.p);
-        m[k] = l;
-        S.siteSettings = { ...S.siteSettings, theme: { ...th, archive: { ...cur, periodsBy: m } } };
-        S.ui.siteSettingsSaved = false; render();
-        break;
+        const k = ds.kind, p0 = ds.p; S.ui.arcPerOpen = k;
+        saveSiteTheme((th) => { const cur = archiveCfg(th || {}); const m = { ...(cur.periodsBy || {}) }; let l = arcPerList(k, cur).slice();
+          if (!p0) l = []; else if (l.includes(p0)) l = l.filter((x) => x !== p0); else l.push(p0);
+          m[k] = l; return { archive: { ...cur, periodsBy: m } }; });
+        render(); break;
+      }
+      case "arc-per-open": { S.ui.arcPerOpen = S.ui.arcPerOpen === ds.kind ? "" : ds.kind; render(); break; }
+      case "arc-per-add": {
+        if (!S.isAdmin) break; const el = document.getElementById("arc-per-add-sel"); const id = el ? el.value : ""; if (!id) { alert("اختاري المسمى أول."); break; }
+        saveSiteTheme((th) => { const cur = archiveCfg(th || {}); const l = (cur.perRoles || []).slice(); if (!l.includes(id)) l.push(id); return { archive: { ...cur, perRoles: l } }; });
+        S.ui.arcPerOpen = "r:" + id; render(); break;
+      }
+      case "arc-per-del": {
+        if (!S.isAdmin) break; const id = String(ds.kind || "").slice(2);
+        saveSiteTheme((th) => { const cur = archiveCfg(th || {}); return { archive: { ...cur, perRoles: (cur.perRoles || []).filter((x) => x !== id) } }; });
+        render(); break;
+      }
+      case "ar-grp": { S.ui.arGrp = { ...(S.ui.arGrp || {}), [ds.k]: ds.open !== "1" }; render(); break; }
+      case "ar-dept-edit": { S.ui.arDeptSel = ds.k; S.ui.arDeptErr = ""; render(); setTimeout(() => { const el = document.getElementById("ar-dept-url"); if (el) el.focus(); }, 30); break; }
+      case "ar-dept-del": {
+        if (!S.isAdmin) break; const k = ds.k;
+        saveSiteTheme((th) => { const c = archiveCfg(th || {}); const df = { ...(c.deptFolders || {}) }; delete df[k]; return { archive: { ...c, deptFolders: df } }; });
+        if (S.ui.arDeptSel === k) S.ui.arDeptSel = ""; render(); break;
+      }
+      case "ar-dept-add": {
+        if (!S.isAdmin) break; const k = (document.getElementById("ar-dept-sel") || {}).value || ""; const v = String((document.getElementById("ar-dept-url") || {}).value || "").trim();
+        if (!k) { S.ui.arDeptErr = "اختاري القسم أول."; render(); break; }
+        if (!/^https:\/\/[^\s]+$/.test(v)) { S.ui.arDeptErr = "الصقي رابط المجلد (يبدأ بـ https://)."; render(); break; }
+        saveSiteTheme((th) => { const c = archiveCfg(th || {}); return { archive: { ...c, deptFolders: { ...(c.deptFolders || {}), [k]: v } } }; });
+        S.ui.arDeptErr = ""; S.ui.arDeptSel = ""; render(); break;
       }
       case "ar-save-now": { /* b556: يحفظ الرابط في القاعدة على طول */
         if (!S.isAdmin) break;
@@ -25651,8 +25717,8 @@ function attachClickListener() {
         if (!S.isAdmin) { alert("هذا الضبط يعمل فقط من حساب مديرة النظام. سجّلي الدخول بحساب مديرة النظام ثم أعيدي المحاولة."); break; }
         S.siteSettings = S.siteSettings || dataStore.getSiteSettings();
         const th = S.siteSettings.theme || {}; const cur = archiveCfg(th);
-        S.siteSettings = { ...S.siteSettings, theme: { ...th, archive: { ...cur, [ds.key]: !cur[ds.key] } } };
-        S.ui.siteSettingsSaved = false; render();
+        const kk = ds.key, nv = !cur[kk]; saveSiteTheme((t2) => ({ archive: { ...archiveCfg(t2 || {}), [kk]: nv } })); /* b627: حفظ تلقائي */
+        render();
         break;
       }
       case "ap-exec-period": { const t = ds.id; saveSiteTheme((th) => { let cur = Array.isArray(th && th.execPeriods) ? th.execPeriods.slice() : []; if (t === "__none") { cur = cur.includes("__none") ? [] : ["__none"]; return { execPeriods: cur }; } cur = cur.filter((x) => x !== "__none"); const k = cur.indexOf(t); if (k >= 0) cur.splice(k, 1); else cur.push(t); return { execPeriods: cur }; }); render(); return true; }
