@@ -12417,7 +12417,7 @@ function fiveColorValue(k, current, theme) {
   if (k === "background") return current.background;
   if (k === "text") return theme.ink;
   if (k === "secondary") return theme.blue;
-  return theme.accent || current.primary;
+  return current.primary;
 }
 function applyFiveColor(k, v) {
   if (!/^#[0-9a-fA-F]{6}$/.test(v)) return false;
@@ -12485,14 +12485,14 @@ function renderSiteSettingsInner() {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start;">
     <div data-st="look" style="${stH("look")}grid-column:1/-1;">
       <div class="hint" style="margin-bottom:10px;">اضغطي على المربع الملوّن لتغيير اللون، أو اكتبي الرمز. التغيير يظهر فورًا ولازم «حفظ».</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start;">
-        <div>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;">
+        <div style="flex:1 1 420px;min-width:0;">
         ${(() => {
           const row = (id, label, hint, v, c5) => `<div class="st-row"><label class="st-sw"><input type="color" id="${id}" value="${esc(v)}" /></label><div class="st-tx"><div class="st-lb">${esc(label)}</div>${hint ? `<div class="st-hn">${esc(hint)}</div>` : ""}</div>${c5 ? `<input type="text" class="st-hex" id="${id}-hex" value="${esc(v)}" maxlength="7" dir="ltr" aria-label="رمز اللون" />` : `<span class="st-hex" id="${id}-hex" dir="ltr">${esc(v)}</span>`}</div>`;
           const c5r = (k, label, hint) => row("site-c5-" + k, label, hint, fiveColorValue(k, current, theme) || DEFAULT_SITE_COLORS[k] || "#6a1b25", true);
           const xr = (k, label, hint) => row("site-x-" + k, label, hint, theme[k], false);
           const card = (t, body) => `<div class="card st-card"><div class="st-ct">${t}</div>${body}</div>`;
-          return card("ألوان الهوية", c5r("primary", "اللون الأساسي", "الأزرار والعناوين وترويسة التقارير") + c5r("secondary", "اللون الثاني", "التدرجات والأشرطة") + c5r("accent", "لون التمييز", "إطار الحقل والروابط الصغيرة") + `<div style="margin-top:12px;">${pillBtn("رجوع لألوان الشعار", { variant: "ghost", icon: iconX(14, INK), action: "restore-five-colors" })}</div>`);
+          return card("ألوان الهوية", c5r("primary", "اللون الأساسي", "الأزرار، العناوين، ترويسة التقارير، إطار الخانة والروابط") + c5r("secondary", "اللون الثاني", "التدرجات، أشرطة النسبة، والشارات البنفسجية مثل «مرسل» و«عند القسم»") + `<div style="margin-top:12px;">${pillBtn("رجوع لألوان الشعار", { variant: "ghost", icon: iconX(14, INK), action: "restore-five-colors" })}</div>`);
         })()}
         <details id="st-adv" class="card st-card" style="margin-top:16px;"${S.ui.stAdv ? " open" : ""}>
           <summary data-action="stadv-toggle" style="cursor:pointer;font-weight:800;font-size:14px;">ألوان متقدمة <span style="font-weight:400;font-size:12px;color:${SUBTLE};">— الحالات، النصوص، الحدود، الشريط الجانبي، الأيقونات</span></summary>
@@ -12502,18 +12502,18 @@ function renderSiteSettingsInner() {
           const c5r = (k, label, hint) => row("site-c5-" + k, label, hint, fiveColorValue(k, current, theme) || DEFAULT_SITE_COLORS[k] || "#6a1b25", true);
           const xr = (k, label, hint) => row("site-x-" + k, label, hint, theme[k], false);
           const card = (t, body) => `<div class="card st-card"><div class="st-ct">${t}</div>${body}</div>`;
-          return card("ألوان الحالة", xr("green", "الأخضر", "مكتمل ونجاح") + xr("gold", "الذهبي", "قيد المراجعة") + xr("danger", "الأحمر", "تنبيه وحذف") + xr("blue", "الثانوي", "بنفسجي")) + card("النصوص والحدود", c5r("text", "النصوص الأساسية", "") + xr("subtle", "النصوص الفرعية", "") + xr("border", "الحدود والخطوط", "") + c5r("background", "خلفية الصفحة", ""));
+          return card("ألوان الحالة", xr("green", "الأخضر", "شارة «مكتمل» و«معتمد» ورسائل النجاح") + xr("gold", "الذهبي", "شارة «قيد المراجعة» والتنبيهات الخفيفة") + xr("danger", "الأحمر", "أزرار الحذف، رسائل الخطأ، و«بحاجة إلى تعديل»")) + card("النصوص والحدود", c5r("text", "النصوص الأساسية", "لون الكلام العادي في كل الصفحات") + xr("subtle", "النصوص الفرعية", "الكلام الصغير الباهت: التواريخ والشروحات") + xr("border", "الحدود والخطوط", "إطار البطاقات والخانات والخطوط الفاصلة") + c5r("background", "خلفية الصفحة", "اللون البيج اللي ورا البطاقات"));
         })()}
         <div class="card st-card"><div class="st-ct">الشريط الجانبي</div>
-          <div class="st-row"><label class="st-sw"><input type="color" id="site-x-sidebarBg" value="${esc(theme.sidebarBg)}" /></label><div class="st-tx"><div class="st-lb">خلفية الشريط</div></div><span class="st-hex" id="site-x-sidebarBg-hex" dir="ltr">${esc(theme.sidebarBg)}</span></div>
-          <div class="st-row"><label class="st-sw"><input type="color" id="site-x-navActive" value="${esc(theme.navActive)}" /></label><div class="st-tx"><div class="st-lb">الصفحة المحددة</div><div class="st-hn">مثل «جميع تقارير الوحدة»</div></div><span class="st-hex" id="site-x-navActive-hex" dir="ltr">${esc(theme.navActive)}</span></div>
-          <div class="st-lb" style="margin:12px 0 8px;">بطاقات الهيكل (٥)</div>
+          <div class="st-row"><label class="st-sw"><input type="color" id="site-x-sidebarBg" value="${esc(theme.sidebarBg)}" /></label><div class="st-tx"><div class="st-lb">خلفية الشريط</div><div class="st-hn">لون خلفية القائمة الجانبية</div></div><span class="st-hex" id="site-x-sidebarBg-hex" dir="ltr">${esc(theme.sidebarBg)}</span></div>
+          <div class="st-row"><label class="st-sw"><input type="color" id="site-x-navActive" value="${esc(theme.navActive)}" /></label><div class="st-tx"><div class="st-lb">الصفحة المحددة</div><div class="st-hn">لون الصفحة المفتوحة في القائمة الجانبية</div></div><span class="st-hex" id="site-x-navActive-hex" dir="ltr">${esc(theme.navActive)}</span></div>
+          <div class="st-lb" style="margin:12px 0 2px;">بطاقات إدارة حقول الأقسام (٥)</div><div class="st-hn" style="margin-bottom:8px;">ألوان بطاقات الأقسام في صفحة «إدارة حقول الأقسام»، وتتكرر بالترتيب</div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">${theme.bs.map((c, i) => `<label class="st-sw"><input type="color" id="site-bs-${i}" value="${esc(c)}" /></label>`).join("")}</div>
         </div>
           </div>
           <div style="margin-top:14px;padding-top:12px;border-top:1px solid ${BORDER};">
       <div class="subhead" style="margin-top:0;">ألوان الأيقونات</div>
-      ${[["iconColor", "لون كل أيقونات الموقع (القوائم، الأزرار، البطاقات)", current.primary], ["fieldIconColor", "لون أيقونات إدارة حقول الأقسام (تتجاوز اللون العام)", theme.iconColor || current.primary]].map(([k, lb, def]) => `<div style="margin-bottom:14px;">${fieldLabel(lb)}
+      ${[["iconColor", "لون كل أيقونات الموقع (القوائم، الأزرار، البطاقات)", current.primary]].map(([k, lb, def]) => `<div style="margin-bottom:14px;">${fieldLabel(lb)}
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><input type="color" id="site-x-${k}" value="${esc(theme[k] || def)}" style="width:46px;height:36px;border:1px solid ${BORDER};border-radius:8px;cursor:pointer;padding:2px;" />
         ${theme[k] ? pillBtn("اللون الأصلي", { variant: "ghost", icon: iconX(14, INK), action: "reset-theme-key", data: { key: k } }) : `<span style="font-size:11.5px;color:${SUBTLE};">(الافتراضي)</span>`}</div></div>`).join("")}
       <div class="hint">ولكل حقل لونه الخاص من نافذة تعديل الحقل بإدارة حقول الأقسام. الأيقونات الحمراء/الخضراء/البيضاء ذات المعنى (حذف، نجاح، على الزر) تبقى كما هي.</div>
@@ -12522,11 +12522,13 @@ function renderSiteSettingsInner() {
           <div style="margin-top:10px;">${pillBtn("استعادة الألوان المتقدمة الافتراضية", { variant: "ghost", icon: iconX(14, INK), action: "restore-theme-defaults" })}</div>
         </details>
         </div>
-        <div style="position:sticky;top:12px;">
-        <div class="card st-card"><div class="st-ct">معاينة مباشرة</div>
-          <div class="st-prev" style="background:${esc(current.primary)};color:#fff;"><div>ترويسة التقرير</div><span style="display:inline-block;margin-top:8px;padding:4px 14px;border-radius:10px;background:${esc(theme.accent || current.primary)};font-weight:800;">زر</span></div>
-          <div class="st-prev" style="background:${esc(current.background)};color:${esc(theme.ink)};border:1px solid ${esc(theme.border)};margin-top:10px;"><div>بطاقة بنص أساسي</div><div style="color:${esc(theme.subtle)};font-size:12px;">نص فرعي</div></div>
-          <div class="st-prev" style="background:${esc(theme.green)}22;color:${esc(theme.green)};margin-top:10px;">حالة: مكتمل</div>
+        <div style="position:sticky;top:12px;flex:0 1 240px;min-width:200px;">
+        <div class="card st-card" style="padding:12px;"><div class="st-ct" style="font-size:13px;margin-bottom:6px;">معاينة مباشرة</div>
+          <div class="hint" style="margin:0 0 8px;font-size:11px;">تتغير مع الألوان قبل الحفظ</div>
+          <div class="st-prev" style="background:${esc(current.primary)};color:#fff;padding:8px 10px;font-size:12px;border-radius:10px;"><div>ترويسة التقرير</div><span style="display:inline-block;margin-top:5px;padding:2px 10px;border-radius:8px;background:${esc(current.primary)};font-size:11px;border:1px solid rgba(255,255,255,.35);">زر</span></div>
+          <div class="st-prev" style="background:${esc(current.background)};color:${esc(theme.ink)};border:1px solid ${esc(theme.border)};margin-top:6px;padding:8px 10px;font-size:12px;border-radius:10px;"><div>بطاقة بنص أساسي</div><div style="color:${esc(theme.subtle)};font-size:11px;font-weight:400;">نص فرعي</div></div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">${[[theme.green, "مكتمل"], [theme.gold, "قيد المراجعة"], [theme.danger, "حذف"]].map(([c, l]) => `<span style="font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:${esc(c || "#999")}22;color:${esc(c || "#999")};">${l}</span>`).join("")}</div>
+        </div>
         </div>
         </div>
       </div>
@@ -12625,8 +12627,8 @@ function renderSiteSettingsInner() {
     </div>
 
     <div class="card" data-st="brand" style="${stH("brand")}margin-bottom:16px;">
-      <div class="st-mini" aria-hidden="true"><b id="st-mini-name">${esc(current.platformName || DEFAULT_BRANDING.platformName)}</b><i></i><i></i><i></i><span id="st-mini-tag">${esc(current.sidebarTagline != null ? current.sidebarTagline : DEFAULT_BRANDING.sidebarTagline)}</span></div>
       <div class="subhead" style="margin-top:0;">الشريط الجانبي</div>
+      <div class="st-mini" aria-hidden="true"><b id="st-mini-name">${esc(current.platformName || DEFAULT_BRANDING.platformName)}</b><i></i><i></i><i></i><span id="st-mini-tag">${esc(current.sidebarTagline != null ? current.sidebarTagline : DEFAULT_BRANDING.sidebarTagline)}</span></div>
       <div style="margin-bottom:14px;">
         ${fieldLabel("اسم المنصة (يظهر بعنوان الشريط الجانبي)")}
         ${textInput("site-platform-name", current.platformName, DEFAULT_BRANDING.platformName)}
@@ -18181,7 +18183,7 @@ function fieldIconTileHtml(key, size, colorIdx, custom) {
   const c = PAL[idx % PAL.length];
   const svg = FIELD_SVG[key];
   const th_ = themeOf(S.siteSettings || dataStore.getSiteSettings());
-  const stroke = (custom && custom.iconColor) || th_.fieldIconColor || th_.iconColor || ROSE;
+  const stroke = (custom && custom.iconColor) || th_.iconColor || ROSE; /* b630: لون واحد للأيقونات */
   const bgCss = custom && custom.iconBg ? `linear-gradient(135deg,${mixHex(custom.iconBg, "#ffffff", 0.55)},${mixHex(custom.iconBg, "#ffffff", 0.1)})` : c.bg;
   const inner = svg ? `<svg width="${Math.round(size * 0.5)}" height="${Math.round(size * 0.5)}" viewBox="0 0 24 24" fill="none" stroke="${esc(stroke)}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block">${svg}</svg>` : `<span style="font-size:${Math.round(size * 0.5)}px;line-height:1;">${esc(key)}</span>`;
   return `<span style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.32)}px;background:${bgCss};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 10px rgba(80,40,60,0.10);">${inner}</span>`;
@@ -27744,7 +27746,7 @@ function applySiteColors(settings) {
   root.style.setProperty("--rose-dark", settings.primary);
   root.style.setProperty("--blush-bg", settings.background);
   const th = themeOf(settings);
-  root.style.setProperty("--accent", th.accent || settings.primary);
+  root.style.setProperty("--accent", settings.primary); /* b630: لون التمييز = الأساسي */
   INK = th.ink; SUBTLE = th.subtle; BORDER = th.border; GREEN = th.green; GOLD = th.gold; DANGER = th.danger; BLUE = th.blue;
   GREEN_BG = th.green === DEFAULT_THEME.green ? DEFAULT_THEME_BG.green : mixHex(th.green, "#ffffff", 0.88);
   GOLD_BG = th.gold === DEFAULT_THEME.gold ? DEFAULT_THEME_BG.gold : mixHex(th.gold, "#ffffff", 0.88);
