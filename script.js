@@ -17661,6 +17661,22 @@ function indImpPanelHtml() {
     ${table}${warn}`);
 }
 function indAddFromReportOn() { return (((S.siteSettings || {}).theme || {}).indAddFromReport) === true; }
+function mgToolbarHtml(o) { /* b632: شريط واحد لصفحتي المؤشرات والأهداف */
+  const b = (label, action, on) => `<button type="button" data-action="${action}" style="font-family:inherit;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:800;border:1px solid ${on ? ROSE : BORDER};background:${on ? ROSE : "#fff"};color:${on ? "#fff" : INK};">${label}</button>`;
+  return `<div class="card" style="margin-bottom:14px;padding:12px 14px;"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    ${b(o.addLabel + (o.addOpen ? " ▴" : ""), o.addAction, o.addOpen)}${b("إدخال من نص" + (o.impOpen ? " ▴" : ""), o.impAction, o.impOpen)}
+    <button type="button" data-action="${o.repAction}" style="font-family:inherit;min-height:40px;padding:0 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${o.repOn ? GREEN : BORDER};background:${o.repOn ? GREEN_BG : "#fff"};color:${o.repOn ? GREEN : INK};">${o.repOn ? "✓ " : ""}إضافة من التقرير: ${o.repOn ? "مفعّلة" : "مقفلة"}</button>
+  </div><div class="hint" style="margin:6px 0 0;font-size:11.5px;">${o.repOn ? esc(o.repHint || "") : "الوحدة تختار من المعتمد بس."}</div></div>`;
+}
+function mgGroupHtml(title, sub, inner, tone) {
+  return `<div class="card" style="margin-bottom:14px;padding:14px 16px;${tone === "gold" ? `border:1px solid ${GOLD};background:${GOLD_BG};` : ""}"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:15px;font-weight:800;color:${tone === "gold" ? "#8a5a1a" : ROSE};">${title}</span>${sub ? `<span style="font-size:12px;color:${SUBTLE};">${sub}</span>` : ""}</div>${inner}</div>`;
+}
+function mgScopeSel(id, cur, opts) { return `<select class="input" id="${id}" style="flex:1 1 160px;">${opts.map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? "selected" : ""}>الجهة: ${esc(l)}</option>`).join("")}</select>`; }
+function indScopeSelHtml() {
+  const usedUnits = []; const seen = new Set();
+  Object.values(scopeMap().ind || {}).forEach((l) => (l || []).forEach((u) => { if (!seen.has(u)) { seen.add(u); usedUnits.push(u); } }));
+  return mgScopeSel("ind-tab-sel", S.ui.indTab || "all", [["all", "الكل"], ["common", "للجميع"], ...usedUnits.map((u) => [u, (((S.units || []).find((x) => x.id === u)) || {}).name || u])]);
+}
 function indTabsHtml() {
   const cur = S.ui.indTab || "all";
   const usedUnits = []; const seen = new Set();
@@ -17679,26 +17695,18 @@ function renderIndicatorsManage() {
     const parts = [...common.map((d) => `«${d.name}» (للجميع)`), ...own.map((d) => `«${d.name}»`)];
     return `<div style="padding:14px 0;border-top:1px solid #efe6e6;display:flex;gap:10px;"><span style="width:8px;height:8px;border-radius:50%;background:#8aa38f;margin-top:9px;flex-shrink:0;"></span><div><div style="font-weight:800;font-size:15px;">${esc(u.name)}</div><div class="hint" style="margin:2px 0 0;">${own.length ? esc(parts.join(" + ")) : common.length ? esc(common.map((d) => `«${d.name}»`).join(" + ")) + " فقط، لأنه لا يوجد لها مؤشرات خاصة" : "لا توجد مؤشرات"}</div></div></div>`;
   }).join("");
+  const pendL = shown.filter((d) => indPendingOf(d.id)), apprL = shown.filter((d) => !indPendingOf(d.id));
   return `
   <div class="page-wrap"><div class="page-inner narrow">
-    <div style="margin-bottom:18px;">${topBarHtml({ title: "إدارة مؤشرات الأداء", subtitle: "كل مؤشر وهدف له «الجهة»: للكل أو قسم أو وحدة محددة", backAction: "nav-back-admin" })}</div>
-
-    ${uiCard(`<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="flex:1;min-width:220px;"><div style="font-size:16px;font-weight:800;">إضافة مؤشرات من صفحة تعبئة التقرير</div><div class="hint" style="margin:4px 0 0;">${indAddFromReportOn() ? "مفعّلة: الوحدة تقدر تضيف مؤشرًا جديدًا وهي تعبّي التقرير." : "مقفلة: الوحدة تختار من المؤشرات المعتمدة فقط، ولا تستطيع إضافة مؤشر جديد."}</div></div>${uiSoftBtn(indAddFromReportOn() ? "إيقاف" : "تفعيل", "ind-add-toggle", {}, true)}</div>`)}
-
-    ${S.ui.indImp ? indImpPanelHtml() : uiCard(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><div style="font-size:16px;font-weight:800;">إدخال من نص ${uiBadge("جديد", "green")}</div><div class="hint" style="margin:4px 0 0;">أضيفي أو حدّثي عدة مؤشرات دفعة واحدة، مع تحديد الجهة بسطر عنوان.</div></div>${uiSoftBtn("فتح الإدخال من نص", "ind-imp-open", {}, true)}</div>`)}
-
-    ${uiCard(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;"><span style="font-size:17px;font-weight:800;color:#7a2a3a;">المؤشرات المعتمدة</span>${uiBadge("جديد: الجهة", "green")}</div>
-      <input type="search" class="input" id="ind-q" placeholder="ابحثي عن مؤشر…" value="${esc(S.ui.indQ || "")}" style="margin-bottom:10px;max-width:420px" />
-      ${indTabsHtml()}
-      <div class="hint" style="margin:0 0 6px">اضغطي على المؤشر لفتح وحداته ومستهدفاتها.</div>
-      ${(() => { const n = defs.filter((d) => indPendingOf(d.id)).length; return n && S.isAdmin ? `<div class="ind-pend" style="margin-bottom:10px"><span>${arabicDigits(n)} ${n === 1 ? "مؤشر أضافته وحدة وينتظر" : "مؤشرات أضافتها الوحدات وتنتظر"} اعتمادك — تطلع أول القائمة. «اعتماد لها فقط» يبقيه للوحدة، و«اعتماد للجميع» يطلعه لكل الوحدات، ومن «تعديل» تغيرين بياناته أو تحذفينه.</span></div>` : ""; })()}
-      ${shown.length ? shown.slice().sort((a, b) => (indPendingOf(b.id) ? 1 : 0) - (indPendingOf(a.id) ? 1 : 0)).map((def) => indicatorDefRowHtml(def)).join("") : `<div class="hint" style="padding:24px;text-align:center;">لا توجد مؤشرات هنا.</div>`}
-      <div class="hint" style="margin-top:14px;">الإضافة من النص أو من النموذج المعتاد (تحت). لا تُحذف بالنص، بل من هنا فقط. عدد المؤشرات المعتمدة: ${defs.length}</div>`)}
-
-    ${uiCard(`<div style="font-size:16px;font-weight:800;margin-bottom:12px;cursor:pointer;" data-action="ind-form-toggle">إضافة مؤشر بالنموذج المعتاد ${S.ui.indFormOpen ? "▴" : "▾"}</div>${S.ui.indFormOpen ? `${indicatorDefFieldsHtml("new-ind", indicatorFormState("new-ind"))}${pillBtn("إضافة مؤشر", { icon: iconPlus(15, "#fff"), action: "add-indicator-def" })}` : ""}`)}
-
+    <div style="margin-bottom:14px;">${topBarHtml({ title: "إدارة مؤشرات الأداء", subtitle: "كل مؤشر له «الجهة»: للجميع أو قسم أو وحدة محددة", backAction: "nav-back-admin" })}</div>
+    ${mgToolbarHtml({ addLabel: "＋ إضافة مؤشر", addAction: "ind-form-toggle", addOpen: !!S.ui.indFormOpen, impAction: S.ui.indImp ? "ind-imp-close" : "ind-imp-open", impOpen: !!S.ui.indImp, repOn: indAddFromReportOn(), repAction: "ind-add-toggle", repHint: "الوحدة تقدر تضيف مؤشر جديد وهي تعبّي التقرير، ويوصلك هنا ينتظر اعتمادك." })}
+    ${S.ui.indFormOpen ? uiCard(`<div style="font-size:16px;font-weight:800;margin-bottom:12px;cursor:pointer;" data-action="ind-form-toggle">إضافة مؤشر بالنموذج المعتاد ${S.ui.indFormOpen ? "▴" : "▾"}</div>${S.ui.indFormOpen ? `${indicatorDefFieldsHtml("new-ind", indicatorFormState("new-ind"))}${pillBtn("إضافة مؤشر", { icon: iconPlus(15, "#fff"), action: "add-indicator-def" })}` : ""}`) : ""}
+    ${S.ui.indImp ? indImpPanelHtml() : ""}
+    ${pendL.length && S.isAdmin ? mgGroupHtml("⏳ تنتظر اعتمادك", `${arabicDigits(pendL.length)} أضافتها الوحدات`, pendL.map((d) => indicatorDefRowHtml(d)).join(""), "gold") : ""}
+    ${mgGroupHtml("المؤشرات المعتمدة", "(" + arabicDigits(defs.length) + ")", `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><input type="search" class="input" id="ind-q" placeholder="ابحثي عن مؤشر…" value="${esc(S.ui.indQ || "")}" style="flex:2 1 220px;" />${indScopeSelHtml()}</div>
+      <div class="hint" style="margin:0 0 6px">اضغطي على المؤشر لفتح وحداته ومستهدفاتها. الحذف من هنا بس.</div>
+      ${apprL.length ? apprL.map((def) => indicatorDefRowHtml(def)).join("") : `<div class="hint" style="padding:24px;text-align:center;">لا توجد مؤشرات هنا.</div>`}`)}
     ${rmAcc("ind-shared", "المؤشرات المشتركة بين وحدات", "مؤشر واحد تُجمع فيه أرقام عدة وحدات", sharedIndManageHtml().replace(/^<div class="card"[^>]*>/, "<div>"), false)}
-
     ${rmAcc("ind-see", "ماذا ترى كل وحدة؟", "المؤشرات اللي تطلع لكل وحدة", `${see || `<div class="hint">لا توجد وحدات.</div>`}<div style="margin-top:12px;background:#fbefc9;border-radius:12px;padding:12px 16px;font-size:12.5px;color:#7a5a00;">الأهداف التشغيلية تعمل بنفس الطريقة: الهدف الاستراتيجي للجميع، والتشغيلي لوحدة أو أكثر.</div>`, false)}
   </div></div>`;
 }
@@ -17848,16 +17856,15 @@ function goalsListHtml(operational) {
   const used = []; const seen = new Set(); operational.forEach((g) => scopeOf("og", g.id).forEach((u) => { if (!seen.has(u)) { seen.add(u); used.push(u); } }));
   const nPend = operational.filter((g) => ogPendingOf(g.id)).length, nDup = operational.filter((g) => simOf(g).length).length;
   const tabs = [["all", "الكل (" + arabicDigits(operational.length) + ")"], ["common", "للجميع"]].concat(nDup ? [["dup", "مكرر/مشابه (" + arabicDigits(nDup) + ")"]] : []).concat(nPend ? [["pending", "بانتظار اعتمادك (" + arabicDigits(nPend) + ")"]] : []).concat(used.sort((a, b) => unitName(a).localeCompare(unitName(b), "ar")).map((u) => [u, unitName(u) || u]));
-  let list = operational.filter((g) => { const sc = scopeOf("og", g.id); return tab === "all" ? true : tab === "common" ? !sc.length : tab === "dup" ? simOf(g).length > 0 : tab === "pending" ? !!ogPendingOf(g.id) : sc.includes(tab); }).filter((g) => !q || String(g.name || "").toLowerCase().includes(q));
+  let list = operational.filter((g) => !(ogPendingOf(g.id) && S.isAdmin)).filter((g) => { const sc = scopeOf("og", g.id); return tab === "all" ? true : tab === "common" ? !sc.length : tab === "dup" ? simOf(g).length > 0 : tab === "pending" ? !!ogPendingOf(g.id) : sc.includes(tab); }).filter((g) => !q || String(g.name || "").toLowerCase().includes(q));
   const idx = new Map(operational.map((g, i) => [g.id, i]));
   const grp = (g) => (ogPendingOf(g.id) ? 0 : simOf(g).length ? 1 : !scopeOf("og", g.id).length ? 2 : 3);
   const dupKey = (g) => { const sm = simOf(g); return [g.name].concat(sm.map((x) => x.g.name)).sort()[0]; };
   list = list.slice().sort((a, b) => grp(a) - grp(b) || (grp(a) === 1 ? dupKey(a).localeCompare(dupKey(b), "ar") : 0) || (grp(a) === 3 ? unitName(scopeOf("og", a.id)[0]).localeCompare(unitName(scopeOf("og", b.id)[0]), "ar") : 0) || idx.get(a.id) - idx.get(b.id));
-  return `<div class="card" style="padding:16px 18px">
-    <input type="search" class="input" id="og-q" placeholder="ابحثي عن هدف…" value="${esc(S.ui.ogQ || "")}" style="margin-bottom:10px;max-width:420px" />
-    <div style="display:flex;gap:4px;flex-wrap:wrap;background:#f3eeea;border-radius:16px;padding:6px;margin-bottom:10px">${tabs.map(([k, l]) => `<button type="button" data-action="og-tab" data-tab="${esc(k)}" style="font-family:inherit;border:none;cursor:pointer;border-radius:12px;padding:9px 16px;font-size:13px;font-weight:${tab === k ? 800 : 600};background:${tab === k ? "#fff" : "transparent"};color:${tab === k ? "#7a2a3a" : "#8b7e82"}">${esc(l)}</button>`).join("")}</div>
-    ${nPend && S.isAdmin ? `<div class="ind-pend" style="margin-bottom:10px"><span>${arabicDigits(nPend)} ${nPend === 1 ? "هدف أضافته وحدة وينتظر" : "أهداف أضافتها الوحدات وتنتظر"} اعتمادك — تطلع أول القائمة.</span></div>` : ""}
-    <div class="hint" style="margin:0 0 6px">الترتيب: بانتظار الاعتماد، ثم المكرر، ثم «للجميع»، ثم أهداف كل وحدة. اضغطي على الهدف لفتح وحداته ومستهدفاته.</div>
+  return `<div><div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <input type="search" class="input" id="og-q" placeholder="ابحثي عن هدف…" value="${esc(S.ui.ogQ || "")}" style="flex:2 1 220px;" />${mgScopeSel("og-tab-sel", tab === "pending" ? "all" : tab, tabs.filter(([k]) => k !== "pending"))}</div>
+    <div style="display:none">${tabs.map(([k, l]) => `<button type="button" data-action="og-tab" data-tab="${esc(k)}" style="font-family:inherit;border:none;cursor:pointer;border-radius:12px;padding:9px 16px;font-size:13px;font-weight:${tab === k ? 800 : 600};background:${tab === k ? "#fff" : "transparent"};color:${tab === k ? "#7a2a3a" : "#8b7e82"}">${esc(l)}</button>`).join("")}</div>
+    <div class="hint" style="margin:8px 0 6px">الترتيب: المكرر، ثم «للجميع»، ثم أهداف كل وحدة. اضغطي على الهدف لفتح وحداته ومستهدفاته.</div>
     ${list.length ? list.map((g) => goalsListRowHtml("Operational", g)).join("") : `<div class="hint" style="padding:20px;text-align:center">لا توجد أهداف هنا.</div>`}
   </div>`;
 }
@@ -17929,22 +17936,25 @@ function goalImpPanelHtml() {
     ${rows ? `<div style="margin-top:12px;">${rows}</div>` : ""}
     <div class="hint" style="margin-top:12px;">يضيف الجديد فقط ولا يحذف ولا يغيّر هدفًا موجودًا. السطر اللي يحتاج تصحيح ما يُطبّق. والهدف المشابه لهدف موجود يُوقَف ويُنبَّه عليه، وللإضافة رغم التشابه ابدئي السطر بـ +.</div>`);
 }
-function renderGoalsManage() {
+function renderGoalsManage() { /* b632: نفس ترتيب صفحة المؤشرات */
   const operational = S.goalsDefinitions.operational || [];
+  const pend = operational.filter((g) => ogPendingOf(g.id));
+  const units = (S.units || []).filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive");
+  const common = operational.filter((g) => !scopeOf("og", g.id).length);
+  const see = units.map((u) => { const own = operational.filter((g) => scopeOf("og", g.id).includes(u.id));
+    return `<div style="padding:12px 0;border-top:1px solid #efe6e6;display:flex;gap:10px;"><span style="width:8px;height:8px;border-radius:50%;background:#8aa38f;margin-top:8px;flex-shrink:0;"></span><div><div style="font-weight:800;font-size:14px;">${esc(u.name)}</div><div class="hint" style="margin:2px 0 0;">${own.length ? esc(own.map((g) => "«" + g.name + "»").join("، ")) : "ما لها أهداف خاصة"}${common.length ? ` · + ${arabicDigits(common.length)} للجميع` : ""}</div></div></div>`; }).join("");
   return `
   <div class="page-wrap"><div class="page-inner narrow">
-    ${topBarHtml({ title: "إدارة الأهداف والمستهدفات", subtitle: "قائمة الأهداف التشغيلية المعتمدة وربط كل هدف بوحدة أو أكثر", backAction: "nav-back-admin" })}
-
-    ${uiCard(`<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;"><div style="flex:1;min-width:220px;"><div style="font-size:16px;font-weight:800;">إضافة أهداف من صفحة تعبئة التقرير</div><div class="hint" style="margin:4px 0 0;">${goalAddFromReportOn() ? "مفعّلة: الموظفة تقدر تضيف هدفًا غير موجود وهي تعبّي التقرير، ويُضاف هنا للقائمة العامة." : "مقفلة: الوحدة تختار من الأهداف المعتمدة فقط."}</div></div>${uiSoftBtn(goalAddFromReportOn() ? "إيقاف" : "تفعيل", "goal-add-toggle", {}, true)}</div>`)}
-    ${S.ui.goalImp ? goalImpPanelHtml() : uiCard(`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><div style="font-size:16px;font-weight:800;">إدخال من نص ${uiBadge("جديد", "green")}</div><div class="hint" style="margin:4px 0 0;">أهداف تشغيلية، سطر لكل هدف، وعنوان [الوحدة] قبلها لربطها.</div></div>${uiSoftBtn("فتح الإدخال من نص", "goal-imp-open", {}, true)}</div>`)}
-    <div style="font-size:13px;font-weight:800;color:${ROSE};margin:6px 0 10px;">الأهداف التشغيلية</div>
-    <div class="card" style="margin-bottom:14px;"><div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <div style="margin-bottom:14px;">${topBarHtml({ title: "إدارة الأهداف والمستهدفات", subtitle: "الأهداف التشغيلية المعتمدة وربط كل هدف بوحدة أو أكثر", backAction: "nav-back-admin" })}</div>
+    ${mgToolbarHtml({ addLabel: "＋ إضافة هدف", addAction: "og-add-toggle", addOpen: !!S.ui.ogAddOpen, impAction: S.ui.goalImp ? "goal-imp-close" : "goal-imp-open", impOpen: !!S.ui.goalImp, repOn: goalAddFromReportOn(), repAction: "goal-add-toggle", repHint: "الوحدة تقدر تضيف هدف جديد وهي تعبّي التقرير، ويوصلك هنا ينتظر اعتمادك." })}
+    ${S.ui.ogAddOpen ? `<div class="card" style="margin-bottom:14px;"><div style="display:flex;gap:8px;flex-wrap:wrap;">
       <input class="input" id="new-operational-goal" style="flex:2;min-width:200px;" placeholder="نص الهدف التشغيلي" value="${esc(S.ui.newOpText || "")}" />
       ${pillBtn("إضافة", { icon: iconPlus(15, "#fff"), action: "add-operational-goal" })}
-    </div>${S.ui.goalDupMsg ? `<div style="margin-top:8px;font-size:12px;color:#a1302f;background:#fdeee0;border-radius:8px;padding:8px 10px;">${esc(S.ui.goalDupMsg)}</div>` : ""}</div>
-    <div style="display:flex;flex-direction:column;gap:14px;">
-      ${operational.length === 0 ? `<div style="font-size:12px;color:${SUBTLE}">لا توجد أهداف تشغيلية بعد.</div>` : goalsListHtml(operational)}
-    </div>
+    </div>${S.ui.goalDupMsg ? `<div style="margin-top:8px;font-size:12px;color:#a1302f;background:#fdeee0;border-radius:8px;padding:8px 10px;">${esc(S.ui.goalDupMsg)}</div>` : ""}</div>` : ""}
+    ${S.ui.goalImp ? goalImpPanelHtml() : ""}
+    ${pend.length && S.isAdmin ? mgGroupHtml("⏳ تنتظر اعتمادك", `${arabicDigits(pend.length)} أضافتها الوحدات`, pend.map((g) => goalsListRowHtml("Operational", g)).join(""), "gold") : ""}
+    ${mgGroupHtml("الأهداف التشغيلية المعتمدة", "(" + arabicDigits(operational.length - (S.isAdmin ? pend.length : 0)) + ")", operational.length === 0 ? `<div class="hint">لا توجد أهداف تشغيلية بعد.</div>` : goalsListHtml(operational))}
+    ${rmAcc("og-see", "ماذا ترى كل وحدة؟", "الأهداف اللي تطلع لكل وحدة", see || `<div class="hint">لا توجد وحدات.</div>`, false)}
   </div></div>`;
 }
 
@@ -24916,6 +24926,8 @@ function attachFormListeners() {
       if (el.value) cfg._dashShapes[el.dataset.dshSec] = el.value; else delete cfg._dashShapes[el.dataset.dshSec]; cfg._dashShapesV2 = cfg._dashShapesV2 || {}; if (el.value) cfg._dashShapesV2[el.dataset.dshSec] = true; else delete cfg._dashShapesV2[el.dataset.dshSec];
       S.dashboardConfig = cfg; dataStore.saveDashboardConfig(cfg); render(); return;
     }
+    if (el.id === "ind-tab-sel") { S.ui.indTab = el.value; render(); return; }
+    if (el.id === "og-tab-sel") { S.ui.ogTab = el.value; render(); return; }
     if (el.id === "ar-dept-sel") { S.ui.arDeptSel = el.value; S.ui.arDeptErr = ""; render(); return; }
     if (el.dataset && el.dataset.ar && S.isAdmin) { /* b627: الرابط ينحفظ أول ما تطلعين من الخانة */
       const k = el.dataset.ar, v = String(el.value || "").trim();
@@ -26767,6 +26779,7 @@ function attachClickListener() {
       /* ---------- indicators management ---------- */
       case "goal-imp-open": S.ui.goalImp = { text: "", preview: null }; render(); break;
       case "goal-imp-close": S.ui.goalImp = null; render(); break;
+      case "og-add-toggle": S.ui.ogAddOpen = !S.ui.ogAddOpen; render(); break;
       case "goal-imp-preview": { const el = document.getElementById("goal-imp-text"); const b = S.ui.goalImp || {}; b.text = el ? el.value : b.text; b.preview = goalImpParse(b.text); S.ui.goalImp = b; render(); break; }
       case "goal-imp-apply": {
         const el = document.getElementById("goal-imp-text"); const b = S.ui.goalImp || {}; if (el) b.text = el.value;

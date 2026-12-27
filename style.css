@@ -2657,3 +2657,13 @@ html body .smm *,html body .smv *,html body .smh *,html body .smc *,html body .s
 html body .smm-h b,html body .smm-r,html body .smm-w{text-align:start!important}
 html body .smv-tile,html body .smv-ring,html body .smh-ring,html body .smc-vd,html body .smc-bc,html body table.smc-t td,html body table.smc-t th{text-align:center!important}
 html body table.smc-t td:first-child,html body table.smc-t th:first-child{text-align:start!important}
+/* b633: صفوف إدارة المؤشرات والأهداف تحت بعض بأعمدة ثابتة (كانت قاعدة .ind-row الخاصة بالتقرير تقلبها لصف أفقي) */
+.ind-row:has(> .ind-row-h){display:block;gap:0}
+.ind-row-h{display:grid;grid-template-columns:minmax(0,1fr) 190px 120px;align-items:center;gap:10px}
+.ind-row-h > .ind-row-t{min-width:0}
+.ind-row-h > .ind-tags{justify-content:flex-start}
+.ind-row-h > .ind-acts{justify-content:flex-end}
+.ind-row-h > .ind-pend{grid-column:1/-1;order:9}
+@media (max-width:640px){.ind-row-h{grid-template-columns:minmax(0,1fr) auto}.ind-row-h > .ind-tags{grid-column:1/-1;order:5}}
+.ind-row-h > .ind-row-t{order:1}.ind-row-h > .ind-tags{order:2}.ind-row-h > .ind-acts{order:3}
+@media (max-width:640px){.ind-row-h > .ind-tags{order:5}}
