@@ -5535,7 +5535,7 @@ function routeChainLevels(unit) { // المستويات فوق الوحدة (ل�
   while (l && (l = olFind(l.parentId)) && g++ < 50) { if (olLevelHasAccount(l)) out.push(l); }
   return out;
 }
-function routeUpOptions(unit) { const ch = routeChainLevels(unit || routeUnitCtx()); return ch.length ? ["الوحدة فقط", ...ch.map((l) => l.name)] : ROUTE_TO_OPTIONS; }
+function routeUpOptions(unit) { const ch = routeChainLevels(unit || routeUnitCtx()).filter(lvReviewsItems); return ch.length ? ["الوحدة فقط", ...ch.map((l) => l.name)] : ROUTE_TO_OPTIONS; }
 function routeLvLabel(x) { x = String(x || ""); if (ROUTE_LV_LABEL[x]) return ROUTE_LV_LABEL[x]; if (x.indexOf("lvl:") === 0) { const l = olFind(x.slice(4)); return l ? l.name : ""; } return ""; }
 function routeTreeLevelOf(it) { const t = String((it && it.routeTo) || "").trim(); return t ? (olActive().find((l) => l.name === t && olLevelHasAccount(l)) || null) : null; }
 function myRouteLevelIds() {
@@ -5629,8 +5629,8 @@ function routeDecide(id, dec, note) {
     const hist = (it.routeHist || []).concat([{ lvl: hl, dec, note: note || "", at: Date.now() }]);
     if (dec === "done") return { ...it, routeHist: hist, routeDone: true, routeCur: hl };
     if (tree) { const nx = routeNextAbove(cur.slice(4)); return nx ? { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id } : { ...it, routeHist: hist, routeCur: "exec", routeCurLevel: "" }; }
-    if (lv === "unit") { try { const u0 = (S.units || []).find((x) => x.id === uid_), nx = routeChainLevels(u0)[0]; if (nx) return olLevelIsExec(nx) ? { ...it, routeHist: hist, routeCur: "exec", routeCurLevel: "" } : { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id }; } catch (e) {} return { ...it, routeHist: hist, routeCur: "dept", routeCurLevel: "" }; } /* b571: من الوحدة لأول مستوى فوقها */
-    if (lv === "dept") { try { const u0 = (S.units || []).find((x) => x.id === uid_), ch = routeChainLevels(u0), my = myRouteLevelIds(), i0 = ch.findIndex((l) => my.has(l.id)), nx = i0 >= 0 ? ch[i0 + 1] : null; if (nx && nx.linkKind === "office") return { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id }; } catch (e) {} } /* b554: من القسم للمكتب إذا فوقه في الهيكل */
+    if (lv === "unit") { try { const u0 = (S.units || []).find((x) => x.id === uid_), nx = routeChainLevels(u0).filter(lvReviewsItems)[0]; if (nx) return olLevelIsExec(nx) ? { ...it, routeHist: hist, routeCur: "exec", routeCurLevel: "" } : { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id }; } catch (e) {} return { ...it, routeHist: hist, routeCur: "dept", routeCurLevel: "" }; } /* b571: من الوحدة لأول مستوى فوقها */
+    if (lv === "dept") { try { const u0 = (S.units || []).find((x) => x.id === uid_), my = myRouteLevelIds(), ch = routeChainLevels(u0).filter((l) => my.has(l.id) || lvReviewsItems(l)), i0 = ch.findIndex((l) => my.has(l.id)), nx = i0 >= 0 ? ch[i0 + 1] : null; if (nx && nx.linkKind === "office") return { ...it, routeHist: hist, routeCur: "lvl:" + nx.id, routeCurLevel: nx.id }; } catch (e) {} } /* b554: من القسم للمكتب إذا فوقه في الهيكل */
     return { ...it, routeHist: hist, routeCur: ROUTE_NEXT[lv] || "exec", routeCurLevel: "" };
   });
   saveReportEntry(uid_, { ...entry, sections: { ...entry.sections, [owner]: { ...sec, data: { ...sec.data, [sc.arrayKey]: nextArr } } } });
@@ -12836,10 +12836,14 @@ function renderCurationUnified() {
    بالملخص التنفيذي والتقرير الإداري النهائي — تُخزَّن كجزء من بيانات القسم
    نفسها، بدون أي جدول أو تبويب جديد بقاعدة البيانات. ---- */
 /* b603: «اعتماد أبرز النتائج»: القسم/المكتب يعتمد بس للوحدات اللي هو أقرب مستوى فوقها — الوحدة اللي لها مديرة قسم (أو مستوى بحساب) تحته تعتمد عندها */
+function lvReviewsItems(l) { /* b638: مستوى دوره ما فيه «اعتماد أبرز النتائج» ولا «ما يحتاج قرار» = مراجعة بس (مثل مديرة الشؤون التعليمية) */
+  try { const rid = l && (l.roleId || typeRoleOf("level")); if (!rid) return true; const r = rolesList().find((x) => x.id === rid); if (!r) return true;
+    const pg = ((r.permissions || {}).pages) || []; return pg.includes("department-curation") || pg.includes("items-inbox"); } catch (e) { return true; }
+}
 function curDirectUnits(units, kind, id) {
   try {
     const my = olActive().find((l) => l.linkKind === kind && l.linkId === id); if (!my) return units;
-    return (units || []).filter((u) => { const ch = routeChainLevels(u), i = ch.findIndex((l) => l.id === my.id); return i <= 0; });
+    return (units || []).filter((u) => { const ch = routeChainLevels(u).filter((l) => l.id === my.id || lvReviewsItems(l)), i = ch.findIndex((l) => l.id === my.id); return i <= 0; }); /* b638: المستوى اللي دوره مراجعة بس ما يحجب الوحدات عن اللي فوقه */
   } catch (e) { return units; }
 }
 function curationKey(kind, reportId, itemId) { return `${kind}:${reportId}:${itemId}`; }
