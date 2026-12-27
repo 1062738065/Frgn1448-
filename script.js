@@ -2992,10 +2992,11 @@ function baseRoleChoiceCardsHtml(ids) {
           </button>`;
   }).join("");
 }
+function pSort(l) { /* b637: ترتيب الأشخاص بأزرار ▲▼ (يُحفظ في created_at) */ return (l || []).map((p, i) => [p, i]).sort((a, b) => (Number(a[0].createdAt) || 0) - (Number(b[0].createdAt) || 0) || a[1] - b[1]).map((x) => x[0]); }
 function ownerActivePersons(kind, id) {
   if (!id) return [];
   const roles = rolesList();
-  return personsList().filter((p) => p.status !== "disabled" && (p.ownerKind || "unit") === kind && p.ownerId === id && roles.some((r) => r.id === p.roleId && r.status !== "disabled"));
+  return pSort(personsList().filter((p) => p.status !== "disabled" && (p.ownerKind || "unit") === kind && p.ownerId === id && roles.some((r) => r.id === p.roleId && r.status !== "disabled")));
 }
 function unitActivePersons(unitId) { return ownerActivePersons("unit", unitId); }
 function personCardsHtml(list) {
@@ -8025,7 +8026,7 @@ function olRowHtml(l, depth) {
   const linked = olLinkedEntity(l);
   const desc = olDescendantIds(l.id).length;
   const ownerKind = l.linkKind === "dept" ? "department" : l.linkKind;
-  const owners = l.linkKind ? personsList().filter((x) => x.status !== "disabled" && (x.ownerKind || "unit") === ownerKind && x.ownerId === l.linkId) : [];
+  const owners = l.linkKind ? pSort(personsList().filter((x) => x.status !== "disabled" && (x.ownerKind || "unit") === ownerKind && x.ownerId === l.linkId)) : [];
   const sub = l.linkKind === "unit" || l.linkKind === "office" || l.linkKind === "dept"
     ? (owners.length ? (l.linkKind === "dept" ? "مديرة القسم: " : "") + owners.map((x) => x.name).slice(0, 2).join("، ") : (l.type || "بلا أشخاص"))
     : (l.type || "");
@@ -8519,7 +8520,7 @@ function olCardsViewHtml() {
   const path = autoPathObj();
   const card = (l) => {
     const unit = (S.units || []).find((u) => u.id === l.linkId);
-    const people = personsList().filter((x) => x.status !== "disabled" && (x.ownerKind || "unit") === "unit" && x.ownerId === l.linkId);
+    const people = pSort(personsList().filter((x) => x.status !== "disabled" && (x.ownerKind || "unit") === "unit" && x.ownerId === l.linkId));
     const stages = path && path.status === "active" ? apFlow(apStageList(path, unit)).length : 0;
     const sel = ui.selected === l.id;
     const dim = !people.length;
@@ -16230,12 +16231,13 @@ function structSimplePeopleHtml(type, e, key) {
   const kind = STRUCT_OWNER_KIND[type];
   const ui = S.ui;
   const roles = rolesList();
-  const list = personsList().filter((p) => (p.ownerKind || "unit") === kind && p.ownerId === e.id);
+  const list = pSort(personsList().filter((p) => (p.ownerKind || "unit") === kind && p.ownerId === e.id));
   const roleSel = (p) => `<select class="input" data-action="struct-person-role" data-id="${esc(p.id)}" style="width:150px;padding:6px 8px;font-size:12.5px;">
     <option value="">— بلا دور —</option>${roles.map((r) => `<option value="${esc(r.id)}" ${p.roleId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>`;
-  const rows = list.map((p) => {
+  const rows = list.map((p, pi) => {
     const on = p.status !== "disabled";
     const menu = ui.structPersonMenu === p.id;
+    const mv = (dir, dis, ic) => `<button class="icon-btn" style="width:28px;height:28px;border:1px solid ${BORDER};font-size:11px;${dis ? "opacity:.3;cursor:default;" : ""}" ${dis ? "disabled" : ""} data-action="person-move" data-id="${esc(p.id)}" data-dir="${dir}" title="${dir === "up" ? "لفوق" : "لتحت"}" aria-label="${dir === "up" ? "لفوق" : "لتحت"}">${ic}</button>`;
     const hasOv = p.permsOverride && (Array.isArray(p.permsOverride.pages) || Array.isArray(p.permsOverride.actions));
     const perm = ui.personPermEditId === p.id ? personPermsEditorHtml(p) : "";
     if (ui.personEditId === p.id) {
@@ -16249,6 +16251,7 @@ function structSimplePeopleHtml(type, e, key) {
       <span style="width:32px;height:32px;border-radius:50%;background:${ROSE};color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;">${esc((p.name || "؟").charAt(0))}</span>
       <div style="flex:1;min-width:110px;font-size:13.5px;font-weight:700;">${esc(p.name)}<div style="font-size:10.5px;color:${SUBTLE};font-weight:500;">${personEffectivePin(p) ? "برمز" : "بلا رمز"}${hasOv ? " • استثناء خاص" : ""}${on ? "" : " • معطّل"}</div></div>
       ${roleSel(p)}
+      <span style="display:inline-flex;gap:4px;">${mv("up", pi === 0, "▲")}${mv("down", pi === list.length - 1, "▼")}</span>
       <button class="icon-btn" style="width:32px;height:32px;border:1px solid ${BORDER}" data-action="struct-person-menu" data-id="${esc(p.id)}" title="المزيد">⋯</button>
       ${menu ? `<div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${ui.personConfirmDeleteId === p.id
         ? `${pillBtn("تأكيد الحذف", { variant: "danger", action: "person-delete", data: { id: p.id } })}${pillBtn("تراجع", { variant: "ghost", action: "person-delete-cancel" })}`
@@ -26062,6 +26065,17 @@ function attachClickListener() {
         S.persons = [...personsList(), { id: uid("person"), name, ownerKind: ds.kind, ownerId: ds.id, roleId, pin, permsOverride: {}, status: "active", createdAt: Date.now() }];
         dataStore.savePersons(S.persons);
         S.ui.structPersonError = null; render(); break;
+      }
+      case "person-move": {
+        const all = personsList(); const me = all.find((p) => p.id === ds.id); if (!me) break;
+        const sib = pSort(all.filter((p) => (p.ownerKind || "unit") === (me.ownerKind || "unit") && p.ownerId === me.ownerId));
+        const i = sib.findIndex((p) => p.id === me.id), j = ds.dir === "up" ? i - 1 : i + 1; if (j < 0 || j >= sib.length) break;
+        const base = Date.now() - sib.length * 1000; const ts = {}; sib.forEach((p, k) => { ts[p.id] = Number(p.createdAt) || 0; });
+        const vals = sib.map((p) => ts[p.id]); const distinct = new Set(vals).size === vals.length && vals.every((v, k) => k === 0 || v > vals[k - 1]);
+        if (!distinct) sib.forEach((p, k) => { ts[p.id] = base + k * 1000; });
+        const a = sib[i].id, b = sib[j].id, t = ts[a]; ts[a] = ts[b]; ts[b] = t;
+        S.persons = all.map((p) => (p.id in ts && ts[p.id] !== (Number(p.createdAt) || 0)) ? { ...p, createdAt: ts[p.id] } : p);
+        dataStore.savePersons(S.persons); render(); break;
       }
       case "struct-person-save": {
         const g = (id) => { const el = document.getElementById(id); return el ? String(el.value || "").trim() : ""; };
