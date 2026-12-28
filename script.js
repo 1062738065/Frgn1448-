@@ -19410,13 +19410,45 @@ async function evdDelete(id) {
 async function evdOpen(id) {
   const it = evdFind(id); if (!it) return;
   if (!evdCanSee(it)) { alert("هذا الشاهد غير متاح لك."); return; }
-  if (it.kind === "link") { if (/^https?:\/\//i.test(it.url || "")) window.open(it.url, "_blank", "noopener"); return; }
+  if (it.kind === "link") {
+    const fid = evdDriveFileId(it.url);
+    if (fid) { /* b643: ملف الشاهد في Drive خاص — يجيه الموقع من السكربت بعد الدخول ويفتحه هنا */
+      const a = archiveCfg(themeOf(S.siteSettings || {}));
+      if (a.scriptUrl && /^https:\/\//.test(a.scriptUrl)) {
+        const ld = evdLoadingOverlay(it.name);
+        try {
+          const out = await archivePost(a, { action: "readEvidenceFile", fileId: fid });
+          ld.remove();
+          const bin = atob(out.data || ""), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          evdShowBlob(new Blob([arr], { type: out.mime || "application/octet-stream" }), it.name || out.name || "", it.kind);
+          return;
+        } catch (e) { ld.remove(); evdLinkOverlay(it, /ليس من ملفات الشواهد|إجراء غير معروف/.test(String((e && e.message) || e)) ? "" : "ما قدرت أجيب الملف من Drive: " + ((e && e.message) || e)); return; }
+      }
+    }
+    if (/^https?:\/\//i.test(it.url || "")) window.open(it.url, "_blank", "noopener"); return;
+  }
   if (it.kind === "text") { S.ui.evdShow = S.ui.evdShow === id ? null : id; render(); return; }
   let data = it.file_data;
   if (!data && dbConnected()) { const r = await supabaseRequest(`evidence_repo?id=eq.${encodeURIComponent(id)}&select=file_data&limit=1`); data = r.ok && r.data && r.data[0] && r.data[0].file_data; }
   if (!data) { alert("تعذّر فتح الملف."); return; }
+  try { evdShowBlob(await (await fetch(data)).blob(), it.name || "", it.kind); } catch (e) { alert("تعذّر فتح الملف."); }
+}
+function evdDriveFileId(url) { const m = /drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]{10,})/.exec(String(url || "")); return m ? m[1] : ""; }
+function evdLoadingOverlay(name) {
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(30,10,15,.6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;direction:rtl;font-family:inherit;";
+  ov.textContent = "جارٍ فتح الشاهد" + (name ? " «" + name + "»" : "") + "…"; document.body.appendChild(ov); return ov;
+}
+function evdLinkOverlay(it, msg) { /* رابط Drive مو من مجلد الشواهد (رابط خارجي): زر يفتحه بضغطة (عشان ما ينحجب) */
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(30,10,15,.6);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;";
+  ov.innerHTML = `<div style="background:#fff;border-radius:16px;padding:18px;max-width:420px;text-align:center;font-family:inherit;">${msg ? `<div style="color:${DANGER};font-size:13px;margin-bottom:10px;">${esc(msg)}</div>` : ""}<div style="font-weight:800;margin-bottom:12px;">${esc(it.name || "الشاهد")}</div><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" class="pill-btn" style="display:inline-flex;text-decoration:none;">فتح الرابط ↗</a> <button type="button" class="pill-btn pill-ghost">إغلاق</button></div>`;
+  ov.addEventListener("click", (ev) => { if (ev.target === ov || ev.target.tagName === "BUTTON" || ev.target.tagName === "A") ov.remove(); });
+  document.body.appendChild(ov);
+}
+function evdShowBlob(b, name, kind) {
   try {
-    const b = await (await fetch(data)).blob(), u = URL.createObjectURL(b), isImg = /^image\//.test(b.type) || it.kind === "image";
+    const it = { name }; const u = URL.createObjectURL(b), isImg = /^image\//.test(b.type) || kind === "image";
     const ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(30,10,15,.78);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px;";
     ov.innerHTML = `<div style="display:flex;gap:10px;align-items:center;color:#fff;font-weight:700;direction:rtl;"><span>${esc(it.name || "")}</span><a href="${u}" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">فتح في تبويب ↗</a><button type="button" style="background:#fff;border:0;border-radius:999px;padding:4px 14px;font-weight:800;cursor:pointer;">إغلاق ✕</button></div>${isImg ? `<img src="${u}" style="max-width:96vw;max-height:80vh;border-radius:10px;background:#fff;" />` : `<iframe src="${u}" style="width:96vw;height:80vh;border:0;border-radius:10px;background:#fff;"></iframe>`}`;
@@ -28257,6 +28289,13 @@ function boot() {
   sessionRestore().catch(() => { sessionClear(); });
 }
 
+/* b643: أي رابط في الموقع لملف شاهد في Drive (في التقرير أو المستودع) يفتح من السكربت بدل الرابط المباشر (الملف خاص) */
+document.addEventListener("click", (e) => { try {
+  const a = e.target && e.target.closest && e.target.closest('a[href*="drive.google.com"]'); if (!a) return;
+  const fid = evdDriveFileId(a.getAttribute("href")); if (!fid) return;
+  const it = (typeof evdRepo === "function" ? evdRepo() : []).find((x) => x && x.kind === "link" && evdDriveFileId(x.url) === fid); if (!it) return;
+  e.preventDefault(); e.stopPropagation(); evdOpen(it.id);
+} catch (x) {} }, true);
 document.addEventListener("click", (e) => { try { if (S.ui && S.ui.sdOpen && !(e.target.closest && e.target.closest(".sd-hd"))) { S.ui.sdOpen = null; render(); } } catch (x) {} });
 document.addEventListener("DOMContentLoaded", boot);
 
