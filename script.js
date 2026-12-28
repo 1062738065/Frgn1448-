@@ -9455,7 +9455,7 @@ async function arcReRun() {
   }
   S.ui.arcRe = { msg: `انتهى: رُفع ${list.length - S.ui.arcRe.fail} من ${list.length}${S.ui.arcRe.fail ? ` وفشل ${S.ui.arcRe.fail} — السبب: ${S.ui.arcRe.err || "غير معروف"}` : ""}.`, fail: S.ui.arcRe.fail }; render();
 }
-function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, wordCopy: true, pdfFromWord: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, entityFolders: {}, ...((theme && theme.archive) || {}) }; }
+function archiveCfg(theme) { return { enabled: false, drive: false, sheet: false, wordCopy: true, pdfFromWord: false, scriptUrl: "", rootFolder: "", unitFolders: false, senderEmail: "", deptFolders: {}, entityFolders: {}, shareEmails: {}, ...((theme && theme.archive) || {}) }; }
 
 /* ===== نقل «دليل التحقق» القديم إلى «أدلة تحقق الهدف» (معاينة ثم تأكيد؛ لا يحذف القديم) ===== */
 function evMigScan() {
@@ -9618,7 +9618,7 @@ function archiveCardHtml(theme) { /* b627: مجموعات تنطوي، حفظ ت
   const g1 = grp("main", "١ الأرشفة", "", `
     ${fld("الأرشفة التلقائية عند الاعتماد النهائي", `<div>${tog("enabled", a.enabled ? "مفعّلة" : "متوقفة")}</div>`)}
     ${fld("أماكن الحفظ", `<div style="display:flex;gap:8px;flex-wrap:wrap;"><span style="min-height:40px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;border:1px solid ${GREEN};background:${GREEN_BG};color:${GREEN};font-size:13px;font-weight:700;">✓ القاعدة (دائمًا)</span>${tog("drive", "Google Drive")}${tog("sheet", "Google Sheet")}</div>`)}
-    ${a.drive ? fld("رابط سكربت Drive", inp("scriptUrl", "https://script.google.com/macros/s/…/exec"), bad(a.scriptUrl) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "") + fld("المجلد المركزي", inp("rootFolder", "https://drive.google.com/drive/folders/…"), bad(a.rootFolder) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "تنرتب داخله: القسم ← الوحدة ← الفترة.") : ""}`, true);
+    ${a.drive ? fld("رابط سكربت Drive", inp("scriptUrl", "https://script.google.com/macros/s/…/exec"), bad(a.scriptUrl) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "") + fld("المجلد المركزي", inp("rootFolder", "https://drive.google.com/drive/folders/…"), bad(a.rootFolder) ? `<span style="color:${DANGER};">الرابط لازم يبدأ بـ https://</span>` : "تنرتب داخله: القسم ← الوحدة ← السنة ← نوع الفترة (والشواهد وملفات الأدوات داخل السنة). المجلدات تنسوى تلقائيًا.") : ""}`, true);
   const g2 = a.drive ? grp("files", "٢ الملفات", "", `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 12px;">
       ${fld("مجلد لكل وحدة", `<div>${tog("unitFolders", a.unitFolders ? "مفعّل" : "متوقف")}</div>`)}
@@ -9627,10 +9627,23 @@ function archiveCardHtml(theme) { /* b627: مجموعات تنطوي، حفظ ت
     </div>`, true) : "";
   const g3 = a.drive ? grp("depts", "٣ مجلدات الأقسام", `(اختياري${withF.length ? " · " + svAr(withF.length) + " لها مجلد" : ""})`, deptInner, false) : "";
   const g4 = grp("per", "٤ الأرشيف الكامل — الفترات لكل مسمى", "", arcPerCardHtml(a), true);
+  const shm = a.shareEmails || {}, shK = Object.keys(shm).filter((k) => shm[k]);
+  const shUnits = (S.units || []).filter((u) => u.status === "active" && u.role !== "admin" && u.role !== "executive" && u.role !== "self_report");
+  const shName = (k) => k.indexOf("u:") === 0 ? ((shUnits.find((u) => u.id === k.slice(2)) || (S.units || []).find((u) => u.id === k.slice(2)) || {}).name || "وحدة") : nameOf(k.slice(2));
+  const shSel = S.ui.arShSel || "";
+  const shInner = `<div class="hint" style="margin:0 0 8px;">اختياري. اكتبي بريد Google للوحدة أو القسم، والسكربت يشارك مجلدها في المجلد المركزي معها «عارض» تلقائيًا أول ما ينحفظ فيه شي (مرة وحدة). مجلد القسم فيه كل وحداته.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+      <select class="input" id="ar-sh-sel" style="flex:1 1 200px;"><option value="">اختاري الوحدة أو القسم…</option><optgroup label="الأقسام">${boxes.map((b) => `<option value="d:${esc(b.k)}" ${shSel === "d:" + b.k ? "selected" : ""}>${esc(b.name)}${shm["d:" + b.k] ? " ✓" : ""}</option>`).join("")}</optgroup><optgroup label="الوحدات">${shUnits.map((u) => `<option value="u:${esc(u.id)}" ${shSel === "u:" + u.id ? "selected" : ""}>${esc(u.name)}${shm["u:" + u.id] ? " ✓" : ""}</option>`).join("")}</optgroup></select>
+      <input type="email" class="input" id="ar-sh-mail" value="${esc(shSel ? (shm[shSel] || "") : "")}" placeholder="name@gmail.com" dir="ltr" style="flex:2 1 220px;min-width:0;" />
+      <button type="button" class="pill-btn" data-action="ar-sh-add">${shSel && shm[shSel] ? "تحديث" : "إضافة"}</button>
+    </div>
+    ${S.ui.arShErr ? `<div class="error-box" style="margin-bottom:8px;">${esc(S.ui.arShErr)}</div>` : ""}
+    ${shK.length ? `<div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">اللي لهم مشاركة (${svAr(shK.length)})</div>${shK.map((k) => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid ${BORDER};flex-wrap:wrap;"><span style="flex:1;font-size:13px;">${k.indexOf("d:") === 0 ? "🏢" : "👤"} ${esc(shName(k))} <span dir="ltr" style="color:${SUBTLE};font-size:12px;">${esc(shm[k])}</span></span><button type="button" class="pill-btn pill-ghost" data-action="ar-sh-edit" data-k="${esc(k)}">تعديل</button><button type="button" class="pill-btn pill-ghost" data-action="ar-sh-del" data-k="${esc(k)}" style="color:${DANGER};">إزالة</button></div>`).join("")}` : ""}`;
+  const g6 = a.drive ? grp("share", "٦ المشاركة التلقائية للوحدات والأقسام", `(اختياري${shK.length ? " · " + svAr(shK.length) : ""})`, shInner, false) : "";
   const g5 = a.drive ? grp("backup", "٥ النسخ الاحتياطية وإعادة الأرشفة", "", arcBackupHtml() + arcRestoreHtml() + arcReuploadHtml(), false) : "";
   return `<div class="card" style="margin-bottom:16px;">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;"><div class="subhead" style="margin:0;flex:1;">الأرشفة و Drive</div><span style="font-size:12px;color:${SUBTLE};">كل تغيير هنا ينحفظ تلقائيًا</span></div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;">${g1}${g2}${g4}${g3}${g5}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;">${g1}${g2}${g4}${g3}${g6}${g5}</div>
   </div>`;
 }
 function dashIsSecKey(k) { return k === "indBoard" || k === "goalsBoard" || String(k).indexOf("fld_") === 0; }
@@ -15489,7 +15502,8 @@ async function upArchiveFinal() {
   else {
     try {
       const pdf = await blobToBase64(await upFinalPdfBlob());
-      const out = await archivePost(a, { action: "saveReport", pdf, rootFolderId: archiveFolderId(a.rootFolder), extraFolderIds: efs, unitFolders: false, shareEmail: a.senderEmail || "", dept: "التقرير الإداري النهائي", unit: "السكرتارية", period: "التقرير الإداري النهائي", year: "", fileName: "التقرير الإداري النهائي.pdf", status: "approved", reportId: "final-report" });
+      const fyr = String(hijriYearFromTs(Date.now()) || ""), fper = (upPeriodsOnly().join("، ") || "عام");
+      const out = await archivePost(a, { action: "saveReport", layout: 2, isFinal: true, year: fyr, periodType: fper, extra2: efs.map((id) => ({ id, path: ["التقرير الإداري النهائي", fyr, fper] })), pdf, rootFolderId: archiveFolderId(a.rootFolder), extraFolderIds: efs, unitFolders: false, shareEmail: a.senderEmail || "", dept: "التقرير الإداري النهائي", unit: "السكرتارية", period: "التقرير الإداري النهائي", year: "", fileName: "التقرير الإداري النهائي.pdf", status: "approved", reportId: "final-report" });
       res = { ok: true, url: out.url || "" };
     } catch (e) { res = { ok: false, error: (e && e.message) || String(e) }; }
   }
@@ -19431,9 +19445,9 @@ function evdFormHtml() {
   const kindBtns = `<select class="input" data-evf="kind"><option value="">اختاري طريقة الإضافة</option>${kinds.map((k) => `<option value="${k[0]}" ${kindOn && f.kind === k[0] ? "selected" : ""}>${k[1]}</option>`).join("")}</select>`;
   const depts = (S.departments || []).filter((x) => x.status === "active").map((x) => x.name), progs = evdProgramNames();
   let content = "";
-  if (f.kind === "link") content = fieldWrap("رابط الملف", true, inpE("url", "https://..."));
+  if (f.kind === "link") content = fieldWrap("رابط الملف", true, inpE("url", "https://...")) + (f.upOk ? `<div style="font-size:12px;color:${GREEN};font-weight:700;margin:-6px 0 10px">${esc(f.upOk)}</div>` : "");
   else if (f.kind === "text") content = fieldWrap("نص الشاهد", true, `<textarea class="input" style="min-height:90px" data-evf="body" placeholder="اكتبي نص الشاهد">${esc(f.body || "")}</textarea>`);
-  else content = fieldWrap(f.kind === "image" ? "الصورة" : "الملف (PDF أو مستند، حتى ٢٫٥ ميجا)", true, `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><input type="file" data-evf="${f.kind}" accept="${f.kind === "image" ? "image/*" : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"}" />${f.file_name ? `<span class="hint" style="margin:0;">${esc(f.file_name)}</span><button type="button" class="pill-ghost" style="padding:2px 10px;" data-action="evr-file-clear">إزالة</button>` : ""}</div>`);
+  else content = (f.upBusy ? `<div style="font-size:12.5px;color:${ROSE};font-weight:700;margin-bottom:6px">جارٍ رفع الملف لـ Drive…</div>` : "") + fieldWrap(f.kind === "image" ? "الصورة" : (evdDriveOk() ? "الملف (PDF أو مستند، حتى ١٥ ميجا — ينحفظ في Drive)" : "الملف (PDF أو مستند، حتى ٢٫٥ ميجا)"), true, `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><input type="file" data-evf="${f.kind}" accept="${f.kind === "image" ? "image/*" : ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"}" />${f.file_name ? `<span class="hint" style="margin:0;">${esc(f.file_name)}</span><button type="button" class="pill-ghost" style="padding:2px 10px;" data-action="evr-file-clear">إزالة</button>` : ""}</div>`);
   return `<div class="repeat-item" style="border:1px solid ${ROSE};">
     <div class="repeat-item-head"><span class="repeat-item-title">${f.id ? "تعديل الشاهد" : "إضافة شاهد جديد"}</span></div>
     ${fieldWrap("نوع الشاهد", true, selE("type", EVIDENCE_TYPES_LIST, "اختاري نوع الشاهد"))}
@@ -19447,11 +19461,44 @@ function evdFormHtml() {
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">${pillBtn(f.busy ? "جارٍ الحفظ…" : (f.ret ? "حفظ وربطه بالهدف" : "حفظ الشاهد"), { variant: "primary", action: "evr-save" })}${pillBtn("إلغاء", { variant: "ghost", action: "evr-cancel" })}</div>
   </div>`;
 }
+/* b641: ملفات الشواهد (PDF/Word…) تنرفع لمجلد «الشواهد والمرفقات» في Drive (مجلد الوحدة أو المركزي ← الوحدة) عن طريق سكربت Drive،
+   والشاهد يصير «رابط». لو Drive مو مضبوط أو فشل الرفع، يرجع للطريقة القديمة (داخل القاعدة لين ٢٫٥ ميجا). */
+const EVD_DRIVE_MAX = 15 * 1024 * 1024;
+function evdDriveTarget() {
+  const a = archiveCfg(themeOf(S.siteSettings || {}));
+  if (!a.drive || !a.scriptUrl || !/^https:\/\//.test(a.scriptUrl)) return null;
+  const unit = (S.units || []).find((u) => u.id === S.currentUnitId) || { id: S.currentUnitId, name: "" };
+  let uId = ""; try { const uArc = usArchiveGet(unit.id) || {}; uId = uArc.on === false ? "" : archiveFolderId(uArc.folder); } catch (e) { uId = ""; }
+  const rootId = archiveFolderId(a.rootFolder);
+  return (uId || rootId) ? { a, unit, uId, rootId } : null;
+}
+function evdDriveOk() { try { return !!evdDriveTarget(); } catch (e) { return false; } }
+async function evdUploadToDrive(f, file) {
+  const t = evdDriveTarget(); if (!t) return;
+  if (file.size > EVD_DRIVE_MAX) { alert("حجم الملف أكبر من ١٥ ميجا. ارفعيه في درايف بنفسك وأدخلي رابطه بطريقة «رابط خارجي»."); return; }
+  f.upBusy = true; f.msg = ""; render();
+  try {
+    const data = await blobToBase64(file);
+    const nm = (new Date().toISOString().slice(0, 10) + " — " + file.name).replace(/[\\\/:*?"<>|]/g, "-");
+    const out = await archivePost(t.a, { action: "saveEvidenceFile", layout: 2, dept: unitParentName(t.unit) || "بدون قسم", year: String(hijriYearFromTs(Date.now()) || ""), ...arcShareFor(t.a, t.unit), data, fileName: nm, mime: file.type || "application/octet-stream", folderId: t.uId, rootFolderId: t.rootId, unit: t.unit.name || "" });
+    if (!out || !out.url) throw new Error((out && out.error) || "ما رجع رابط");
+    f.kind = "link"; f.url = out.url; f.file_data = ""; f.file_name = file.name; f.driveId = out.id || "";
+    if (!String(f.name || "").trim()) f.name = file.name.replace(/\.[^.]+$/, "");
+    f.upOk = "انرفع الملف لـ Drive (مجلد «الشواهد والمرفقات») ✓";
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (/إجراء غير معروف/.test(msg)) f.msg = "سكربت Drive قديم — حدّثيه (b641). مؤقتًا: الملف لين ٢٫٥ ميجا ينحفظ مثل قبل.";
+    else f.msg = "ما انرفع لـ Drive: " + msg;
+    if (file.size <= EVD_FILE_MAX) { const fr = new FileReader(); fr.onload = () => { f.file_data = String(fr.result); f.file_name = file.name; render(); }; fr.readAsDataURL(file); }
+  }
+  f.upBusy = false; render();
+}
 function evdFormInput(el, typing) {
   const f = S.ui.evdForm; if (!f) return; const k = el.dataset.evf;
   if (el.type === "file") {
     const file = el.files && el.files[0]; if (!file) return;
-    if (k === "image") { evdResizeImage(file, 1200, 0.75).then((u) => { f.file_data = u; f.file_name = file.name; render(); }).catch((err) => alert((err && err.message) || "تعذّر تحميل الصورة")); return; }
+    if (k === "image") { evdResizeImage(file, 1000, 0.7) /* b641: أصغر (~نص الحجم) */.then((u) => { f.file_data = u; f.file_name = file.name; render(); }).catch((err) => alert((err && err.message) || "تعذّر تحميل الصورة")); return; }
+    if (evdDriveOk()) { evdUploadToDrive(f, file); el.value = ""; return; } /* b641: الملف يروح لـ Drive والقاعدة تحفظ الرابط */
     if (file.size > EVD_FILE_MAX) { alert("حجم الملف أكبر من ٢٫٥ ميجا. ارفعيه في درايف وأدخلي رابطه بطريقة «رابط خارجي»."); el.value = ""; return; }
     const fr = new FileReader(); fr.onload = () => { f.file_data = String(fr.result); f.file_name = file.name; render(); }; fr.onerror = () => alert("تعذّرت قراءة الملف"); fr.readAsDataURL(file);
     return;
@@ -20304,7 +20351,7 @@ async function svSaveToolFile(id, file) {
   try {
     const data = await blobToBase64(file);
     const nm = (String(t0.name || "أداة").trim() + " — " + file.name).replace(/[\\\/:*?"<>|]/g, "-");
-    const out = await archivePost(a, { action: "saveToolFile", data, fileName: nm, mime: file.type || "application/octet-stream", folderId: uId, rootFolderId: rootId, unit: unit.name || "" });
+    const out = await archivePost(a, { action: "saveToolFile", layout: 2, dept: unitParentName(unit) || "بدون قسم", year: arcYearOf(getCurrentReportEntry()), ...arcShareFor(a, unit), data, fileName: nm, mime: file.type || "application/octet-stream", folderId: uId, rootFolderId: rootId, unit: unit.name || "" });
     const t = svFindTool(id);
     const rf = { id: out.id, url: out.url, name: out.name || nm, at: Date.now() };
     if (t) { t.resultsFile = rf; autoSaveSchedule(); }
@@ -23983,7 +24030,39 @@ function shareReportText(unit, report) { return `تقرير «${report.label || 
 
 /* ---- استيراد من تقارير سابقة ---- */
 function impSourceReports(unit, report) {
-  return ensureUnitReportsLoaded(unit.id).filter((r) => r.id !== report.id && isReportArchived(r));
+  const loc = ensureUnitReportsLoaded(unit.id).filter((r) => r.id !== report.id && isReportArchived(r));
+  const drv = ((S.ui.imp && S.ui.imp.dreps) || []).filter((r) => !loc.some((x) => x.id === r.srcId));
+  return loc.concat(drv);
+}
+/* b642: «من Drive» — يقرأ نسخ البيانات (JSON) المحفوظة مع كل تقرير مؤرشف في مجلد الوحدة بالمجلد المركزي */
+async function impDriveList() {
+  const im = S.ui.imp; if (!im) return;
+  const a = archiveCfg(themeOf(S.siteSettings || {}));
+  const unit = (S.units || []).find((u) => u.id === S.currentUnitId) || {};
+  const rootId = archiveFolderId(a.rootFolder);
+  if (!a.scriptUrl || !rootId) { im.dErr = "Drive مو مضبوط في «الأرشفة و Drive» (رابط السكربت والمجلد المركزي)."; render(); return; }
+  im.dBusy = true; im.dErr = ""; render();
+  try {
+    const out = await archivePost(a, { action: "listReportData", rootFolderId: rootId, dept: unitParentName(unit) || "بدون قسم", unit: unit.name || "" });
+    im.dlist = out.items || [];
+  } catch (e) { const m = String((e && e.message) || e); im.dErr = /إجراء غير معروف/.test(m) ? "سكربت Drive قديم — حدّثيه (b642)." : "ما قدرت أقرأ من Drive: " + m; im.dlist = []; }
+  im.dBusy = false; render();
+}
+async function impDrivePick(fileId) {
+  const im = S.ui.imp; if (!im) return;
+  im.dreps = im.dreps || [];
+  const have = im.dreps.find((r) => r.id === "drv:" + fileId);
+  if (have) { im.sel[have.id] = !im.sel[have.id]; render(); return; }
+  const a = archiveCfg(themeOf(S.siteSettings || {}));
+  im.dBusy = true; im.dErr = ""; render();
+  try {
+    const out = await archivePost(a, { action: "readReportData", fileId });
+    const o = JSON.parse(out.text || "{}");
+    if (!o || o.kind !== "furqan-report" || !o.report || !o.report.sections) throw new Error("الملف مو نسخة تقرير من المنصة");
+    const r = { ...o.report, srcId: o.report.id, id: "drv:" + fileId, label: (o.report.label || "تقرير") + " — من Drive" };
+    im.dreps.push(r); im.sel[r.id] = true;
+  } catch (e) { im.dErr = "ما قدرت أفتح الملف: " + ((e && e.message) || e); }
+  im.dBusy = false; render();
 }
 function impKeyLabel(sid, key) {
   const sc = SECTION_FIELD_SCHEMAS[sid];
@@ -24000,12 +24079,21 @@ function importModalHtml(unit, report) {
   const rowBtn = (act, attrs, on, title, sub) => `<button type="button" data-action="${act}" ${attrs} style="display:flex;align-items:center;gap:10px;width:100%;text-align:right;background:#fff;border:1px solid ${on ? ROSE : BORDER};border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;">${chk(on)}<span style="flex:1;"><span style="display:block;font-weight:700;font-size:13px;color:${INK};">${esc(title)}</span>${sub ? `<span style="display:block;font-size:11px;color:${SUBTLE};">${esc(sub)}</span>` : ""}</span></button>`;
   let body = "";
   if (im.step === 1) {
+    if (im.src === "drive") {
+      const dl = im.dlist || [];
+      body = `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><button type="button" data-action="imp-src" data-s="" style="border:1px solid ${BORDER};background:#fff;border-radius:999px;padding:6px 14px;font-family:inherit;cursor:pointer;">↩ من الموقع</button><span style="font-size:13px;font-weight:800;align-self:center;">من Drive (نسخ التقارير المؤرشفة)</span></div>
+        ${im.dBusy ? `<div class="hint">جارٍ القراءة من Drive…</div>` : ""}${im.dErr ? `<div class="error-box" style="margin-bottom:8px;">${esc(im.dErr)}</div>` : ""}
+        ${!im.dBusy && !im.dErr && !dl.length ? `<div class="hint">ما فيه نسخ محفوظة في Drive لهذه الوحدة. (النسخ تنحفظ مع كل تقرير يتأرشف من b642 وطالع.)</div>` : ""}
+        ${dl.map((f) => rowBtn("imp-dpick", `data-id="${esc(f.id)}"`, !!im.sel["drv:" + f.id], f.name.replace(/\.json$/i, ""), [f.year, f.period].filter(Boolean).join(" · "))).join("")}
+        <div style="display:flex;justify-content:flex-end;margin-top:10px;">${pillBtn("التالي", { action: "imp-next", disabled: !Object.values(im.sel).some(Boolean) })}</div>`;
+    } else {
     const all = impSourceReports(unit, report);
     const types = [...new Set(all.map((r) => reportPeriodType(r) || "أخرى"))];
     const list = all.filter((r) => !im.type || (reportPeriodType(r) || "أخرى") === im.type);
     body = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">${["", ...types].map((t) => `<button type="button" data-action="imp-type" data-t="${esc(t)}" style="border:1px solid ${im.type === t ? ROSE : BORDER};background:${im.type === t ? ROSE : "#fff"};color:${im.type === t ? "#fff" : INK};border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;cursor:pointer;">${t ? esc(t) : "الكل"}</button>`).join("")}</div>
       ${list.length ? list.map((r) => rowBtn("imp-pick", `data-id="${esc(r.id)}"`, !!im.sel[r.id], r.label || "تقرير", reportPeriodType(r) || "")).join("") : `<div class="hint">لا توجد تقارير معتمدة سابقة لهذه الجهة.</div>`}
-      <div style="display:flex;justify-content:flex-end;margin-top:10px;">${pillBtn("التالي", { action: "imp-next", disabled: !Object.values(im.sel).some(Boolean) })}</div>`;
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap;"><button type="button" data-action="imp-src" data-s="drive" style="border:1px dashed ${ROSE};background:#fff;color:${ROSE};border-radius:999px;padding:6px 14px;font-family:inherit;cursor:pointer;font-weight:700;">☁️ من Drive</button>${pillBtn("التالي", { action: "imp-next", disabled: !Object.values(im.sel).some(Boolean) })}</div>`;
+    }
   } else {
     const reps = impSourceReports(unit, report).filter((r) => im.sel[r.id]);
     body = reps.map((r) => {
@@ -24575,6 +24663,12 @@ async function archivePost(a, payload) {
   if (!out || !out.ok) throw new Error((out && out.error) || "فشل غير معروف");
   return out;
 }
+/* b642: ترتيب Drive الجديد — القسم ← الوحدة ← السنة ← نوع الفترة، والشواهد وملفات الأدوات داخل السنة */
+function arcYearOf(report) { const y = (report && report.shared && report.shared.hijriYear) || (report && report.sections && report.sections.basic && report.sections.basic.data && report.sections.basic.data.hijriYear) || ""; return String(y || hijriYearFromTs(Date.now()) || "").trim(); }
+function arcPeriodOf(report) { return String(reportPeriodType(report) || "أخرى").trim(); }
+function arcEmailOk(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim()); }
+function arcShareFor(a, unit) { const m = a.shareEmails || {}; return { unitEmail: (unit && m["u:" + unit.id]) || "", deptEmail: (unit && m["d:" + unitFolderKey(unit)]) || "" }; }
+function arcReportJson(unit, report) { try { return JSON.stringify({ kind: "furqan-report", v: 1, savedAt: Date.now(), unit: { id: unit.id, name: unit.name || "" }, dept: unitParentName(unit) || "", report }); } catch (e) { return ""; } }
 function archiveMeta(unit, report) {
   const yr = (report.shared && report.shared.hijriYear) || "";
   return { dept: unitParentName(unit) || "بدون قسم", unit: unit.name, period: (report.label || "تقرير"), year: yr, fileName: reportFileBase(unit, report) + ".pdf", status: report.status, reportId: report.id };
@@ -24600,7 +24694,13 @@ async function archiveRunTarget(target, unit, report, pdfBlob) {
       const pdf = await blobToBase64(pdfBlob || await reportPdfBlob(unit, report, true));
       let docx = "";
       if (a.wordCopy) { try { docx = await blobToBase64(await reportDocxBlob(unit, report)); } catch (e) { console.warn("docx", e); } }
-      const out = await archivePost(a, { action: "saveReport", pdf, ...(docx ? { docx, docxName: meta.fileName.replace(/\.pdf$/i, "") + ".docx", pdfFromWord: !!a.pdfFromWord } : {}), rootFolderId: rootId, extraFolderIds: extra, unitFolders: !!a.unitFolders, shareEmail: a.senderEmail || "", ...meta });
+      const yr = arcYearOf(report), per = arcPeriodOf(report), dnm = unitParentName(unit) || "بدون قسم";
+      const extra2 = [];
+      if (uId) extra2.push({ id: uId, path: [yr, per] });
+      if (dId && dId !== uId) extra2.push({ id: dId, path: [unit.name, yr, per] });
+      { const oId = unit.officeId ? archiveFolderId(ef["office:" + unit.officeId] || "") : ""; if (oId && !extra2.some((x) => x.id === oId)) extra2.push({ id: oId, path: [unit.name, yr, per] }); }
+      [ef.sec, ef.exec].forEach((u) => { const id = archiveFolderId(u || ""); if (id && !extra2.some((x) => x.id === id)) extra2.push({ id, path: [dnm, unit.name, yr, per] }); });
+      const out = await archivePost(a, { action: "saveReport", layout: 2, year: yr, periodType: per, extra2, json: arcReportJson(unit, report), ...arcShareFor(a, unit), pdf, ...(docx ? { docx, docxName: meta.fileName.replace(/\.pdf$/i, "") + ".docx", pdfFromWord: !!a.pdfFromWord } : {}), rootFolderId: rootId, extraFolderIds: extra, unitFolders: true, shareEmail: a.senderEmail || "", ...meta });
       return { ok: true, url: out.url || "", docUrl: out.docUrl || "", warn: (out.warnings || []).join(" — ") };
     }
     const out = await archivePost(a, { action: "logReport", by: (S.currentUser && S.currentUser.name) || "", at: new Date().toISOString(), ...meta });
@@ -24980,6 +25080,7 @@ function attachFormListeners() {
     if (el.id === "ind-tab-sel") { S.ui.indTab = el.value; render(); return; }
     if (el.id === "og-tab-sel") { S.ui.ogTab = el.value; render(); return; }
     if (el.id === "ar-dept-sel") { S.ui.arDeptSel = el.value; S.ui.arDeptErr = ""; render(); return; }
+    if (el.id === "ar-sh-sel") { S.ui.arShSel = el.value; S.ui.arShErr = ""; render(); return; }
     if (el.dataset && el.dataset.ar && S.isAdmin) { /* b627: الرابط ينحفظ أول ما تطلعين من الخانة */
       const k = el.dataset.ar, v = String(el.value || "").trim();
       if (v && !/^https:\/\//.test(v)) { alert("الرابط لازم يبدأ بـ https://"); return; }
@@ -25763,6 +25864,19 @@ function attachClickListener() {
         saveSiteTheme((th) => { const c = archiveCfg(th || {}); const df = { ...(c.deptFolders || {}) }; delete df[k]; return { archive: { ...c, deptFolders: df } }; });
         if (S.ui.arDeptSel === k) S.ui.arDeptSel = ""; render(); break;
       }
+      case "ar-sh-edit": { S.ui.arShSel = ds.k; S.ui.arShErr = ""; render(); setTimeout(() => { const el = document.getElementById("ar-sh-mail"); if (el) el.focus(); }, 30); break; }
+      case "ar-sh-del": {
+        if (!S.isAdmin) break; const k = ds.k;
+        saveSiteTheme((th) => { const c = archiveCfg(th || {}); const m = { ...(c.shareEmails || {}) }; delete m[k]; return { archive: { ...c, shareEmails: m } }; });
+        if (S.ui.arShSel === k) S.ui.arShSel = ""; render(); break;
+      }
+      case "ar-sh-add": {
+        if (!S.isAdmin) break; const k = (document.getElementById("ar-sh-sel") || {}).value || ""; const v = String((document.getElementById("ar-sh-mail") || {}).value || "").trim();
+        if (!k) { S.ui.arShErr = "اختاري الوحدة أو القسم أول."; render(); break; }
+        if (!arcEmailOk(v)) { S.ui.arShErr = "اكتبي بريد صحيح (مثل name@gmail.com)."; render(); break; }
+        saveSiteTheme((th) => { const c = archiveCfg(th || {}); return { archive: { ...c, shareEmails: { ...(c.shareEmails || {}), [k]: v } } }; });
+        S.ui.arShErr = ""; S.ui.arShSel = ""; render(); break;
+      }
       case "ar-dept-add": {
         if (!S.isAdmin) break; const k = (document.getElementById("ar-dept-sel") || {}).value || ""; const v = String((document.getElementById("ar-dept-url") || {}).value || "").trim();
         if (!k) { S.ui.arDeptErr = "اختاري القسم أول."; render(); break; }
@@ -26440,8 +26554,10 @@ function attachClickListener() {
       case "imp-open": S.ui.imp = { open: true, step: 1, type: "", sel: {}, keys: {}, cols: {}, mode: "append" }; render(); break;
       case "imp-close": if (e.target.closest("[data-stop]") && !e.target.closest("button[data-action=imp-close]")) break; S.ui.imp = null; render(); break;
       case "imp-type": S.ui.imp.type = ds.t || ""; render(); break;
+      case "imp-src": { const im = S.ui.imp; if (!im) break; im.src = ds.s || ""; if (im.src === "drive" && !im.dlist && !im.dBusy) impDriveList(); else render(); break; }
+      case "imp-dpick": impDrivePick(ds.id); break;
       case "imp-pick": S.ui.imp.sel[ds.id] = !S.ui.imp.sel[ds.id]; render(); break;
-      case "imp-next": { const im = S.ui.imp; im.step = 2; Object.keys(im.sel).filter((i) => im.sel[i]).forEach((i) => { const r = ensureUnitReportsLoaded(S.currentUnitId).find((x) => x.id === i); if (r) impKeysOf(r, S.activeSectionId).forEach((k) => { if (im.keys[i + "|" + k] === undefined) im.keys[i + "|" + k] = true; }); }); render(); break; }
+      case "imp-next": { const im = S.ui.imp; im.step = 2; Object.keys(im.sel).filter((i) => im.sel[i]).forEach((i) => { const r = impSourceReports(S.units.find((u) => u.id === S.currentUnitId) || { id: S.currentUnitId }, getCurrentReportEntry() || {}).find((x) => x.id === i); if (r) impKeysOf(r, S.activeSectionId).forEach((k) => { if (im.keys[i + "|" + k] === undefined) im.keys[i + "|" + k] = true; }); }); render(); break; }
       case "imp-back": S.ui.imp.step = 1; render(); break;
       case "imp-key": { const k = ds.id + "|" + ds.k; S.ui.imp.keys[k] = !S.ui.imp.keys[k]; render(); break; }
       case "imp-col": { const k = ds.id + "|" + ds.f; S.ui.imp.cols[k] = S.ui.imp.cols[k] === false; render(); break; }
