@@ -17874,8 +17874,15 @@ function scopeEditorHtml(kind, id) {
 }
 /* b467: مؤشرات أضافتها الوحدات وتنتظر اعتماد مديرة النظام */
 function indPendingMap() { return (((S.siteSettings || {}).theme || {}).indPending) || {}; }
-function indPendingOf(id) { const m = indPendingMap()[id]; return m && (S.indicatorDefinitions || []).some((d) => d.id === id) ? m : null; }
+function indPendingOf(id) { return null; /* b644: ما فيه انتظار اعتماد — كله معتمد تلقائيًا */ const m = indPendingMap()[id]; return m && (S.indicatorDefinitions || []).some((d) => d.id === id) ? m : null; }
 function indPendingClear(id) { saveSiteTheme((th) => { const m = { ...((th || {}).indPending || {}) }; delete m[id]; return { indPending: m }; }); }
+/* b644: الهدف أو المؤشر اللي أضافته الوحدة من تقريرها ينعتمد تلقائيًا لوحدتها، وتطلع شارة «أضافته: الوحدة» */
+function addedByBadge(kind, id) {
+  const th = (S.siteSettings || {}).theme || {}; const m = (kind === "ind" ? th.indAddedBy : th.ogAddedBy) || {}; const x = m[id] || ((kind === "ind" ? th.indPending : th.ogPending) || {})[id];
+  if (!x || !x.unit) return "";
+  const un = ((S.units || []).find((u) => u.id === x.unit) || {}).name || "وحدة";
+  return uiBadge("أضافته: " + un, "grey");
+}
 function indicatorDefRowHtml(def) {
   const editing = S.ui.editingIndicatorId === def.id;
   const confirming = S.ui.confirmDeleteIndicatorId === def.id;
@@ -17899,7 +17906,7 @@ function indicatorDefRowHtml(def) {
     <div class="ind-row-h">
       <button type="button" class="ind-row-t" data-action="inddef-open" data-id="${esc(def.id)}" aria-expanded="${open}"><span class="ind-caret"></span><span style="min-width:0"><span class="ind-name">${esc(def.name)}</span><span class="ind-sub">${esc(details)}</span></span></button>
       ${(() => { const pd = indPendingOf(def.id); if (!pd || !S.isAdmin) return ""; const un = ((S.units || []).find((u) => u.id === pd.unit) || {}).name || "وحدة"; return `<div class="ind-pend"><span>مضاف من «${esc(un)}» — بانتظار اعتمادك</span><span class="ind-pend-a"><button type="button" class="ind-btn" data-action="inddef-approve" data-id="${esc(def.id)}" data-mode="own">اعتماد لها فقط</button><button type="button" class="ind-btn" data-action="inddef-approve" data-id="${esc(def.id)}" data-mode="all">اعتماد للجميع</button></span></div>`; })()}
-      <span class="ind-tags">${scopeBadgeHtml("ind", def.id)}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${calcOn ? uiBadge("حساب تلقائي", "grey") : ""}</span>
+      <span class="ind-tags">${scopeBadgeHtml("ind", def.id)}${addedByBadge("ind", def.id)}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${calcOn ? uiBadge("حساب تلقائي", "grey") : ""}</span>
       <span class="ind-acts"><button type="button" data-action="start-indicator-edit" data-id="${esc(def.id)}" class="ind-btn ind-ico" title="تعديل" aria-label="تعديل">${iconPencil(15, "#7a2a3a")}</button><button type="button" data-action="confirm-delete-indicator" data-id="${esc(def.id)}" title="حذف" aria-label="حذف" class="ind-btn ind-del">${iconTrash(15, "#b04060")}</button></span>
     </div>
     ${open ? `<div class="ind-row-b">
@@ -17913,7 +17920,7 @@ function indicatorDefRowHtml(def) {
 /* =============================== Goals management ============================= */
 // الأهداف التشغيلية قائمة مستقلة (لا تصنيف تحت أهداف استراتيجية). حقل parentId القديم يبقى محفوظًا بالقاعدة ولا يُعرض ولا يُستخدم.
 /* b468: أهداف أضافتها الوحدات بانتظار الاعتماد + قائمة مرتبة */
-function ogPendingOf(id) { const m = ((((S.siteSettings || {}).theme || {}).ogPending) || {})[id]; return m && (S.goalsDefinitions.operational || []).some((g) => g.id === id) ? m : null; }
+function ogPendingOf(id) { return null; /* b644 */ const m = ((((S.siteSettings || {}).theme || {}).ogPending) || {})[id]; return m && (S.goalsDefinitions.operational || []).some((g) => g.id === id) ? m : null; }
 function goalsListHtml(operational) {
   const tab = S.ui.ogTab || "all", q = String(S.ui.ogQ || "").trim().toLowerCase();
   const simOf = (g) => { try { return goalSimilarList(g.name, g.id); } catch (e) { return []; } };
@@ -17957,7 +17964,7 @@ function goalsListRowHtml(kind, g) {
     <div class="ind-row-h">
       <button type="button" class="ind-row-t" data-action="ogdef-open" data-id="${esc(g.id)}" aria-expanded="${open}"><span class="ind-caret"></span><span style="min-width:0"><span class="ind-name" style="font-size:14px;line-height:1.7">${esc(g.name)}</span></span></button>
       <span class="ind-acts"><button type="button" data-action="start-${kind}-goal-edit" data-id="${esc(g.id)}" data-name="${esc(g.name)}" class="ind-btn ind-ico" title="تعديل النص" aria-label="تعديل">${iconPencil(15, "#7a2a3a")}</button><button type="button" data-action="confirm-delete-${kind}-goal" data-id="${esc(g.id)}" title="حذف" aria-label="حذف" class="ind-btn ind-del">${iconTrash(15, "#b04060")}</button></span>
-      <span class="ind-tags" style="flex-basis:100%">${scopeBadgeHtml("og", g.id)}${tg !== "" ? uiBadge("المستهدف " + arabicDigits(tg) + "٪", "grey") : ""}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${sims.length ? uiBadge(sims.some((x) => x.exact) ? "مكرر" : "يشبه هدف آخر", "rose") : ""}</span>
+      <span class="ind-tags" style="flex-basis:100%">${scopeBadgeHtml("og", g.id)}${addedByBadge("og", g.id)}${tg !== "" ? uiBadge("المستهدف " + arabicDigits(tg) + "٪", "grey") : ""}${nSpec ? uiBadge("مستهدف خاص: " + arabicDigits(nSpec), "gold") : ""}${sims.length ? uiBadge(sims.some((x) => x.exact) ? "مكرر" : "يشبه هدف آخر", "rose") : ""}</span>
       ${pd && S.isAdmin ? `<div class="ind-pend"><span>مضاف من «${esc(un)}» — بانتظار اعتمادك</span><span class="ind-pend-a"><button type="button" class="ind-btn" data-action="ogdef-approve" data-id="${esc(g.id)}" data-mode="own">اعتماد لها فقط</button><button type="button" class="ind-btn" data-action="ogdef-approve" data-id="${esc(g.id)}" data-mode="all">اعتماد للجميع</button></span></div>` : ""}
     </div>
     ${open ? `<div class="ind-row-b">
@@ -27153,7 +27160,7 @@ function attachClickListener() {
             S.goalsDefinitions = { ...S.goalsDefinitions, [kind]: [...list, ng] };
             dataStore.saveGoalsDefinitions(S.goalsDefinitions);
             if (kind === "operational" && S.currentUnitId) scopeSet("og", ng.id, [S.currentUnitId]);
-            if (kind === "operational" && S.currentUnitId && !S.isAdmin) { const ou = S.currentUnitId; try { saveSiteTheme((th) => ({ ogPending: { ...((th || {}).ogPending || {}), [ng.id]: { unit: ou, at: Date.now() } } })); } catch (e) { console.warn(e); } }
+            if (kind === "operational" && S.currentUnitId && !S.isAdmin) { const ou = S.currentUnitId; try { saveSiteTheme((th) => ({ ogAddedBy: { ...((th || {}).ogAddedBy || {}), [ng.id]: { unit: ou, at: Date.now() } } })); /* b644: معتمد تلقائيًا لوحدتها */ } catch (e) { console.warn(e); } }
           }
           const goal = findById(getItemList("goals"), gid);
           if (goal) {
@@ -27813,7 +27820,7 @@ function handleReportEditorAction(action, ds) {
         dataStore.saveIndicatorDefinitions(S.indicatorDefinitions);
         // b467: مؤشر أضافته وحدة = لها هي فقط وبانتظار اعتماد مديرة النظام
         const ou = S.currentUnitId;
-        if (!S.isAdmin && ou) { try { saveSiteTheme((th) => { const sc = { ind: { ...(((th || {}).itemScopes || {}).ind || {}) }, og: { ...(((th || {}).itemScopes || {}).og || {}) } }; sc.ind[nid] = [ou]; return { itemScopes: sc, indPending: { ...((th || {}).indPending || {}), [nid]: { unit: ou, at: Date.now() } } }; }); } catch (e) { console.warn(e); } }
+        if (!S.isAdmin && ou) { try { saveSiteTheme((th) => { const sc = { ind: { ...(((th || {}).itemScopes || {}).ind || {}) }, og: { ...(((th || {}).itemScopes || {}).og || {}) } }; sc.ind[nid] = [ou]; return { itemScopes: sc, indAddedBy: { ...((th || {}).indAddedBy || {}), [nid]: { unit: ou, at: Date.now() } } }; }); /* b644: معتمد تلقائيًا لوحدتها */ } catch (e) { console.warn(e); } }
       }
       const list = getItemList("indicators");
       const item = findById(list, ds.id);
