@@ -17490,6 +17490,11 @@ const GOAL_GROUP_LABEL = { achieved: "متحقق", partial: "متحقق جزئي
 function ogResolveLink(report, ln) {
   const sec = (k) => (report && report.sections && report.sections[k] && report.sections[k].data) || {};
   const draft = (k, arr) => (S.sectionDraft && S.activeSectionId === k && S.sectionDraft[arr]) || null;
+  if (ln.kind === "prog") { // b645: عمل مربوط بالهدف — يظهر دليلًا تلقائيًا مع أبرز نتيجة
+    let p = null; try { p = rptProgramList(report).find((x) => x.id === ln.refId); } catch (e) { p = null; }
+    if (!p) return { gone: true, title: ln.refName || "عمل", kindLabel: "عمل منفذ" };
+    return { title: String(p.name).trim(), kindLabel: "عمل منفذ", sub: p.highlightResult || "", badge: "", color: SUBTLE, det: [["الهدف منه", p.goal], ["حالة التنفيذ", p.executionStatus], ["نسبة الإنجاز", p.completionPercent != null && p.completionPercent !== "" ? p.completionPercent + "٪" : ""], ["أبرز نتيجة", p.highlightResult]] };
+  }
   if (ln.kind === "ind") {
     const row = (draft("kpi", "indicators") || sec("kpi").indicators || []).find((x) => x.id === ln.refId);
     if (!row) return { gone: true, title: ln.refName || "مؤشر", kindLabel: "رقم مؤشر" };
@@ -17585,7 +17590,7 @@ function ogLinksHtml(gid, og) {
     if (ln.kind === "custom") return `<div style="padding:8px 10px;border:1px solid ${BORDER};border-radius:10px;background:#fbf9f8;margin-top:6px;"><div style="display:flex;gap:8px;align-items:center;"><span style="font-size:10.5px;background:${GRAY_BG};border-radius:999px;padding:2px 9px;white-space:nowrap;">دليل آخر</span><input class="input" style="flex:1;padding:5px 8px;" placeholder="وصف الدليل" value="${esc(ln.text || "")}" data-action="og-evd-field" data-f="text" ${lat} /></div><div style="display:flex;gap:8px;align-items:center;margin-top:6px;"><input class="input" style="flex:1;padding:5px 8px;direction:ltr;" placeholder="رابط الدليل أو مرفقه (https://…)" value="${esc(ln.url || "")}" data-action="og-evd-field" data-f="url" ${lat} />${ogUrlHtml(ln.url)}${del}</div></div>`;
     return `<div style="padding:8px 10px;border:1px solid ${BORDER};border-radius:10px;background:#fbf9f8;margin-top:6px;${r.gone ? "opacity:.7;" : ""}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <span class="og-ic" title="${esc(r.kindLabel)}">${ogEvIcon(r.kindLabel)}</span>
-      <div style="flex:1;min-width:170px;"><div style="font-size:12.5px;font-weight:700;">${ogTitleHtml(r, lat, ln)}${r.gone ? " — مرجع محذوف من قسمه" : ""}</div><div style="font-size:11px;color:${SUBTLE};">${esc(r.kindLabel)}${r.sub ? " · " + esc(r.sub) : ""}</div></div>
+      <div style="flex:1;min-width:170px;"><div style="font-size:12.5px;font-weight:700;">${ogTitleHtml(r, lat, ln)}${r.gone ? " — مرجع محذوف من قسمه" : ""}</div><div style="font-size:11px;color:${SUBTLE};">${esc(r.kindLabel)}${ln.auto ? ` · <b style="color:#2f8f6b">مربوط تلقائيًا</b>` : ""}${r.sub ? " · " + esc(r.sub) : ""}</div></div>
       ${r.badge ? `<span style="font-size:11px;font-weight:800;color:${r.color || SUBTLE};">${esc(r.badge)}</span>` : ""}${del}</div>
       ${r.gone ? "" : ogIndActHtml(rep, ln, lat)}${ogDetHtml(r, ln)}</div>`; }).join("");
   return rows ? `<div style="margin-top:6px;">${rows}</div>` : "";
@@ -19290,12 +19295,12 @@ function ogRecomputeEntry(entry, unitId) {
   const gs = entry && entry.sections && entry.sections.goals, goals = gs && gs.data && gs.data.goals;
   if (!goals || !goals.length) return entry;
   let changed = false;
-  const ng = goals.map((g) => ({ ...g, operationalGoals: (g.operationalGoals || []).map((og) => { const c = { ...og }; ogApplyAuto(entry, c, unitId); if (c.level !== og.level || c.percentage !== og.percentage) changed = true; return c; }) }));
+  const ng = goals.map((g) => ({ ...g, operationalGoals: (g.operationalGoals || []).map((og) => { const c = { ...og }; try { if (ogAutoSync(entry, c)) changed = true; } catch (e) { /* تجاهل */ } ogApplyAuto(entry, c, unitId); if (c.level !== og.level || c.percentage !== og.percentage) changed = true; return c; }) }));
   return changed ? { ...entry, sections: { ...entry.sections, goals: { ...gs, data: { ...gs.data, goals: ng } } } } : entry;
 }
 
 function ogEvTypes() { return [...EVIDENCE_TYPES, "أخرى"]; }
-function ogEvIcon(t) { const m = { "رقم مؤشر": "📊", "نتيجة أداة قياس": "🧪", "رابط شاهد": "🔗", "تقرير متابعة": "📄", "سجل رسمي": "📘", "دليل آخر": "✎", "أخرى": "✎" }; return m[t] || "📎"; }
+function ogEvIcon(t) { const m = { "رقم مؤشر": "📊", "نتيجة أداة قياس": "🧪", "رابط شاهد": "🔗", "عمل منفذ": "🛠", "تقرير متابعة": "📄", "سجل رسمي": "📘", "دليل آخر": "✎", "أخرى": "✎" }; return m[t] || "📎"; }
 function ogIndCode(def, i) { return "KPI-" + String((def ? (S.indicatorDefinitions || []).indexOf(def) : i) + 1).padStart(2, "0"); }
 function ogIndOptions(rep, og) {
   const rows = ((rep && rep.sections && rep.sections.kpi && rep.sections.kpi.data) || {}).indicators || [];
@@ -19338,6 +19343,34 @@ function ogTopRowHtml(g, og) {
   const special = au.auto || au.special ? `<details class="og-adv"${au.special ? " open" : ""}><summary>خيارات متقدمة: حالة خاصة</summary>${fieldWrap("حالة خاصة (اختياري)", selSub("goals", g.id, "operationalGoals", og.id, "special", og.special || "", GOAL_SPECIAL_LEVELS, "— لا يوجد (يُحسب تلقائيًا)"))}</details>` : "";
   return `<div class="og-trio">${levelCell}${pctCell}${indCell}</div>${note}${special}`;
 }
+/* b645: أدلة تحقق الهدف تنربط تلقائيًا: المؤشرات المربوطة بالهدف من «مؤشرات الأداء»، والأعمال المربوطة به،
+   وشواهد هذي الأعمال من مستودع الشواهد. تنحفظ في og.evidenceLinks بعلامة auto؛ حذف التلقائي يحفظه في og.autoHide فما يرجع. */
+function ogAutoKeys(rep, og) {
+  const out = [];
+  const live = S.sectionDraft && S.activeSectionId === "kpi" && S.sectionDraft.indicators;
+  const kpi = live || (rep && rep.sections && rep.sections.kpi && rep.sections.kpi.data && rep.sections.kpi.data.indicators) || [];
+  const defIds = ((S.goalsDefinitions && S.goalsDefinitions.operational) || []).filter((x) => String(x.name || "").trim() === String(og.name || "").trim()).map((x) => x.id);
+  if (defIds.length) kpi.forEach((row) => { if (row && row.id && row.name && (row.goalIds || []).some((id) => defIds.indexOf(id) !== -1)) out.push({ kind: "ind", refId: row.id, refName: row.name }); });
+  let progs = []; try { progs = rptProgramList(rep); } catch (e) { progs = []; }
+  (Array.isArray(og.programIds) ? og.programIds : []).forEach((pid) => {
+    const p = progs.find((x) => x.id === pid); if (!p) return;
+    out.push({ kind: "prog", refId: p.id, refName: String(p.name).trim() });
+    let evs = []; try { evs = evdOfProgram(p.name); } catch (e) { evs = []; }
+    evs.forEach((it) => { if (!out.some((o) => o.kind === "repo" && o.refId === it.id)) out.push({ kind: "repo", refId: it.id, refName: it.name || "" }); });
+  });
+  return out;
+}
+function ogAutoSync(rep, og) {
+  if (!og || !og.name) return false;
+  const want = ogAutoKeys(rep, og), hide = og.autoHide || [], k = (l) => l.kind + ":" + l.refId;
+  const links = og.evidenceLinks || [], wantK = new Set(want.map(k));
+  let changed = false;
+  const kept = links.filter((l) => { if (l && l.auto && !wantK.has(k(l))) { changed = true; return false; } return true; });
+  const have = new Set(kept.map(k));
+  want.forEach((w) => { const kk = k(w); if (have.has(kk) || hide.indexOf(kk) !== -1) return; kept.push({ id: uid("ev"), kind: w.kind, refId: w.refId, refName: w.refName, auto: true }); have.add(kk); changed = true; });
+  if (changed) og.evidenceLinks = kept;
+  return changed;
+}
 function ogEvidenceAreaHtml(g, og) {
   const rep = getCurrentReportEntry(), type = (S.ui.ogEvT || {})[og.id] || "", att = `data-gid="${esc(g.id)}" data-ogid="${esc(og.id)}"`;
   const sel = (opts, ph, kind) => opts.length ? `<select class="input" data-action="og-evd-pick" ${att}><option value="">${esc(ph)}</option>${opts.map((o) => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join("")}</select>` : `<div class="hint">${esc(kind)}</div>`;
@@ -19357,7 +19390,8 @@ function ogEvidenceAreaHtml(g, og) {
   const legacy = (og.evidenceAnswer && !og.evMigrated && String(og.evidenceAnswer).trim() && !(og.evidenceLinks || []).some((l) => l.kind === "repo")) ? `<div style="padding:8px 10px;border:1px dashed ${BORDER};border-radius:10px;margin-top:6px;display:flex;align-items:center;gap:8px;"><span style="font-size:10.5px;background:${GRAY_BG};border-radius:999px;padding:2px 9px;">${esc(og.evidenceType || "دليل سابق")}</span><span style="flex:1;font-size:12.5px;">${/^https?:\/\//i.test(String(og.evidenceAnswer || "").trim()) ? `<a href="${esc(String(og.evidenceAnswer).trim())}" target="_blank" rel="noopener noreferrer" style="color:${ROSE};font-weight:800;text-decoration:underline;">${esc(og.evidenceAnswer)} ↗</a>` : esc(og.evidenceAnswer || "")}</span><button type="button" class="icon-btn" style="width:28px;height:28px;" data-action="og-evd-legacy-clear" ${att}>${iconX(13, DANGER)}</button></div>` : "";
   const nEv = (og.evidenceLinks || []).length + (legacy ? 1 : 0);
   const chips = `<div style="margin:0 0 8px;"><select class="input" style="max-width:260px;padding:7px 10px;font-size:13px;" data-action="og-evt" data-ogid="${esc(og.id)}"><option value="">اختاري نوع الدليل</option>${ogEvTypes().map((t) => `<option value="${esc(t)}" ${t === type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
-  return `<div style="margin-bottom:10px;"><div class="og-sec">أدلة تحقق الهدف <em>${nEv}</em></div>${chips}${type ? fieldWrap("إجابة الدليل — " + type, body) : ""}${ogLinksHtml(g.id, og)}${legacy}${type ? "" : ((og.evidenceLinks || []).length || legacy ? "" : `<div class="hint">اختاري نوع الدليل لإضافة دليل. ويمكن إضافة أكثر من دليل.</div>`)}</div>`;
+  const nHid = (og.autoHide || []).length, autoNote = `<div class="hint" style="margin:0 0 6px;">المؤشرات والأعمال المربوطة بالهدف وشواهدها تنضاف هنا تلقائيًا.${nHid ? ` <button type="button" data-action="og-auto-reset" data-gid="${esc(g.id)}" data-ogid="${esc(og.id)}" style="background:none;border:0;padding:0;cursor:pointer;color:${ROSE};font-weight:700;font-family:inherit;font-size:inherit;text-decoration:underline;">إرجاع ${nHid} دليل تلقائي محذوف</button>` : ""}</div>`;
+  return `<div style="margin-bottom:10px;"><div class="og-sec">أدلة تحقق الهدف <em>${nEv}</em></div>${autoNote}${chips}${type ? fieldWrap("إجابة الدليل — " + type, body) : ""}${ogLinksHtml(g.id, og)}${legacy}${type ? "" : ((og.evidenceLinks || []).length || legacy ? "" : `<div class="hint">اختاري نوع الدليل لإضافة دليل. ويمكن إضافة أكثر من دليل.</div>`)}</div>`;
 }
 
 /* ===== مستودع الشواهد المركزي =====
@@ -19781,7 +19815,7 @@ function goalsSectionHtml(d) {
     const head = `<div class="repeat-item-head" style="cursor:pointer;" data-action="toggle-repeat-item" data-arr="goals" data-id="${esc(g.id)}"><span class="repeat-item-title">الهدف ${i + 1}${isOpen ? "" : ` — ${esc((g.operationalGoals || []).map((x) => x.name).join("، "))}`}</span>${achievedBadge}${removeBtn("goals", g.id)}</div>`;
     if (!isOpen) return `<div class="repeat-item">${head}</div>`;
     const ogHtml = (g.operationalGoals || []).map((og) => {
-      const rep0 = getCurrentReportEntry(); ogApplyAuto(rep0, og, S.currentUnitId); const gm = goalLevelMeta(og.level), pct = og.level && og.percentage !== "" ? Math.max(0, Math.min(100, Number(og.percentage) || 0)) : null;
+      const rep0 = getCurrentReportEntry(); if (ogAutoSync(rep0, og) && typeof autoSaveSchedule === "function") autoSaveSchedule(); ogApplyAuto(rep0, og, S.currentUnitId); const gm = goalLevelMeta(og.level), pct = og.level && og.percentage !== "" ? Math.max(0, Math.min(100, Number(og.percentage) || 0)) : null;
       const dd0 = (S.goalsDefinitions.operational || []).find((x) => x.name === og.name), tg0 = dd0 ? ogTargetForReport(dd0.id, S.currentUnitId, rep0) : "";
       const nEv0 = (og.evidenceLinks || []).length + ((og.evidenceAnswer && !og.evMigrated && String(og.evidenceAnswer).trim() && !(og.evidenceLinks || []).some((l) => l.kind === "repo")) ? 1 : 0);
       const collapsed = !!(S.ui.ogCol || {})[og.id];
@@ -22185,10 +22219,18 @@ function indLinkToggle(row, kind, id, progs) {
 function indLinksFieldsHtml(row, report) {
   const progs = rptProgramList(report), lp = indLinkedPrograms(progs, row).map((p) => p.id), lg = (row.goalIds || []);
   const chip = (kind, id, label, on) => `<button type="button" class="pill-btn ${on ? "pill-primary" : "pill-ghost"}" style="padding:4px 12px;font-size:12px;" data-action="ind-link-toggle" data-id="${esc(row.id)}" data-kind="${kind}" data-v="${esc(id)}">${on ? "✓ " : ""}${esc(label)}</button>`;
+  /* b646: الربط بالأهداف والبرامج من قائمة منسدلة تختار منها وحدة أو أكثر */
+  const dd = (kind, items, onIds, ph) => {
+    const key = "ind:" + row.id + ":" + kind, open = (S.ui || {}).indDd === key, sel = items.filter((x) => onIds.indexOf(x.id) !== -1);
+    const at = (x) => `data-action="ind-link-toggle" data-id="${esc(row.id)}" data-kind="${kind}" data-v="${esc(x.id)}"`;
+    return `<div style="position:relative;"><div class="input multi-box" role="button" tabindex="0" data-action="ind-dd" data-key="${esc(key)}"><span style="color:${SUBTLE};">${esc(ph)}${sel.length ? " — " + sel.length + " مختار" : ""}</span></div>
+      ${open ? `<div class="multi-dropdown-panel mdp-float">${items.map((x) => `<div class="multi-dropdown-item" ${at(x)}><input type="checkbox" ${onIds.indexOf(x.id) !== -1 ? "checked" : ""} style="pointer-events:none;" /> ${esc(x.label)}</div>`).join("")}<div class="multi-dropdown-item" data-action="ind-dd" data-key="${esc(key)}" style="text-align:center;font-weight:800;color:${ROSE};border-top:1px solid ${BORDER};position:sticky;bottom:0;background:#fff;">تم</div></div>` : ""}
+      ${sel.length ? `<div class="multi-sel-list">${sel.map((x) => `<span class="multi-chip">${esc(x.label)}<span role="button" ${at(x)} style="cursor:pointer;color:${ROSE};display:inline-flex;padding:0 2px;">${iconX(10, ROSE)}</span></span>`).join("")}</div>` : ""}</div>`;
+  };
   const goals = (S.goalsDefinitions.operational || []).filter((o) => scopeAllows("og", o.id, S.currentUnitId) || lg.indexOf(o.id) !== -1);
   const missing = lg.filter((id) => !(S.goalsDefinitions.operational || []).some((g) => g.id === id)).length;
-  return fieldWrap("البرنامج المرتبط (اختياري)", false, progs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${progs.map((p) => chip("prog", p.id, String(p.name).trim(), lp.indexOf(p.id) !== -1)).join("")}</div><div class="hint">اختاري برنامجًا أو أكثر، أو اتركيه بلا ربط. يظهر المؤشر داخل بطاقة كل برنامج مختار.</div>` : `<div class="hint">لا توجد برامج في قسم الأعمال والبرامج بعد.</div>`)
-    + fieldWrap("الهدف التشغيلي المرتبط (اختياري)", false, goals.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${goals.map((g) => chip("goal", g.id, g.name, lg.indexOf(g.id) !== -1)).join("")}</div><div class="hint">اختاري هدفًا أو أكثر، أو اتركيه بلا ربط. الربط لا يغيّر مستهدف الهدف ولا نسبة تحقق الهدف${missing ? ` · ${missing} هدف مربوط لم يعد في القائمة` : ""}.</div>` : `<div class="hint">لا توجد أهداف تشغيلية متاحة لوحدتك.</div>`);
+  return fieldWrap("البرنامج المرتبط (اختياري)", false, progs.length ? `${dd("prog", progs.map((p) => ({ id: p.id, label: String(p.name).trim() })), lp, "اختاري برنامجًا أو أكثر")}<div class="hint">اختاري برنامجًا أو أكثر، أو اتركيه بلا ربط. يظهر المؤشر داخل بطاقة كل برنامج مختار.</div>` : `<div class="hint">لا توجد برامج في قسم الأعمال والبرامج بعد.</div>`)
+    + fieldWrap("الهدف التشغيلي المرتبط (اختياري)", false, goals.length ? `${dd("goal", goals.map((g) => ({ id: g.id, label: g.name })), lg, "اختاري هدفًا أو أكثر")}<div class="hint">اختاري هدفًا أو أكثر، أو اتركيه بلا ربط. الربط لا يغيّر مستهدف الهدف ولا نسبة تحقق الهدف${missing ? ` · ${missing} هدف مربوط لم يعد في القائمة` : ""}.</div>` : `<div class="hint">لا توجد أهداف تشغيلية متاحة لوحدتك.</div>`);
 }
 /* =============================================================================
    المرحلة ٤: منشئ الاستبانات داخل المنصة (ميزة مستقلة يمكن إيقافها: theme.surveyBuilder=false)
@@ -27703,6 +27745,7 @@ function handleReportEditorAction(action, ds) {
     case "sv-reread": { svRereadToolFile(ds.id); return true; }
     case "sb-toggle": case "sb-feature": case "sb-copy": case "sb-create": case "sb-q-add": case "sb-q-del": case "sb-q-up": case "sb-q-down": case "sb-status": case "sb-save": case "sb-refresh": return sbAction(action, ds);
     case "pa-toggle": case "pa-from-tool": case "pa-read-link": case "pa-read-paste": case "pa-cancel": case "pa-confirm": return paAction(action, ds);
+    case "ind-dd": { S.ui.indDd = S.ui.indDd === ds.key ? null : ds.key; render(); return true; }
     case "ind-link-toggle": {
       const row = findById(getItemList("indicators"), ds.id); if (!row) return true;
       indLinkToggle(row, ds.kind, ds.v, rptProgramList(getCurrentReportEntry())); render(); return true;
@@ -27767,7 +27810,12 @@ function handleReportEditorAction(action, ds) {
     }
     case "og-evd-del": {
       const g = findById(getItemList("goals"), ds.gid), og = g && (g.operationalGoals || []).find((x) => x.id === ds.ogid);
-      if (og) og.evidenceLinks = (og.evidenceLinks || []).filter((l) => l.id !== ds.lid);
+      if (og) { const ln_ = (og.evidenceLinks || []).find((l) => l.id === ds.lid); if (ln_ && ln_.auto) { const hk = ln_.kind + ":" + ln_.refId; og.autoHide = [...(og.autoHide || []).filter((x) => x !== hk), hk]; } og.evidenceLinks = (og.evidenceLinks || []).filter((l) => l.id !== ds.lid); }
+      render(); return true;
+    }
+    case "og-auto-reset": {
+      const g = findById(getItemList("goals"), ds.gid), og = g && (g.operationalGoals || []).find((x) => x.id === ds.ogid);
+      if (og) { og.autoHide = []; ogAutoSync(getCurrentReportEntry(), og); if (typeof autoSaveSchedule === "function") autoSaveSchedule(); }
       render(); return true;
     }
     case "remove-item": {
